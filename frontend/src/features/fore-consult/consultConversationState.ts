@@ -9,6 +9,9 @@ import {
 const ACTIVE_RUNTIME_STATUSES = new Set<SessionRuntimeState['effectiveStatus']>([
   'RUNNING',
   'AWAITING_DECISION',
+  'AWAITING_INPUT',
+  'RETRYING',
+  'ENGINE_UNAVAILABLE',
   'FINALIZING',
   'BACKGROUND_RUNNING',
 ])
@@ -23,6 +26,10 @@ const UNRELIABLE_RUNTIME_CONSISTENCIES = new Set<SessionRuntimeState['consistenc
   'TURN_MISMATCH',
   'SIDECAR_UNREACHABLE',
   'STALE',
+  'GHOST_RUNNING',
+  'JAVA_CONTEXT_MISSING',
+  'PERSISTENCE_DRIFT',
+  'SIDECAR_SESSION_MISSING',
 ])
 
 const SEND_REJECTION_CODES = new Set(['MESSAGE_REJECTED'])
@@ -130,7 +137,8 @@ export function deriveConsultConversationState(
   }
 
   if (runtimeStatus && ACTIVE_RUNTIME_STATUSES.has(runtimeStatus)) {
-    return { phase: 'running', hasUnansweredUserTurn: unanswered, waiting: true }
+    return { phase: input.runtimeState?.phase === 'preparing' ? 'dispatching' : 'running',
+      hasUnansweredUserTurn: unanswered, waiting: true }
   }
 
   if (unanswered && runtimeStatus && TERMINAL_RUNTIME_STATUSES.has(runtimeStatus)) {
@@ -170,14 +178,14 @@ export function useConsultConversationRuntimeState(input: UseConsultConversation
     key: '',
     activeObserved: false,
   })
+  const currentTurnKey = `${input.sessionId ?? ''}:${currentTurn?.id ?? ''}`
   const query = useQuery({
-    queryKey: ['claude-chat-runtime-state', input.sessionId],
-    queryFn: () => getSessionRuntimeState(input.sessionId!),
+    queryKey: ['claude-chat-runtime-state', input.sessionId, currentTurnKey],
+    queryFn: ({ signal }) => getSessionRuntimeState(input.sessionId!, signal),
     enabled: Boolean(input.sessionId),
     refetchInterval: input.localRunning || input.dispatching || lastItem?.kind === 'user' ? 5_000 : 15_000,
     retry: 1,
   })
-  const currentTurnKey = `${input.sessionId ?? ''}:${currentTurn?.id ?? ''}`
   const currentRuntimeIsActive = Boolean(query.data
     && runtimeSnapshotBelongsToTurn(query.data, currentTurn)
     && ACTIVE_RUNTIME_STATUSES.has(query.data.effectiveStatus))
@@ -195,6 +203,7 @@ export function useConsultConversationRuntimeState(input: UseConsultConversation
   const activeObservedForCurrentTurn = runtimeObservation.key === currentTurnKey
     && runtimeObservation.activeObserved
   return {
+    turnKey: currentTurnKey,
     state: deriveConsultConversationState({
       items: input.items,
       localRunning: input.localRunning,

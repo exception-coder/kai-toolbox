@@ -1,5 +1,5 @@
 import {
-  memo, useEffect, useLayoutEffect, useMemo, useRef, useState,
+  memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState,
   type ClipboardEvent as ReactClipboardEvent, type ReactNode,
 } from 'react'
 import { Archive, Bug, CheckCircle2, CircleDashed, Database, GitBranch, Loader2, MessagesSquare, Paperclip, Send, ShieldAlert, Square, ThumbsDown, ThumbsUp, X } from 'lucide-react'
@@ -54,6 +54,7 @@ function hasUnansweredBrowserFailure(items: ChatItem[], index: number, running: 
 }
 import { ImageLightbox } from './ImageLightbox'
 import { ConsultConversationRuntimeStatus } from './ConsultConversationRuntimeStatus'
+import { useConsultResponseRecovery } from '../useConsultResponseRecovery'
 
 type Att = ConsultDraftAttachment
 export interface ConsultConversationDraft {
@@ -216,7 +217,10 @@ export function ConsultConversation({
     localRunning: running,
     dispatching,
   })
-  const conversationState = runtime.state
+  const reloadResponseHistory = useCallback(async () => (await chat.loadHistory(true)) === true, [chat.loadHistory])
+  const responseRecovery = useConsultResponseRecovery(runtime.turnKey, runtime.state.phase, reloadResponseHistory)
+  const conversationState = responseRecovery.phase === runtime.state.phase ? runtime.state
+    : { ...runtime.state, phase: responseRecovery.phase, waiting: responseRecovery.phase === 'checking' }
   const sendLocked = !sessionReady
     || conversationState.phase === 'dispatching'
     || conversationState.phase === 'running'
@@ -620,7 +624,7 @@ export function ConsultConversation({
               runtimeFetching={runtime.runtimeFetching}
               onRestoreQuestion={restoreLastQuestion}
               onReconnect={reconnectSession}
-              onRefetchRuntime={() => void runtime.refetchRuntime()}
+              onRefetchRuntime={() => { responseRecovery.retry(); void runtime.refetchRuntime() }}
             />
           )}
         </div>

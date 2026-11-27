@@ -55,6 +55,23 @@ function derive(overrides: Partial<Parameters<typeof deriveConsultConversationSt
 }
 
 describe('consult conversation state', () => {
+  it('准备咨询超过启动宽限仍属执行中，不把旧空闲误当本轮终态', () => {
+    const preparing = runtime('RUNNING')
+    preparing.phase = 'preparing'
+    preparing.backendStatus = 'IDLE'
+    preparing.canSend = false
+    expect(derive({ runtimeState: preparing }).phase).toBe('dispatching')
+  })
+
+  it('后端仍在运行或上下文不一致时不能仅凭 Sidecar 空闲判停', () => {
+    for (const consistency of ['GHOST_RUNNING', 'JAVA_CONTEXT_MISSING', 'PERSISTENCE_DRIFT', 'SIDECAR_SESSION_MISSING'] as const) {
+      const snapshot = runtime('IDLE')
+      snapshot.consistency = consistency
+      snapshot.backendStatus = 'RUNNING'
+      snapshot.canSend = false
+      expect(derive({ runtimeState: snapshot }).phase).toBe('runtimeUnavailable')
+    }
+  })
   it('有过程回复但漏收结束事件时，可信Runtime终态仍可解除本地运行锁', () => {
     expect(derive({ items: [user(), assistant('我继续核对…')], localRunning: true,
       runtimeState: runtime('IDLE'), runtimeActiveObservedForTurn: true }).phase).toBe('idle')
@@ -69,9 +86,9 @@ describe('consult conversation state', () => {
   })
 
   it('Runtime 活动态优先保持等待', () => {
-    expect(derive({
-      runtimeState: runtime('FINALIZING'),
-    }).phase).toBe('running')
+    for (const status of ['FINALIZING', 'AWAITING_INPUT', 'RETRYING', 'ENGINE_UNAVAILABLE'] as const) {
+      expect(derive({ runtimeState: runtime(status), localRunning: false }).phase).toBe('running')
+    }
   })
 
   it('Runtime 终止态校正浏览器残留运行态', () => {

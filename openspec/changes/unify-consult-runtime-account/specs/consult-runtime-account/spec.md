@@ -20,3 +20,13 @@ The platform SHALL serialize account handoff and persist request identity and ex
 #### Scenario: Account validation or context preparation fails
 - **WHEN** B is unavailable or context cannot be prepared
 - **THEN** the original binding, history and draft remain recoverable and the failure is explicit
+
+#### Scenario: Consultation preparation exceeds the browser startup grace
+- **WHEN** the server is validating the account or preparing history before admitting a model turn
+- **THEN** Runtime reports the explicit preparing phase, blocks sends and reloads, and does not claim the model is already active or that the question has stopped
+- **AND** preparation is cleared on admission, rejection or failure for manual and queued sends
+
+#### Scenario: A terminal snapshot arrives before the browser receives the answer
+- **WHEN** the current consultation appears terminal but its browser has no response
+- **THEN** the browser first refreshes authorized history once for that question; while reading it shows checking, and on failure it keeps an explicit retry path
+- **AND** no recovery action automatically resubmits the question or starts another model turn, and late history results cannot overwrite another consultation

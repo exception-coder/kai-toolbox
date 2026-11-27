@@ -17,6 +17,44 @@ class SessionRuntimeStateServiceTest {
     private static final long NOW = 10_000L;
 
     @Test
+    void consultationPreparationRemainsActiveWithoutClaimingTheEngineHasStarted() {
+        var repository = org.mockito.Mockito.mock(ClaudeChatSessionRepository.class);
+        var transport = org.mockito.Mockito.mock(SidecarClient.class);
+        var service = new SessionRuntimeStateService(repository, transport);
+        var stored = ClaudeChatSession.builder().id("consult-1").cwd("D:/workspace")
+                .status(SessionStatus.IDLE).build();
+        org.mockito.Mockito.when(repository.findById("consult-1")).thenReturn(java.util.Optional.of(stored));
+        org.mockito.Mockito.when(transport.isConnected()).thenReturn(true);
+        service.observeBackend("consult-1", SessionStatus.IDLE, null, false, 0, 1);
+        service.observeSidecarTerminal("consult-1", 0);
+        service.beginConsultPreparation("consult-1");
+        service.observeBackend("consult-1", SessionStatus.IDLE, null, false, 0, 1);
+
+        var snapshot = service.inspect("consult-1").orElseThrow();
+        assertThat(snapshot.effectiveStatus()).isEqualTo("RUNNING");
+        assertThat(snapshot.phase()).isEqualTo("preparing");
+        assertThat(snapshot.sidecarActive()).isNull();
+        assertThat(snapshot.canSend()).isFalse();
+        assertThat(snapshot.canInterrupt()).isFalse();
+        assertThat(service.canReload("consult-1").allowed()).isFalse();
+        assertThat(service.canReleaseQueue("consult-1").code()).isEqualTo("CONSULT_PREPARING");
+        org.mockito.Mockito.verify(transport, org.mockito.Mockito.never()).querySessionState(
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyLong());
+
+        service.endConsultPreparation("consult-1");
+        assertThat(service.canReleaseQueue("consult-1").allowed()).isTrue();
+        service.beginConsultPreparation("consult-1");
+        service.forget("consult-1");
+        assertThat(service.inspect("consult-1").orElseThrow().phase()).isNotEqualTo("preparing");
+        org.mockito.Mockito.when(transport.querySessionState(org.mockito.ArgumentMatchers.eq("consult-1"),
+                org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.anyLong())).thenAnswer(call -> {
+                    service.beginConsultPreparation("consult-1");
+                    return java.util.Optional.empty();
+                });
+        assertThat(service.inspect("consult-1").orElseThrow().phase()).isEqualTo("preparing");
+    }
+
+    @Test
     void failedLiveProbeInvalidatesPreviouslyIdleSnapshot() {
         var repository = org.mockito.Mockito.mock(ClaudeChatSessionRepository.class);
         var transport = org.mockito.Mockito.mock(SidecarClient.class);

@@ -1010,6 +1010,8 @@ public class ClaudeChatService {
                 throw new ConsultRuntimeCoordinator.PreparationFailure("咨询执行准备失败，未发送本次问题：" + exception.getMessage(), exception);
             }
             throw exception;
+        } finally {
+            runtimeStates.endConsultPreparation(ctx.sessionId);
         }
     }
 
@@ -1029,6 +1031,7 @@ public class ClaudeChatService {
 
     private ConsultRuntimeCoordinator.Plan prepareConsultTurn(SessionCtx ctx, ClientMessage.Send msg) {
         if (!isConsultReadonly(ctx) || consultRuntime == null) return null;
+        runtimeStates.beginConsultPreparation(ctx.sessionId);
         events.sendToBrowser(ctx, seq -> new ServerMessage.Warning(seq, "CONSULT_CONTEXT_CONNECTING", "正在核对咨询账号与历史上下文……"));
         try { return consultRuntime.prepare(repo.findById(ctx.sessionId).orElseThrow(), msg); }
         catch (RuntimeException error) { throw new ConsultRuntimeCoordinator.PreparationFailure(error.getMessage(), error); }
@@ -2744,18 +2747,22 @@ public class ClaudeChatService {
             }
             // 派发认领必须在 admission 临界区内：drain 已开始时队列保持原样；若本次
             // dispatch 先获得门禁，则 RUNNING 会在 drain 返回前进入活动快照。
-            ConsultRuntimeCoordinator.Plan plan;
             try {
-                var next = queuedMessages.list(ctx.sessionId).stream().findFirst().orElse(null);
-                plan = next == null ? null : prepareConsultTurn(ctx,
-                        new ClientMessage.Send(next.text(), List.of(), next.developerInstructions(), null, next.id()));
-            } catch (RuntimeException error) {
-                ctx.queueReleaseReady = false;
-                events.sendToBrowser(ctx, seq -> new ServerMessage.Error(seq, "CONSULT_ACCOUNT_HANDOFF_FAILED", error.getMessage()));
-                return;
-            }
-            if (!admissionGate.tryAdmit(() -> dispatchNextQueuedMessageAdmitted(ctx, plan))) {
-                log.info("[claude-chat] 自动更新排空中，保留待发送队列 session={}", ctx.sessionId);
+                ConsultRuntimeCoordinator.Plan plan;
+                try {
+                    var next = queuedMessages.list(ctx.sessionId).stream().findFirst().orElse(null);
+                    plan = next == null ? null : prepareConsultTurn(ctx,
+                            new ClientMessage.Send(next.text(), List.of(), next.developerInstructions(), null, next.id()));
+                } catch (RuntimeException error) {
+                    ctx.queueReleaseReady = false;
+                    events.sendToBrowser(ctx, seq -> new ServerMessage.Error(seq, "CONSULT_ACCOUNT_HANDOFF_FAILED", error.getMessage()));
+                    return;
+                }
+                if (!admissionGate.tryAdmit(() -> dispatchNextQueuedMessageAdmitted(ctx, plan))) {
+                    log.info("[claude-chat] 自动更新排空中，保留待发送队列 session={}", ctx.sessionId);
+                }
+            } finally {
+                runtimeStates.endConsultPreparation(ctx.sessionId);
             }
         }
     }

@@ -23,6 +23,7 @@ public class SessionRuntimeStateService {
     private final SidecarClient sidecar;
     private final ConcurrentHashMap<String, BackendObservation> backendObservations = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, SidecarObservation> sidecarObservations = new ConcurrentHashMap<>();
+    private final java.util.Set<String> preparingConsults = ConcurrentHashMap.newKeySet();
 
     public SessionRuntimeStateService(ClaudeChatSessionRepository repository, SidecarClient sidecar) {
         this.repository = repository;
@@ -40,6 +41,15 @@ public class SessionRuntimeStateService {
     public void forget(String sessionId) {
         backendObservations.remove(sessionId);
         sidecarObservations.remove(sessionId);
+        preparingConsults.remove(sessionId);
+    }
+
+    void beginConsultPreparation(String sessionId) {
+        preparingConsults.add(sessionId);
+    }
+
+    void endConsultPreparation(String sessionId) {
+        preparingConsults.remove(sessionId);
     }
 
     /** 记录Sidecar已完成整轮清理后发出的终态事实，供同一回调中的队列门禁无阻塞使用。 */
@@ -67,6 +77,9 @@ public class SessionRuntimeStateService {
         }
         BackendObservation backend = backendObservations.get(sessionId);
         boolean connected = sidecar.isConnected();
+        if (preparingConsults.contains(sessionId)) {
+            return Optional.of(preparingSnapshot(stored.get(), backend, connected));
+        }
         SidecarObservation sidecarState = connected
                 ? sidecar.querySessionState(sessionId, backend == null ? null : backend.activeTurnId(),
                         SIDECAR_QUERY_TIMEOUT_MS).map(SidecarObservation::from).orElse(null)
@@ -77,7 +90,20 @@ public class SessionRuntimeStateService {
             // 探活失败不能继续使用此前空闲快照放行发送。
             sidecarObservations.remove(sessionId);
         }
+        backend = backendObservations.get(sessionId);
+        if (preparingConsults.contains(sessionId)) {
+            return Optional.of(preparingSnapshot(stored.get(), backend, connected));
+        }
         return Optional.of(assess(stored.get(), backend, connected, sidecarState, System.currentTimeMillis()));
+    }
+
+    private SessionRuntimeStateView preparingSnapshot(ClaudeChatSession stored, BackendObservation backend, boolean connected) {
+        return new SessionRuntimeStateView(stored.getId(), "RUNNING", "CONSISTENT",
+                stored.getStatus().name(), backend == null ? null : backend.status().name(),
+                backend != null && backend.viewerCount() > 0, connected,
+                null, null, null, backend == null ? null : backend.backgroundTaskCount(),
+                null, "preparing", "preparing", null, System.currentTimeMillis(), false,
+                false, false, false, "正在核对咨询账号与历史上下文，尚未启动模型轮次", "等待本次准备完成", null);
     }
 
     /** 发送前的确定性门禁，避免Java空闲但Sidecar仍有活动轮次时串轮。 */
@@ -102,6 +128,9 @@ public class SessionRuntimeStateService {
 
     /** 使用刚收到的Sidecar终态快照判断队列释放，禁止在Sidecar消息回调线程内发起同步反查。 */
     public SendDecision canReleaseQueue(String sessionId) {
+        if (preparingConsults.contains(sessionId)) {
+            return new SendDecision(false, "CONSULT_PREPARING", "咨询账号与历史上下文仍在准备中");
+        }
         Optional<ClaudeChatSession> stored = repository.findById(sessionId);
         if (stored.isEmpty()) {
             return new SendDecision(false, "SESSION_NOT_FOUND", "会话不存在");
