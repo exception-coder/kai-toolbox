@@ -42,7 +42,7 @@ class FeishuDocumentLibraryTest {
         var properties = new ForgeProperties();
         properties.setSuperAdminRoleCode("SUPERUSER");
         var library = new FeishuDocumentLibrary(json, Optional.of(new ForgeGuardService(properties)),
-                "", "", libraryRoot.toString(), "techFolder=技术指南");
+                "", "", libraryRoot.toString(), "techFolder=技术指南", "https://tenant.feishu.cn/docx/home=开发者首页");
 
         assertFalse(library.available());
         AuthContext.set(new AuthPrincipal(43, "other", List.of(), List.of("menu:claude-chat"), "", Long.MAX_VALUE));
@@ -62,8 +62,12 @@ class FeishuDocumentLibraryTest {
         assertThrows(ResponseStatusException.class, () -> library.document("local", "state.json"));
         assertThrows(ResponseStatusException.class, () -> library.image("local", "指南.md", "../private.md"));
 
-        assertEquals(List.of("技术指南"), library.list("cloud", "", null).entries().stream()
+        var entries = library.list("cloud", "", null).entries();
+        assertEquals(List.of("开发者首页", "技术指南"), entries.stream()
                 .map(FeishuDocumentLibrary.Entry::name).toList());
+        assertFalse(entries.getFirst().directory());
+        assertEquals("https://tenant.feishu.cn/docx/home", entries.getFirst().url());
+        assertThrows(ResponseStatusException.class, () -> library.list("cloud", entries.getFirst().id(), null));
         assertThrows(ResponseStatusException.class, () -> library.list("cloud", "otherFolder", null));
         assertThrows(ResponseStatusException.class, () -> library.document("cloud", "otherDoc"));
         assertTrue(FeishuDocumentLibrary.meetingRecord("文字记录：项目讨论"));
@@ -91,8 +95,13 @@ class FeishuDocumentLibraryTest {
                 {"block_type":12,"bullet":{"elements":[{"text_run":{"content":"原文",
                  "text_element_style":{"link":{"url":"https://example.com/docs"}}}}]}}
                 """)));
+        assertTrue(FeishuDocumentLibrary.appendBlock(result, json.readTree("""
+                {"block_type":2,"text":{"elements":[{"text_run":{"content":"← 开发者首页",
+                 "text_element_style":{"link":{"url":"https%3A%2F%2Ftenant.feishu.cn%2Fdocx%2Fhome"}}}}]}}
+                """)));
         assertFalse(FeishuDocumentLibrary.appendBlock(result, json.readTree("{\"block_type\":27}")));
-        assertEquals("# 快速上手\n\n- [原文](<https://example.com/docs>)\n\n（图片请在飞书原文查看）\n\n",
+        assertEquals("# 快速上手\n\n- [原文](<https://example.com/docs>)\n\n"
+                        + "[← 开发者首页](<https://tenant.feishu.cn/docx/home>)\n\n（图片请在飞书原文查看）\n\n",
                 result.toString());
     }
 }

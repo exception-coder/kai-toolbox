@@ -14,6 +14,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
 import java.net.URI;
+import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -33,6 +34,7 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
+import java.util.regex.Pattern;
 
 @Service
 public class FeishuDocumentLibrary {
@@ -40,6 +42,7 @@ public class FeishuDocumentLibrary {
     private static final int MAX_MARKDOWN_BYTES = 2 * 1024 * 1024;
     private static final int MAX_IMAGE_BYTES = 8 * 1024 * 1024;
     private static final Set<String> IMAGE_TYPES = Set.of("image/png", "image/jpeg", "image/gif", "image/webp");
+    private static final Pattern DOCX_URL = Pattern.compile("https://[a-zA-Z0-9.-]+\\.feishu\\.cn/docx/([A-Za-z0-9_-]{1,128})");
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
     private final ObjectMapper json;
     private final Optional<ForgeGuardService> guard;
@@ -54,13 +57,17 @@ public class FeishuDocumentLibrary {
             @Value("${toolbox.feishu.library.connection-profile:}") String profile,
             @Value("${toolbox.feishu.library.preflight-script:}") String preflight,
             @Value("${toolbox.feishu.library.local-root:}") String localRoot,
-            @Value("${toolbox.feishu.library.technical-folders:}") String technicalFolders) {
+            @Value("${toolbox.feishu.library.technical-folders:}") String technicalFolders,
+            @Value("${toolbox.feishu.library.technical-documents:}") String technicalDocuments) {
         this.json = json;
         this.guard = guard;
         this.profile = profile;
         this.preflight = preflight;
         this.localRoot = localRoot;
-        this.cloudRoots = configuredFolders(technicalFolders);
+        List<Entry> roots = new ArrayList<>();
+        addConfiguredEntries(roots, technicalDocuments, false);
+        addConfiguredEntries(roots, technicalFolders, true);
+        this.cloudRoots = List.copyOf(roots);
     }
 
     public record Entry(String id, String name, boolean directory, String url) {}
@@ -68,19 +75,24 @@ public class FeishuDocumentLibrary {
     public record Document(String markdown, boolean omittedBlocks, String localPath) {}
     public record Image(byte[] bytes, String mediaType) {}
 
-    private List<Entry> configuredFolders(String configuration) {
-        List<Entry> folders = new ArrayList<>();
+    private void addConfiguredEntries(List<Entry> roots, String configuration, boolean directory) {
+        String expected = directory ? "文件夹标识=显示名" : "飞书文档原文 URL=显示名";
         for (String entry : configuration.split(";")) {
             if (entry.isBlank()) {
                 continue;
             }
             String[] fields = entry.split("=", 2);
-            if (fields.length != 2 || fields[1].isBlank() || !fields[0].strip().matches("[A-Za-z0-9_-]{1,128}")) {
-                throw new IllegalArgumentException("飞书技术文档目录配置应为 文件夹标识=显示名");
+            if (fields.length != 2 || fields[1].isBlank()) {
+                throw new IllegalArgumentException("飞书技术文档入口配置应为 " + expected);
             }
-            folders.add(new Entry(references.issue("folder", fields[0].strip()), fields[1].strip(), true, null));
+            String location = fields[0].strip();
+            var document = DOCX_URL.matcher(location);
+            if (directory ? !location.matches("[A-Za-z0-9_-]{1,128}") : !document.matches()) {
+                throw new IllegalArgumentException("飞书技术文档入口配置应为 " + expected);
+            }
+            String reference = directory ? references.issue("folder", location) : references.issue("docx", document.group(1));
+            roots.add(new Entry(reference, fields[1].strip(), directory, directory ? null : location));
         }
-        return List.copyOf(folders);
     }
 
     public boolean available() {
@@ -249,7 +261,7 @@ public class FeishuDocumentLibrary {
             }
             String raw = run.path("content").asText();
             String text = type == 14 ? raw : raw.replaceAll("([\\\\`*_{}\\[\\]<>#+.!|~$])", "\\\\$1");
-            String url = run.path("text_element_style").path("link").path("url").asText();
+            String url = documentLink(run.path("text_element_style").path("link").path("url").asText());
             if (type != 14 && url.matches("https?://[^\\s<>]+")) {
                 text = "[" + text + "](<" + url + ">)";
             }
@@ -269,6 +281,18 @@ public class FeishuDocumentLibrary {
             result.append(prefix).append(line).append("\n\n");
         }
         return complete;
+    }
+
+    private static String documentLink(String url) {
+        if (!url.regionMatches(true, 0, "https%3a", 0, 8)
+                && !url.regionMatches(true, 0, "http%3a", 0, 7)) {
+            return url;
+        }
+        try {
+            return URLDecoder.decode(url.replace("+", "%2B"), StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException e) {
+            return "";
+        }
     }
 
     private synchronized String accessToken() throws IOException, InterruptedException {

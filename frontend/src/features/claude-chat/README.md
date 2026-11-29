@@ -352,3 +352,4 @@ Forge 后端从部署环境读取以下配置。将配置放在运行服务的�
 | `toolbox.feishu.library.preflight-script` | `TOOLBOX_FEISHU_LIBRARY_PREFLIGHT_SCRIPT` | 已有飞书助手的 `publish-preflight.mjs` 绝对路径，用于到期前续期 |
 | `toolbox.feishu.library.local-root` | `TOOLBOX_FEISHU_LIBRARY_LOCAL_ROOT` | 仅含阅读稿的批准目录绝对路径 |
 | `toolbox.feishu.library.technical-folders` | `TOOLBOX_FEISHU_LIBRARY_TECHNICAL_FOLDERS` | 飞书技术目录，格式为 `文件夹标识=显示名`，多个用分号隔开。空配置显示空目录 |
+| `toolbox.feishu.library.technical-documents` | `TOOLBOX_FEISHU_LIBRARY_TECHNICAL_DOCUMENTS` | 为分散存放的技术文档添加独立入口，格式为 `飞书文档原文 URL=显示名`，多个用分号隔开 |
