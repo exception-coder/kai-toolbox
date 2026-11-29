@@ -2,16 +2,20 @@ package com.exceptioncoder.toolbox.claudechat.service;
 
 import com.exceptioncoder.toolbox.common.auth.web.AuthContext;
 import com.exceptioncoder.toolbox.common.auth.web.AuthPrincipal;
+import com.exceptioncoder.toolbox.claudechat.config.FeishuLibraryPermissions;
+import com.exceptioncoder.toolbox.common.forge.config.ForgeProperties;
+import com.exceptioncoder.toolbox.common.forge.exception.ForbiddenException;
+import com.exceptioncoder.toolbox.common.forge.service.ForgeGuardService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -30,23 +34,29 @@ class FeishuDocumentLibraryTest {
     }
 
     @Test
-    void onlyOwnerCanBrowseReadAndResolveMarkdownInsideTheRoot() throws Exception {
+    void usesForgeRolesAndKeepsLocalReadsInsideTheRoot() throws Exception {
         Path libraryRoot = Files.createDirectory(temporary.resolve("reading-pages"));
         Files.writeString(libraryRoot.resolve("指南.md"), "# 指南");
         Files.writeString(libraryRoot.resolve("state.json"), "{}");
         Files.writeString(temporary.resolve("private.md"), "private");
-        var library = new FeishuDocumentLibrary(json, 42, "", "", libraryRoot.toString());
+        var properties = new ForgeProperties();
+        properties.setSuperAdminRoleCode("SUPERUSER");
+        var library = new FeishuDocumentLibrary(json, Optional.of(new ForgeGuardService(properties)),
+                "", "", libraryRoot.toString());
 
         assertFalse(library.available());
-        AuthContext.set(new AuthPrincipal(43, "other", List.of(), List.of(), "", Long.MAX_VALUE));
-        var denied = assertThrows(ResponseStatusException.class, () -> library.list("local", "", null));
-        assertEquals(HttpStatus.FORBIDDEN, denied.getStatusCode());
-        assertThrows(ResponseStatusException.class, () -> library.document("cloud", "valid_token"));
+        AuthContext.set(new AuthPrincipal(43, "other", List.of(), List.of("menu:claude-chat"), "", Long.MAX_VALUE));
+        assertFalse(library.available());
+        assertThrows(ForbiddenException.class, () -> library.list("local", "", null));
+        assertThrows(ForbiddenException.class, () -> library.document("cloud", "valid_token"));
 
-        AuthContext.set(new AuthPrincipal(42, "owner", List.of(), List.of(), "", Long.MAX_VALUE));
+        AuthContext.set(new AuthPrincipal(42, "admin", List.of("SUPERUSER"), List.of(), "", Long.MAX_VALUE));
         assertTrue(library.available());
         assertEquals(List.of("指南.md"), library.list("local", "", null).entries().stream()
                 .map(FeishuDocumentLibrary.Entry::name).toList());
+
+        AuthContext.set(new AuthPrincipal(44, "reader", List.of(), List.of(FeishuLibraryPermissions.VIEW), "", Long.MAX_VALUE));
+        assertTrue(library.available());
         assertEquals("# 指南", library.document("local", "指南.md").markdown());
         assertThrows(ResponseStatusException.class, () -> library.document("local", "../private.md"));
         assertThrows(ResponseStatusException.class, () -> library.document("local", "state.json"));

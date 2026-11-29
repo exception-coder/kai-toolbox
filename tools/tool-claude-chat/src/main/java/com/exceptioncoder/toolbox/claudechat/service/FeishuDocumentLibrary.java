@@ -1,6 +1,10 @@
 package com.exceptioncoder.toolbox.claudechat.service;
 
+import com.exceptioncoder.toolbox.claudechat.config.FeishuLibraryPermissions;
 import com.exceptioncoder.toolbox.common.auth.web.AuthContext;
+import com.exceptioncoder.toolbox.common.auth.web.AuthPrincipal;
+import com.exceptioncoder.toolbox.common.forge.exception.ForbiddenException;
+import com.exceptioncoder.toolbox.common.forge.service.ForgeGuardService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
@@ -22,6 +26,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ExecutionException;
@@ -33,18 +38,18 @@ public class FeishuDocumentLibrary {
     private static final int MAX_MARKDOWN_BYTES = 2 * 1024 * 1024;
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
     private final ObjectMapper json;
-    private final long ownerId;
+    private final Optional<ForgeGuardService> guard;
     private final String profile;
     private final String preflight;
     private final String localRoot;
 
     public FeishuDocumentLibrary(ObjectMapper json,
-            @Value("${toolbox.feishu.library.owner-id:0}") long ownerId,
+            Optional<ForgeGuardService> guard,
             @Value("${toolbox.feishu.library.connection-profile:}") String profile,
             @Value("${toolbox.feishu.library.preflight-script:}") String preflight,
             @Value("${toolbox.feishu.library.local-root:}") String localRoot) {
         this.json = json;
-        this.ownerId = ownerId;
+        this.guard = guard;
         this.profile = profile;
         this.preflight = preflight;
         this.localRoot = localRoot;
@@ -55,11 +60,20 @@ public class FeishuDocumentLibrary {
     public record Document(String markdown, boolean omittedBlocks, String localPath) {}
 
     public boolean available() {
-        return ownerId > 0 && AuthContext.current().filter(user -> user.userId() == ownerId).isPresent();
+        AuthPrincipal principal = AuthContext.current().orElse(null);
+        if (principal == null || guard.isEmpty()) {
+            return false;
+        }
+        try {
+            guard.get().authorize(principal, FeishuLibraryPermissions.VIEW);
+            return true;
+        } catch (ForbiddenException e) {
+            return false;
+        }
     }
 
     public Page list(String source, String parent, String cursor) throws IOException, InterruptedException {
-        requireOwner();
+        requireViewPermission();
         if ("local".equals(source)) {
             try (var paths = Files.list(localPath(parent))) {
                 Path root = Path.of(localRoot).toRealPath();
@@ -89,7 +103,7 @@ public class FeishuDocumentLibrary {
     }
 
     public Document document(String source, String id) throws IOException, InterruptedException {
-        requireOwner();
+        requireViewPermission();
         if ("local".equals(source)) {
             Path file = localPath(id);
             if (!markdownFile(file) || !Files.isRegularFile(file)) {
@@ -249,9 +263,9 @@ public class FeishuDocumentLibrary {
         return path.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".md");
     }
 
-    private void requireOwner() {
+    private void requireViewPermission() {
         if (!available()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "飞书文档库仅对绑定用户开放");
+            throw ForbiddenException.missingPermission(FeishuLibraryPermissions.VIEW);
         }
     }
 
