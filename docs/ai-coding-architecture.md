@@ -217,7 +217,7 @@ flowchart TD
 
 Sidecar 按规范化授权目录及账号配置代际保有普通开发会话的 Codex App Server。不同线程可并行，同一线程的执行、追加和预测沿用现有会话身份与单轮约束。连接统一处理 RPC 请求编号，并按原生线程与轮次身份路由审批和事件。正常结束保留进程及线程。空闲十分钟回收，配置变动或转入独立执行通道时先等待该进程内的活动轮次结束，再确认退出。语音、专用浏览器、咨询与评审沿用隔离入口。
 
-新进程按会话恢复原生线程。任务发送后失去终态时，Java 将原消息和队列标为待核对并保留原文。自动派发暂停，用户仍可按既有控制确认后继续；迟到回执只处理原轮次。源码和独立原生验证见[常驻 App Server 变更](../openspec/changes/share-resident-codex-app-server/tasks.md)，目标 Forge 服务尚未重启验收。
+普通开发轮次尚未提交给 Codex 时，如需等待旧常驻进程退出，聊天保留原消息并显示「等待 Codex 可用」。退出后，原轮次在新进程恢复原生线程并继续发送。等待可取消，五分钟超时保留原文并标记未开始。任务发送后失去终态时，Java 将原消息和队列标为待核对并保留原文。自动派发暂停，用户仍可按既有控制确认后继续；迟到回执只处理原轮次。源码和独立原生验证见[常驻 App Server 变更](../openspec/changes/share-resident-codex-app-server/tasks.md)，目标 Forge 服务尚未重启验收。
 
 ```mermaid
 flowchart LR
@@ -225,6 +225,8 @@ flowchart LR
     Native <-->|"stdio JSON-RPC"| Wire["连接 · 请求编号和身份路由"]
     Wire <-->|"threadId + turnId"| A["会话 A · 独立权限与回执"]
     Wire <-->|"threadId + turnId"| B["会话 B · 独立权限与回执"]
+    A -->|"新消息尚未发送，旧进程待退出"| Wait["等待 Codex 可用 · 保留原轮次"]
+    Wait -->|"旧进程退出"| Scope
     Native -->|"终态未确认时退出"| Review["对应消息待核对 · 暂停自动派发"]
 ```
 

@@ -31,22 +31,32 @@ export class CodexProcessLifetime {
     this.release()
   }
 
-  wait(timeoutMs: number): Promise<boolean> {
+  wait(timeoutMs: number, signal?: AbortSignal): Promise<boolean> {
+    signal?.throwIfAborted()
     if (!this.closed && typeof this.child.exitCode === 'number') this.confirmExit(this.child.exitCode)
     // SDK exec starts the native binary directly. Its confirmed signal exit is
     // sufficient; a signalled launcher still needs the ordinary close barrier.
     if (!this.closed && this.directNativeProcess && this.child.signalCode != null) this.release()
     if (this.closed) return Promise.resolve(true)
-    return new Promise(resolveWait => {
+    return new Promise((resolveWait, reject) => {
       const finish = (closed: boolean) => {
+        cleanup()
+        resolveWait(closed)
+      }
+      const onAbort = () => {
+        cleanup()
+        reject(signal?.reason)
+      }
+      const cleanup = () => {
         clearTimeout(timer)
         this.waiters.delete(onClose)
-        resolveWait(closed)
+        signal?.removeEventListener('abort', onAbort)
       }
       const onClose = () => finish(true)
       const timer = setTimeout(() => finish(false), timeoutMs)
       timer.unref?.()
       this.waiters.add(onClose)
+      signal?.addEventListener('abort', onAbort, { once: true })
     })
   }
 

@@ -1,7 +1,7 @@
 import { PAGE_PREVIEW_STEER } from './pagePreviewTools.js'
 import { assemblyAllows, filterCodexAssembly, type ConsultToolAssembly } from './consultToolAssembly.js'
 import { codexPredictions } from './codexPrediction.js'
-import { codexResidentAppServers } from './codexResidentAppServer.js'
+import { codexResidentAppServers, CodexResidentRotationTimeout } from './codexResidentAppServer.js'
 import { readCodexSdkTurnEvents, withCodexSdkLifecycle } from './engine/codexSdkLifecycle.js'
 import { logCodexSdkTransport, logCodexTransportError } from './engine/codexTransportDiagnostics.js'
 import { createCodexSdkFallbackClient } from './engine/codexSdkTransport.js'
@@ -583,6 +583,11 @@ export async function runCodexTurn(ctx: CodexTurnCtx, runNative = runCodexAppSer
     if (ctx.signal.aborted) {
       if (isMcpToolTimeoutAbort(ctx.signal.reason) || isToolExecutionTimeoutAbort(ctx.signal.reason)) return
       ctx.emit({ type: 'result', usage: {}, stopReason: 'interrupted' })
+      return
+    }
+    if (error instanceof CodexResidentRotationTimeout) {
+      ctx.emit({ type: 'error', code: 'CODEX_RESIDENT_WAIT_TIMEOUT', message: error.message })
+      ctx.emit({ type: 'result', usage: {}, stopReason: 'admission_rejected', queueReleaseSafe: false })
       return
     }
     if (emitCodexThreadWriterConflict(error, ctx.emit)) return

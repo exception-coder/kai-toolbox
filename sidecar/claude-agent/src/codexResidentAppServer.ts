@@ -12,6 +12,7 @@ type Runtime = {
 }
 type Identity = { sessionId: string; threadId?: string; codexHome?: string }
 const IDLE_MS = 10 * 60_000
+const ROTATION_WAIT_MS = 5 * 60_000
 const MAX_WORKERS = 8
 
 function homePath(home?: string): string {
@@ -45,6 +46,7 @@ export function codexThreadConfigKey(value: unknown): string {
 }
 
 export class CodexResidentAppServerBusy extends Error {}
+export class CodexResidentRotationTimeout extends Error {}
 
 class ResidentWorker {
   readonly child: ChildProcessWithoutNullStreams
@@ -129,16 +131,28 @@ export class CodexResidentAppServers {
   private readonly workers = new Map<string, ResidentWorker>()
   private readonly isolated = new Map<string, Set<string>>()
 
-  async acquire(id: Identity, runtime: Runtime): Promise<ResidentWorker> {
+  async acquire(id: Identity, runtime: Runtime, signal: AbortSignal,
+    onWaiting?: () => void): Promise<ResidentWorker> {
     const home = homePath(id.codexHome)
+    const deadline = performance.now() + ROTATION_WAIT_MS
     while (true) {
+      signal.throwIfAborted()
       const stamp = generation(home)
       if (id.threadId && this.isolated.get(home)?.has(id.threadId)) {
         throw new CodexResidentAppServerBusy('该 Codex 线程正在由独立执行通道使用')
       }
       const existing = this.workers.get(home)
       if (existing && (existing.retired || existing.stamp !== stamp)) {
-        await existing.close()
+        if (existing.active.size) {
+          existing.retired = true
+          onWaiting?.()
+          // The last active turn closes the retired worker. No replacement can write until it exits.
+          if (!await existing.connection.lifetime.wait(Math.max(0, deadline - performance.now()), signal)) {
+            throw new CodexResidentRotationTimeout('等待 Codex 可用超时，原消息尚未开始执行，稍后可重试。')
+          }
+        } else {
+          await existing.close()
+        }
         continue
       }
       if (!existing && this.workers.size >= MAX_WORKERS) {

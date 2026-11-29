@@ -847,7 +847,13 @@ async function executeCodexAppServerTurn(options: AppServerTurnOptions, runtime:
   options.signal.throwIfAborted()
   await codexCleanupBarriers.verify(options.sessionId, options.threadId, options.codexHome, runtime.closeTimeoutMs)
   options.signal.throwIfAborted()
-  const worker = options.resident ? await codexResidentAppServers.acquire(options, runtime) : undefined
+  let waitingForWorker = false
+  const worker = options.resident ? await codexResidentAppServers.acquire(options, runtime, options.signal, () => {
+    if (waitingForWorker) return
+    waitingForWorker = true
+    options.emit({ type: 'codexWorkerWait', waiting: true })
+  }) : undefined
+  if (waitingForWorker) options.emit({ type: 'codexWorkerWait', waiting: false })
   const child = worker?.child ?? runtime.open(options.codexHome)
   const connection = worker?.connection ?? createCodexAppServerConnection(child, runtime.closeTimeoutMs, 'exclusive')
   const { lifetime } = connection
@@ -1579,6 +1585,8 @@ async function executeCodexAppServerTurn(options: AppServerTurnOptions, runtime:
     channel.detach(error instanceof Error ? error : new Error(String(error)))
     if (worker) {
       worker.end(options.sessionId, true)
+      // This check runs before turn/start, so the same turn can wait for the next worker.
+      if (error instanceof CodexResidentConfigChanged && worker.active.size) throw error
       const message = error instanceof Error ? error.message : String(error)
       const failure = error instanceof CodexAppServerTurnError ? error.failure : undefined
       if (worker.active.size) throw new CodexAppServerTurnError(

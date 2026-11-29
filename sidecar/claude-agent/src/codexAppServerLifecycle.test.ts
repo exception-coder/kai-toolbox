@@ -319,7 +319,8 @@ test('resident crash fails both accepted turns without replay and a later turn r
 
 test('authorization homes keep separate children and rotating one never stops an active peer', async t => {
   const root = await mkdtemp(join(tmpdir(), 'forge-resident-home-'))
-  const a = { ...turnOptions('isolation-a'), codexHome: join(root, 'a') }
+  const events: Record<string, unknown>[] = []
+  const a = { ...turnOptions('isolation-a', events), codexHome: join(root, 'a'), resident: true, threadId: 'thread-a' }
   const b = { ...turnOptions('isolation-b'), codexHome: join(root, 'b') }
   await Promise.all([mkdir(a.codexHome), mkdir(b.codexHome)])
   const first = fixture('resident'), second = fixture('resident'), newFirst = fixture('resident')
@@ -327,17 +328,54 @@ test('authorization homes keep separate children and rotating one never stops an
     await Promise.all([first.release(), second.release(), newFirst.release()])
     await rm(root, { recursive: true, force: true })
   })
-  const left = await codexResidentAppServers.acquire(a, first.runtime)
-  const right = await codexResidentAppServers.acquire(b, second.runtime)
+  const left = await codexResidentAppServers.acquire(a, first.runtime, a.signal)
+  const right = await codexResidentAppServers.acquire(b, second.runtime, b.signal)
   assert.notEqual(left.child.pid, right.child.pid)
   await writeFile(join(a.codexHome, 'config.toml'), 'model = "changed"\n')
-  await assert.rejects(codexResidentAppServers.acquire(a, newFirst.runtime), /等待.*轮次完成/)
+
+  const controller = new AbortController()
+  const cancelled = codexResidentAppServers.acquire(a, newFirst.runtime, controller.signal)
+  controller.abort()
+  await assert.rejects(cancelled, { name: 'AbortError' })
+  assert.equal(newFirst.opens, 0)
+  assert.equal(left.active.has(a.sessionId), true)
+
+  const timeout = t.mock.method(first.lifetime, 'wait', async () => false)
+  const timedOut: Record<string, unknown>[] = []
+  try {
+    await runCodexTurn({
+      text: 'fixture only', cwd: root, codexHome: a.codexHome, sessionId: a.sessionId,
+      sdkSessionId: a.threadId, permissionMode: 'bypassPermissions', signal: a.signal,
+      emit: event => timedOut.push(event), setSdkSessionId: () => {},
+    }, options => runCodexAppServerTurn({ ...options, resident: true }, newFirst.runtime))
+  } finally {
+    timeout.mock.restore()
+  }
+  assert.equal(timedOut.find(event => event.type === 'error')?.code, 'CODEX_RESIDENT_WAIT_TIMEOUT')
+  assert.equal(timedOut.find(event => event.type === 'result')?.stopReason, 'admission_rejected')
+  assert.equal(newFirst.opens, 0)
+
+  let notifyWaiting!: () => void
+  const waiting = new Promise<void>(resolve => { notifyWaiting = resolve })
+  const started = once(newFirst.child, 'message')
+  const execution = runCodexAppServerTurn({ ...a, emit(event) {
+    events.push(event)
+    if (event.type === 'codexWorkerWait' && event.waiting) notifyWaiting()
+  } }, newFirst.runtime)
+  const prematureFinish = execution.then(() => { throw new Error('Turn ended before start') })
+  await Promise.race([waiting, prematureFinish])
+  assert.equal(newFirst.opens, 0)
   left.end(a.sessionId, false)
-  const rotated = await codexResidentAppServers.acquire(a, newFirst.runtime)
+  const [message] = await Promise.race([started, prematureFinish])
   assert.equal(await first.lifetime.wait(0), true)
   assert.equal(second.child.exitCode, null)
-  assert.notEqual(rotated.child.pid, left.child.pid)
-  rotated.end(a.sessionId, false)
+  assert.equal(newFirst.opens, 1)
+  assert.equal(message.threadId, 'thread-a')
+  assert.equal(message.calls.filter((method: string) => method === 'turn/start').length, 1)
+  newFirst.child.send({ complete: 'thread-a' })
+  await execution
+  assert.deepEqual(events.filter(event => event.type === 'codexWorkerWait').map(event => event.waiting), [true, false])
+  assert.equal(events.filter(event => event.type === 'result').length, 1)
   right.end(b.sessionId, false)
 })
 
