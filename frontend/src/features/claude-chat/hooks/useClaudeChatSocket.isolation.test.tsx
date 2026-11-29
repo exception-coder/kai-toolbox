@@ -11,8 +11,9 @@ const api = vi.hoisted(() => ({
   loadMessages: vi.fn(), listQueuedMessages: vi.fn().mockResolvedValue([]), requestSessionCopy: vi.fn(),
   stopQueuedMessage: vi.fn(), pauseQueuedMessage: vi.fn(), deleteQueuedMessage: vi.fn(), clearQueuedMessages: vi.fn(), saveQueuedMessage: vi.fn(),
 }))
+const auth = vi.hoisted(() => ({ userId: undefined as number | undefined }))
 vi.mock('../api', () => ({ ...api, loadPublicReviewMessages: vi.fn() }))
-vi.mock('@/lib/auth', () => ({ useAuth: () => ({ token: 'test-login' }), getToken: () => 'test-login',
+vi.mock('@/lib/auth', () => ({ useAuth: () => ({ token: 'test-login', user: auth.userId == null ? undefined : { userId: auth.userId } }), getToken: () => 'test-login',
   ensureFreshToken: () => Promise.resolve(), emitSessionExpired: vi.fn(), logout: vi.fn(), probeAuth: vi.fn() }))
 vi.mock('@/lib/vibeEntryDiagnostics', () => ({ reportVibeEntry: vi.fn() }))
 vi.mock('../browserNotify', () => ({ notifyPrompt: vi.fn() }))
@@ -40,6 +41,7 @@ const ready = (id: string): Extract<ServerMessage, { type: 'ready' }> => ({ type
 const page = (id: string) => ({ items: [{ kind: 'assistant', id: `h-${id}`, text: `历史 ${id}` } as ChatItem], nextBefore: null })
 
 beforeEach(() => {
+  auth.userId = undefined
   api.requestSessionCopy.mockImplementation((sourceSessionId: string, requestId: string) =>
     Promise.resolve({ sourceSessionId, requestId, targetSessionId: 'copy' }))
   TestSocket.sockets = []
@@ -753,6 +755,40 @@ describe('会话消息隔离', () => {
     act(() => old.receive({ ...prediction, seq: 6 }))
     expect(result.current.followUpPrediction).toBeNull()
     expect(result.current.sessionId).toBe('b')
+  })
+
+  it('刷新后仅恢复与最近一轮相符的预测，关闭建议后不再恢复', async () => {
+    auth.userId = 42
+    localStorage.clear()
+    const session = 'prediction-reload'
+    const history = [{ kind: 'assistant', id: 'h1', text: '最近的回复', forkAnchor: 'recent-turn' }]
+    api.loadMessages.mockResolvedValue({ items: history, nextBefore: null })
+    const connectSession = async () => {
+      const socketIndex = TestSocket.sockets.length
+      const view = renderHook(() => useClaudeChatSocket({ autoConnect: false }))
+      act(() => view.result.current.switchTo(session))
+      await waitFor(() => expect(TestSocket.sockets).toHaveLength(socketIndex + 1))
+      const socket = TestSocket.sockets[socketIndex]
+      await act(async () => { socket.open(); socket.receive(ready(session)) })
+      await waitFor(() => expect(view.result.current.items).toEqual(history))
+      return { ...view, socket }
+    }
+    const first = await connectSession()
+    act(() => {
+      first.socket.receive({ type: 'forkAnchor', seq: 2, anchor: 'recent-turn' })
+      first.socket.receive({ type: 'codexPrediction', seq: 3, sessionId: session,
+        sdkSessionId: `sdk-${session}`, sourceTurnId: 'recent-turn', text: '核对最新变化' })
+    })
+    expect(first.result.current.followUpPrediction?.text).toBe('核对最新变化')
+    first.unmount()
+
+    const restored = await connectSession()
+    expect(restored.result.current.followUpPrediction?.text).toBe('核对最新变化')
+    act(() => restored.result.current.dismissFollowUpPrediction())
+    restored.unmount()
+
+    const dismissed = await connectSession()
+    expect(dismissed.result.current.followUpPrediction).toBeNull()
   })
 
   it('切换后旧连接的输出和ready不能污染新会话或它的缓存', async () => {

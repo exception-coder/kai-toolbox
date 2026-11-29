@@ -33,7 +33,7 @@ import {
 import { shouldReconnectSocket } from '../lib/socketReconnectPolicy'
 import { applyAssistantSnapshot } from '../lib/assistantSnapshot'
 import { RecentHistoryCache } from '../lib/recentHistoryCache'
-import { currentFollowUpPrediction, type FollowUpPrediction } from '../lib/followUpPrediction'
+import { currentFollowUpPrediction, restoreFollowUpPrediction, saveFollowUpPrediction, type FollowUpPrediction } from '../lib/followUpPrediction'
 import { acknowledgeSessionCopy, copySessionConfiguration, isCopyRejected } from '../lib/sessionConfigurationCopy'
 import { messageRecordScope, saveMessageSendRecord, updateMessageSendRecord, type SendRecordStatus } from '../lib/messageSendRecords'
 
@@ -306,7 +306,6 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
   const [items, setItems] = useState<ChatItem[]>([])
   const [followUpPrediction, setFollowUpPrediction] = useState<FollowUpPrediction | null>(null)
   const predictionAnchorRef = useRef<string | null>(null)
-  const dismissFollowUpPrediction = useCallback(() => setFollowUpPrediction(null), [])
   const [pending, setPending] = useState<PendingRequest | null>(null)
   // 全局跨会话待答（连接级快照，非本会话）：任意界面据此标红点并可一键跳去作答。
   const [pendingSessions, setPendingSessions] = useState<PendingSessionRef[]>([])
@@ -437,6 +436,14 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
   }, [clearOpenTimeout])
   // 订阅登录态：登录成功后 token 变化 → 若之前因失效停连，则自动恢复重连。
   const { token: sessionToken, user: sessionUser } = useAuth()
+  const predictionScopeRef = useRef<string | null>(null)
+  const verifiedPredictionHistoryRef = useRef<{ account: string | null; sessionId: string | null } | null>(null)
+  predictionScopeRef.current = channel === 'admin' && !demo && sessionUser ? String(sessionUser.userId) : null
+  const dismissFollowUpPrediction = useCallback(() => {
+    saveFollowUpPrediction(predictionScopeRef.current, sessionIdRef.current, null)
+    setFollowUpPrediction(null)
+    predictionAnchorRef.current = null
+  }, [])
   const recordScopeRef = useRef(messageRecordScope(sessionUser?.userId))
   recordScopeRef.current = messageRecordScope(sessionUser?.userId)
   const outgoingRecordsRef = useRef(new Map<string, { sessionId: string; scope: string; kind: 'send' | 'steer' | 'queue'; accepted: boolean }>())
@@ -469,10 +476,20 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
   useEffect(() => {
     setFollowUpPrediction(null)
     predictionAnchorRef.current = null
-  }, [currentEngine, currentModel, currentProviderBaseUrl, sessionToken])
+  }, [currentEngine, currentModel, currentProviderBaseUrl, sessionUser?.userId])
   const recentHistoryRef = useRef(new RecentHistoryCache())
   const historyNeedsRefreshRef = useRef(false)
   const sdkSessionIdRef = useRef<string | null>(null)
+  useEffect(() => {
+    const verified = verifiedPredictionHistoryRef.current
+    const account = predictionScopeRef.current
+    if (!sessionReadyRef.current || reviewOnlyRef.current
+      || !verified || verified.account !== account || verified.sessionId !== sessionId) return
+    const saved = restoreFollowUpPrediction(account, sessionId, sdkSessionIdRef.current, items, running, currentEngine)
+    if (saved && (!predictionAnchorRef.current || predictionAnchorRef.current === saved.sourceTurnId)) {
+      setFollowUpPrediction(current => current ?? saved)
+    }
+  }, [items, running, currentEngine, sessionId, state, runtimeRevision, sessionUser?.userId])
   const cwdRef = useRef<string>('')
   const shouldLoadHistoryRef = useRef(false)
   const historyBeforeRef = useRef<HistoryCursor>(null)
@@ -509,8 +526,7 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
    */
   const applyTurnRunningSignal = (signal: TurnRunningSignal, terminalReason?: string): boolean => {
     if (signal === 'localStart' || signal === 'turnStarted' || signal === 'serverRunning') {
-      setFollowUpPrediction(null)
-      predictionAnchorRef.current = null
+      dismissFollowUpPrediction()
     }
     if (signal === 'localStart') activeTurnIdRef.current = null
     const previous = turnRunningStateRef.current
@@ -913,7 +929,10 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
           sourceTurnId: predictionAnchorRef.current, running: turnRunningStateRef.current.running,
           engine: currentEngineRef.current,
         })
-        if (prediction) setFollowUpPrediction(prediction)
+        if (prediction) {
+          if (!reviewOnlyRef.current) saveFollowUpPrediction(predictionScopeRef.current, prediction.sessionId, prediction)
+          setFollowUpPrediction(prediction)
+        }
         break
       }
       case 'warning':
@@ -1495,6 +1514,7 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
     setEngineSwitching(false)
     setFollowUpPrediction(null)
     predictionAnchorRef.current = null
+    verifiedPredictionHistoryRef.current = null
     // 旧协议的文本/工具事件没有会话 ID；连接本身必须属于唯一的会话选择。
     // 先使旧回调失效，再关闭观察连接，不停止服务端正在运行的任务。
     const previousSocket = wsRef.current
@@ -2150,6 +2170,7 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
       requestId: ++historyRequestIdRef.current,
       sessionId: sessionIdRef.current,
     }
+    const predictionScope = predictionScopeRef.current
     const promise = (async () => {
       try {
         const before = reset ? null : historyBeforeRef.current
@@ -2162,6 +2183,9 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
         if (!isCurrentSessionHistoryRequest(token, historyRequestIdRef.current, sessionIdRef.current)) return false
         if (reset && token.sessionId && channel !== 'review' && channel !== 'collaboration' && !demo) {
           recentHistoryRef.current.put(sessionToken, token.sessionId, { items: hist, nextBefore })
+        }
+        if (reset && predictionScope === predictionScopeRef.current) {
+          verifiedPredictionHistoryRef.current = { account: predictionScope, sessionId: token.sessionId }
         }
         setItems(prev => reset ? mergeResetHistoryItems(hist, prev) : [...hist, ...prev])
         if (reset) {

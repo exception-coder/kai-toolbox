@@ -78,3 +78,9 @@ The interface SHALL show a native suggestion as muted preview text only for an e
 #### Scenario: Existing input or session change
 - **WHEN** the user types, adds attachments, dismisses the suggestion or switches session, account, engine or source turn
 - **THEN** stale suggestions are hidden and the user's existing draft and normal keyboard navigation are preserved
+
+#### Scenario: A user refreshes after receiving a prediction
+
+- **WHEN** a logged-in Vibe Coding user refreshes or reopens a Codex session on the same browser
+- **THEN** the system SHALL restore the saved suggestion only after history confirms the same native thread and latest source turn
+- **AND** dismissing the suggestion, accepting it, or starting a new turn clears the saved suggestion
