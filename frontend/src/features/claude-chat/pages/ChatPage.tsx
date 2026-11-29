@@ -102,6 +102,7 @@ import { useUnifiedTitleBarSlot } from '@/shell/UnifiedTitleBar'
 import { useMobileNavigation } from '@/shell/MobileNavigationContext'
 import { useMockMode } from '@/shell/useMockMode'
 import { useAuth } from '@/lib/auth'
+import { FeishuDocumentLibraryDialog, useFeishuDocumentLibrary } from '../components/FeishuDocumentLibraryDialog'
 import { isVibeCodingSession } from '../lib/sessionScope'
 import { SessionRuntimeHealth } from '../components/SessionRuntimeHealth'
 import { SessionSummaryBar } from '../components/SessionSummaryBar'
@@ -631,6 +632,9 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
     })
   }, [chat?.sessionId, setDraft])
   const codexSyncAuth = useAuth()
+  const feishuUserId = mockMode ? undefined : codexSyncAuth.user?.userId
+  const hasFeishuLibrary = useFeishuDocumentLibrary(feishuUserId)
+  const [feishuLibraryOpen, setFeishuLibraryOpen] = useState(false)
   const shareFromRow = codexSyncAuth.user && !mockMode
     ? (id: string, title: string, trigger: HTMLButtonElement | null) => setSharingPanel({ id, title, trigger })
     : undefined
@@ -1116,6 +1120,14 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
       focus.focused && focusWide && 'cc-focus-wide',
     )}>
       <VibeCodingGuide open={guideOpen} onOpenChange={setGuideOpen} onLocate={locateGuide} onRestore={restoreGuide} hasSession={Boolean(chat.sessionId)} returnFocus={guideReturnFocus.current ? guideReturnFocus : sessionToolsTriggerRef} />
+      {feishuLibraryOpen && hasFeishuLibrary && feishuUserId != null && <FeishuDocumentLibraryDialog
+        key={feishuUserId} userId={feishuUserId} close={() => setFeishuLibraryOpen(false)}
+        returnFocus={() => sessionToolsTriggerRef.current?.focus({ preventScroll: true })}
+        addToDraft={chat.sessionId && !reviewOnlySession ? path => {
+          setDraft(draft => draft.trim() ? `${draft}\n${path}` : path)
+          setFeishuLibraryOpen(false)
+        } : undefined}
+      />}
       <SessionDuplicationDialog operation={chat.duplicationOperation} onClose={chat.dismissDuplication} onRetry={chat.duplicateSession} onReturnFocus={() => taRef.current?.focus()} />
       {chat.sessionId && changesOpen && <TurnChangesDialog key={chat.sessionId} sessionId={chat.sessionId} open onOpenChange={setChangesOpen} returnFocus={sessionToolsTriggerRef} />}
       {focus.focused && <FocusReadingHeader title={currentTitle || 'Vibe Coding'}
@@ -1342,6 +1354,7 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
               <HeaderMenuItem icon={<ListChecks className="size-4" />} label="自动监督看板" onClick={() => { setHeaderMenu(false); openSupervision() }} />
             </MenuSection>
             <MenuSection icon={<FolderTree className="size-4" />} {...SESSION_TOOL_GROUPS.workspace} open={menuGroup === 'workspace'} onToggle={() => setMenuGroup('workspace')}>
+              {hasFeishuLibrary && <HeaderMenuItem nested icon={<FileText className="size-4" />} label="飞书文档" onClick={() => { setHeaderMenu(false); setFeishuLibraryOpen(true) }} />}
               {chat.sessionId && (
                 <HeaderMenuItem nested icon={<FolderOpen className="size-4" />} label="工作目录" hint={currentSession?.cwd || '展开目录，查看文件'} onClick={() => { setHeaderMenu(false); setPanel(p => p === 'filetree' ? 'none' : 'filetree') }} />
               )}

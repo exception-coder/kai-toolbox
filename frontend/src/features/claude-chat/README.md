@@ -340,3 +340,15 @@ Qwen、Trae、OpenCode 和 DeepSeek Harness 尚无完整文件归属适配，显
 新轮文字和各引擎进度保存在 Forge 本地 SQLite。首次接入的旧会话只导入现有读取器能读取的文字，缺失段有提示；图片、工具执行状态和隐藏推理不跨引擎复制。超出提示预算的文字保存在本机用户目录 `.kai-toolbox/engine-handoffs/`，交接附带按需读取引用；历史结论不等于当前文件或验证事实。证据文件含会话文字，按私有运行数据保存，不进入项目 Git。
 
 实现与验证记录见 [reliable-engine-handoff](../../../../openspec/changes/reliable-engine-handoff/tasks.md)。尚未加载目标版本，不能把编译或模拟协议测试视为真实账号往返验收。
+### 飞书文档
+
+绑定账号可从 Vibe Coding「会话工具 → 工作区 → 飞书文档」浏览「我的飞书文档」和「本地阅读稿」。目录按展开加载，选择文档可在桌面侧栏或手机全屏看 Markdown 正文。飞书图片等未转换的内容可在原文查看。本地稿可加入当前会话的输入框。
+
+Forge 后端从部署环境读取以下配置。将配置放在运行服务的私有环境中，应用凭据继续留在原有助手连接中。
+
+| Spring 配置 | 环境变量 | 作用 |
+| --- | --- | --- |
+| `toolbox.feishu.library.owner-id` | `TOOLBOX_FEISHU_LIBRARY_OWNER_ID` | 允许访问的 Forge 用户数字 ID，默认不开放 |
+| `toolbox.feishu.library.connection-profile` | `TOOLBOX_FEISHU_LIBRARY_CONNECTION_PROFILE` | 现有飞书助手的连接配置文件绝对路径 |
+| `toolbox.feishu.library.preflight-script` | `TOOLBOX_FEISHU_LIBRARY_PREFLIGHT_SCRIPT` | 已有飞书助手的 `publish-preflight.mjs` 绝对路径，用于到期前续期 |
+| `toolbox.feishu.library.local-root` | `TOOLBOX_FEISHU_LIBRARY_LOCAL_ROOT` | 仅含阅读稿的批准目录绝对路径 |

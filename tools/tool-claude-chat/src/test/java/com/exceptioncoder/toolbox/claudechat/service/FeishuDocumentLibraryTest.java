@@ -1,0 +1,69 @@
+package com.exceptioncoder.toolbox.claudechat.service;
+
+import com.exceptioncoder.toolbox.common.auth.web.AuthContext;
+import com.exceptioncoder.toolbox.common.auth.web.AuthPrincipal;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class FeishuDocumentLibraryTest {
+    private final ObjectMapper json = new ObjectMapper();
+
+    @TempDir
+    Path temporary;
+
+    @AfterEach
+    void clearAuth() {
+        AuthContext.clear();
+    }
+
+    @Test
+    void onlyOwnerCanBrowseReadAndResolveMarkdownInsideTheRoot() throws Exception {
+        Path libraryRoot = Files.createDirectory(temporary.resolve("reading-pages"));
+        Files.writeString(libraryRoot.resolve("指南.md"), "# 指南");
+        Files.writeString(libraryRoot.resolve("state.json"), "{}");
+        Files.writeString(temporary.resolve("private.md"), "private");
+        var library = new FeishuDocumentLibrary(json, 42, "", "", libraryRoot.toString());
+
+        assertFalse(library.available());
+        AuthContext.set(new AuthPrincipal(43, "other", List.of(), List.of(), "", Long.MAX_VALUE));
+        var denied = assertThrows(ResponseStatusException.class, () -> library.list("local", "", null));
+        assertEquals(HttpStatus.FORBIDDEN, denied.getStatusCode());
+        assertThrows(ResponseStatusException.class, () -> library.document("cloud", "valid_token"));
+
+        AuthContext.set(new AuthPrincipal(42, "owner", List.of(), List.of(), "", Long.MAX_VALUE));
+        assertTrue(library.available());
+        assertEquals(List.of("指南.md"), library.list("local", "", null).entries().stream()
+                .map(FeishuDocumentLibrary.Entry::name).toList());
+        assertEquals("# 指南", library.document("local", "指南.md").markdown());
+        assertThrows(ResponseStatusException.class, () -> library.document("local", "../private.md"));
+        assertThrows(ResponseStatusException.class, () -> library.document("local", "state.json"));
+    }
+
+    @Test
+    void convertsNativeHeadingsAndLinksAndMarksUnsupportedImages() throws Exception {
+        var result = new StringBuilder();
+        assertTrue(FeishuDocumentLibrary.appendBlock(result, json.readTree("""
+                {"block_type":3,"heading1":{"elements":[{"text_run":{"content":"快速上手"}}]}}
+                """)));
+        assertTrue(FeishuDocumentLibrary.appendBlock(result, json.readTree("""
+                {"block_type":12,"bullet":{"elements":[{"text_run":{"content":"原文",
+                 "text_element_style":{"link":{"url":"https://example.com/docs"}}}}]}}
+                """)));
+        assertFalse(FeishuDocumentLibrary.appendBlock(result, json.readTree("{\"block_type\":27}")));
+        assertEquals("# 快速上手\n\n- [原文](<https://example.com/docs>)\n\n（图片请在飞书原文查看）\n\n",
+                result.toString());
+    }
+}
