@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import DOMPurify from 'dompurify'
 import { ArrowLeft, FileText, Folder, X } from 'lucide-react'
-import { marked } from 'marked'
 import { Button } from '@/components/ui/button'
 import { http } from '@/lib/api'
 import { useFullscreenPortalContainer } from '@/lib/fullscreen-portal'
+import { FeishuDocumentBody } from './FeishuDocumentBody'
+import '../styles/feishu-document.css'
 
 const library = '/claude-chat/feishu-library'
 type Source = 'cloud' | 'local'
@@ -92,28 +92,16 @@ function DocumentPreview({ entry, userId, addToDraft }: {
     <Button variant="outline" onClick={() => void preview.refetch()}>重试</Button>
   </div>
   const { markdown, omittedBlocks, localPath } = preview.data
-  const html = showSource ? '' : DOMPurify.sanitize(marked.parse(markdown, { async: false }), {
-    ALLOWED_TAGS: ['a', 'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'blockquote',
-      'pre', 'code', 'strong', 'em', 'del', 'hr', 'br', 'table', 'thead', 'tbody', 'tr', 'th', 'td'],
-    ALLOWED_ATTR: ['href', 'title'],
-  })
   return <>
     <div className="mb-4 flex flex-wrap items-center gap-2">
       <Button variant="outline" aria-pressed={showSource} onClick={() => setShowSource(value => !value)}>{showSource ? '看正文' : '看源码'}</Button>
       <Button variant="ghost" disabled={preview.isFetching} onClick={() => void preview.refetch()}>刷新</Button>
       {addToDraft && localPath && <Button variant="ghost" onClick={() => addToDraft(localPath)}>加入输入框</Button>}
     </div>
-    {omittedBlocks && <p className="mb-4 text-sm text-[var(--color-muted-foreground)]">部分图片或飞书组件请在原文查看。</p>}
+    {omittedBlocks && <p className="mb-4 text-sm text-[var(--color-muted-foreground)]">部分飞书组件请在原文查看。</p>}
     {!markdown.trim() ? <p>暂无可预览正文。</p> : showSource
-      ? <pre className="whitespace-pre-wrap break-words">{markdown}</pre>
-      : <div className="markdown-body break-words text-sm leading-relaxed" dangerouslySetInnerHTML={{ __html: html }}
-        onClick={event => {
-          const link = event.target instanceof Element ? event.target.closest('a') : null
-          if (!link) return
-          event.preventDefault()
-          const href = link.getAttribute('href')
-          if (href && /^https?:\/\//i.test(href)) window.open(href, '_blank', 'noopener,noreferrer')
-        }} />}
+      ? <pre className="whitespace-pre-wrap break-words">{entry.source === 'cloud' ? markdown.replace(/#feishu-image-[A-Za-z0-9_.-]+/g, '#飞书图片') : markdown}</pre>
+      : <FeishuDocumentBody key={preview.dataUpdatedAt} markdown={markdown} source={entry.source} id={entry.id} />}
   </>
 }
 
@@ -138,7 +126,7 @@ export function FeishuDocumentLibraryDialog({ userId, close, returnFocus, addToD
         </header>
         <div className="flex min-h-0 flex-1">
           <nav aria-label="飞书文档目录" className={`${selected ? 'hidden md:block' : 'block'} w-full shrink-0 overflow-auto p-3 md:w-64 md:border-r`}>
-            <LibraryFolder source="cloud" id="" name="我的飞书文档" select={select} userId={userId} />
+            <LibraryFolder source="cloud" id="" name="飞书技术文档" select={select} userId={userId} />
             <LibraryFolder source="local" id="" name="本地阅读稿" select={select} userId={userId} />
           </nav>
           {selected && <section className="min-w-0 flex-1 overflow-auto p-4">

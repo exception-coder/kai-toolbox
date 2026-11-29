@@ -342,7 +342,7 @@ Qwen、Trae、OpenCode 和 DeepSeek Harness 尚无完整文件归属适配，显
 实现与验证记录见 [reliable-engine-handoff](../../../../openspec/changes/reliable-engine-handoff/tasks.md)。尚未加载目标版本，不能把编译或模拟协议测试视为真实账号往返验收。
 ### 飞书文档
 
-超级管理员和获授「查看飞书文档」权限的账号可从 Vibe Coding「会话工具 → 代码与项目 → 飞书文档」浏览「我的飞书文档」和「本地阅读稿」。普通账号通过现有角色管理分配该权限。获得权限即授权查看当前 Forge 实例配置的飞书连接及本地阅读稿。目录按展开加载，选择文档可在桌面侧栏或手机全屏看 Markdown 正文。
+超级管理员和获授「查看飞书文档」权限的账号可从 Vibe Coding「会话工具 → 代码与项目 → 飞书文档」浏览「飞书技术文档」和「本地阅读稿」。普通账号通过现有角色管理分配该权限。云端仅显示配置的技术目录，并过滤文字记录和会议纪要。目录按展开加载。正文可按大纲跳转，支持通过既有助手授权读取常见图片，也可读取阅读稿目录内引用的图片。飞书专有组件可在原文查看。
 
 Forge 后端从部署环境读取以下配置。将配置放在运行服务的私有环境中，应用凭据继续留在原有助手连接中。
 
@@ -351,3 +351,4 @@ Forge 后端从部署环境读取以下配置。将配置放在运行服务的�
 | `toolbox.feishu.library.connection-profile` | `TOOLBOX_FEISHU_LIBRARY_CONNECTION_PROFILE` | 现有飞书助手的连接配置文件绝对路径 |
 | `toolbox.feishu.library.preflight-script` | `TOOLBOX_FEISHU_LIBRARY_PREFLIGHT_SCRIPT` | 已有飞书助手的 `publish-preflight.mjs` 绝对路径，用于到期前续期 |
 | `toolbox.feishu.library.local-root` | `TOOLBOX_FEISHU_LIBRARY_LOCAL_ROOT` | 仅含阅读稿的批准目录绝对路径 |
+| `toolbox.feishu.library.technical-folders` | `TOOLBOX_FEISHU_LIBRARY_TECHNICAL_FOLDERS` | 飞书技术目录，格式为 `文件夹标识=显示名`，多个用分号隔开。空配置显示空目录 |

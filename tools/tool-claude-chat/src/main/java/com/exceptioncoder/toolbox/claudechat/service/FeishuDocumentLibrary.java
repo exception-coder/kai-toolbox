@@ -26,7 +26,9 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ExecutionException;
@@ -36,28 +38,50 @@ import java.util.concurrent.TimeoutException;
 public class FeishuDocumentLibrary {
     private static final String API = "https://open.feishu.cn/open-apis/";
     private static final int MAX_MARKDOWN_BYTES = 2 * 1024 * 1024;
+    private static final int MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+    private static final Set<String> IMAGE_TYPES = Set.of("image/png", "image/jpeg", "image/gif", "image/webp");
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
     private final ObjectMapper json;
     private final Optional<ForgeGuardService> guard;
     private final String profile;
     private final String preflight;
     private final String localRoot;
+    private final List<Entry> cloudRoots;
+    private final FeishuLibraryReference references = new FeishuLibraryReference();
 
     public FeishuDocumentLibrary(ObjectMapper json,
             Optional<ForgeGuardService> guard,
             @Value("${toolbox.feishu.library.connection-profile:}") String profile,
             @Value("${toolbox.feishu.library.preflight-script:}") String preflight,
-            @Value("${toolbox.feishu.library.local-root:}") String localRoot) {
+            @Value("${toolbox.feishu.library.local-root:}") String localRoot,
+            @Value("${toolbox.feishu.library.technical-folders:}") String technicalFolders) {
         this.json = json;
         this.guard = guard;
         this.profile = profile;
         this.preflight = preflight;
         this.localRoot = localRoot;
+        this.cloudRoots = configuredFolders(technicalFolders);
     }
 
     public record Entry(String id, String name, boolean directory, String url) {}
     public record Page(List<Entry> entries, String nextPage) {}
     public record Document(String markdown, boolean omittedBlocks, String localPath) {}
+    public record Image(byte[] bytes, String mediaType) {}
+
+    private List<Entry> configuredFolders(String configuration) {
+        List<Entry> folders = new ArrayList<>();
+        for (String entry : configuration.split(";")) {
+            if (entry.isBlank()) {
+                continue;
+            }
+            String[] fields = entry.split("=", 2);
+            if (fields.length != 2 || fields[1].isBlank() || !fields[0].strip().matches("[A-Za-z0-9_-]{1,128}")) {
+                throw new IllegalArgumentException("飞书技术文档目录配置应为 文件夹标识=显示名");
+            }
+            folders.add(new Entry(references.issue("folder", fields[0].strip()), fields[1].strip(), true, null));
+        }
+        return List.copyOf(folders);
+    }
 
     public boolean available() {
         AuthPrincipal principal = AuthContext.current().orElse(null);
@@ -88,13 +112,17 @@ public class FeishuDocumentLibrary {
             }
         }
         requireCloud(source);
-        String folder = parent.isEmpty() ? "" : "&folder_token=" + identifier(parent);
+        if (parent.isEmpty()) {
+            return new Page(cloudRoots, null);
+        }
+        String folder = "&folder_token=" + references.resolve("folder", parent);
         JsonNode data = read("drive/v1/files?page_size=100" + folder + pageQuery(cursor), accessToken());
         List<Entry> entries = new ArrayList<>();
         for (JsonNode file : data.path("files")) {
             String type = file.path("type").asText();
-            if ("folder".equals(type) || "docx".equals(type)) {
-                entries.add(new Entry(file.path("token").asText(), file.path("name").asText(),
+            String name = file.path("name").asText();
+            if (("folder".equals(type) || "docx".equals(type)) && !meetingRecord(name)) {
+                entries.add(new Entry(references.issue(type, identifier(file.path("token").asText())), name,
                         "folder".equals(type), file.path("url").asText(null)));
             }
         }
@@ -118,7 +146,8 @@ public class FeishuDocumentLibrary {
             }
         }
         requireCloud(source);
-        String route = "docx/v1/documents/" + identifier(id) + "/blocks?page_size=100";
+        String documentToken = references.resolve("docx", id);
+        String route = "docx/v1/documents/" + documentToken + "/blocks?page_size=100";
         String token = accessToken();
         String cursor = null;
         StringBuilder markdown = new StringBuilder();
@@ -126,7 +155,13 @@ public class FeishuDocumentLibrary {
         for (int page = 0; page < 20; page++) {
             JsonNode data = read(route + pageQuery(cursor), token);
             for (JsonNode block : data.path("items")) {
-                omitted |= !appendBlock(markdown, block);
+                String imageToken = block.path("image").path("token").asText();
+                if (block.path("block_type").asInt() == 27 && imageToken.matches("[A-Za-z0-9_-]{1,128}")) {
+                    markdown.append("![飞书图片](#feishu-image-")
+                            .append(references.issue("image:" + documentToken, imageToken)).append(")\n\n");
+                } else {
+                    omitted |= !appendBlock(markdown, block);
+                }
             }
             cursor = nextPage(data);
             if (cursor == null) {
@@ -134,6 +169,54 @@ public class FeishuDocumentLibrary {
             }
         }
         return new Document(markdown.toString(), true, null);
+    }
+
+    static boolean meetingRecord(String name) {
+        String title = name.strip();
+        return title.startsWith("文字记录：") || title.startsWith("文字记录:") || title.equals("文字记录")
+                || title.contains("会议纪要") || title.contains("智能纪要") || title.contains("会议转写");
+    }
+
+    public Image image(String source, String id, String asset) throws IOException, InterruptedException {
+        requireViewPermission();
+        if ("local".equals(source)) {
+            Path doc = localPath(id);
+            if (!markdownFile(doc) || !Files.isRegularFile(doc)) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "阅读稿不存在");
+            }
+            Path root = Path.of(localRoot).toRealPath();
+            Path file = localPath(root.relativize(doc.getParent()).resolve(asset).toString());
+            String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
+            String type = name.endsWith(".png") ? "image/png"
+                    : name.endsWith(".jpg") || name.endsWith(".jpeg") ? "image/jpeg"
+                    : name.endsWith(".gif") ? "image/gif"
+                    : name.endsWith(".webp") ? "image/webp" : "";
+            try (var input = Files.newInputStream(file)) {
+                return readImage(type, input);
+            }
+        }
+        requireCloud(source);
+        String documentToken = references.resolve("docx", id);
+        String assetToken = references.resolve("image:" + documentToken, asset);
+        var response = client.send(request("drive/v1/medias/" + assetToken + "/download", accessToken()),
+                HttpResponse.BodyHandlers.ofInputStream());
+        try (var input = response.body()) {
+            if (response.statusCode() != 200) {
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "飞书图片读取失败");
+            }
+            return readImage(response.headers().firstValue("Content-Type").orElse(""), input);
+        }
+    }
+
+    private static Image readImage(String type, java.io.InputStream input) throws IOException {
+        if (!IMAGE_TYPES.contains(type)) {
+            throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "图片格式不支持");
+        }
+        byte[] bytes = input.readNBytes(MAX_IMAGE_BYTES + 1);
+        if (bytes.length > MAX_IMAGE_BYTES) {
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "图片超过预览大小");
+        }
+        return new Image(bytes, type);
     }
 
     static boolean appendBlock(StringBuilder result, JsonNode block) {
@@ -233,14 +316,17 @@ public class FeishuDocumentLibrary {
     }
 
     private JsonNode read(String route, String token) throws IOException, InterruptedException {
-        HttpRequest request = HttpRequest.newBuilder(URI.create(API + route)).timeout(Duration.ofSeconds(15))
-                .header("Authorization", "Bearer " + token).GET().build();
-        HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> response = client.send(request(route, token), HttpResponse.BodyHandlers.ofString());
         JsonNode body = json.readTree(response.body());
         if (response.statusCode() != 200 || body.path("code").asInt(-1) != 0) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "飞书读取失败，请核对文档权限或重试");
         }
         return body.path("data");
+    }
+
+    private static HttpRequest request(String route, String token) {
+        return HttpRequest.newBuilder(URI.create(API + route)).timeout(Duration.ofSeconds(15))
+                .header("Authorization", "Bearer " + token).GET().build();
     }
 
     private Path localPath(String path) throws IOException {

@@ -4,6 +4,7 @@ import com.exceptioncoder.toolbox.claudechat.service.FeishuDocumentLibrary;
 import com.exceptioncoder.toolbox.common.auth.annotation.RequireAuth;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -40,9 +41,23 @@ public class FeishuDocumentLibraryController {
         return read(() -> library.document(source, id));
     }
 
+    @GetMapping("/image")
+    public ResponseEntity<byte[]> image(@RequestParam String source, @RequestParam String id, @RequestParam String asset) {
+        return withReadErrors(() -> {
+            var image = library.image(source, id, asset);
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                    .header("X-Content-Type-Options", "nosniff")
+                    .contentType(MediaType.parseMediaType(image.mediaType())).body(image.bytes());
+        });
+    }
+
     private static <T> ResponseEntity<T> read(LibraryRead<T> operation) {
+        return withReadErrors(() -> privateResponse(operation.read()));
+    }
+
+    private static <T> T withReadErrors(LibraryRead<T> operation) {
         try {
-            return privateResponse(operation.read());
+            return operation.read();
         } catch (IOException e) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "无法读取文档来源，请检查配置或重试");
         } catch (InterruptedException e) {

@@ -42,7 +42,7 @@ class FeishuDocumentLibraryTest {
         var properties = new ForgeProperties();
         properties.setSuperAdminRoleCode("SUPERUSER");
         var library = new FeishuDocumentLibrary(json, Optional.of(new ForgeGuardService(properties)),
-                "", "", libraryRoot.toString());
+                "", "", libraryRoot.toString(), "techFolder=技术指南");
 
         assertFalse(library.available());
         AuthContext.set(new AuthPrincipal(43, "other", List.of(), List.of("menu:claude-chat"), "", Long.MAX_VALUE));
@@ -60,6 +60,25 @@ class FeishuDocumentLibraryTest {
         assertEquals("# 指南", library.document("local", "指南.md").markdown());
         assertThrows(ResponseStatusException.class, () -> library.document("local", "../private.md"));
         assertThrows(ResponseStatusException.class, () -> library.document("local", "state.json"));
+        assertThrows(ResponseStatusException.class, () -> library.image("local", "指南.md", "../private.md"));
+
+        assertEquals(List.of("技术指南"), library.list("cloud", "", null).entries().stream()
+                .map(FeishuDocumentLibrary.Entry::name).toList());
+        assertThrows(ResponseStatusException.class, () -> library.list("cloud", "otherFolder", null));
+        assertThrows(ResponseStatusException.class, () -> library.document("cloud", "otherDoc"));
+        assertTrue(FeishuDocumentLibrary.meetingRecord("文字记录：项目讨论"));
+        assertTrue(FeishuDocumentLibrary.meetingRecord("项目例会会议纪要"));
+        assertFalse(FeishuDocumentLibrary.meetingRecord("可观测性开发指南"));
+    }
+
+    @Test
+    void referencesCannotBeReusedForAnotherDocumentOrEntryType() {
+        var references = new FeishuLibraryReference();
+        String reference = references.issue("image:docA", "asset");
+        assertEquals("asset", references.resolve("image:docA", reference));
+        assertThrows(ResponseStatusException.class, () -> references.resolve("image:docB", reference));
+        assertThrows(ResponseStatusException.class, () -> references.resolve("docx", reference));
+        assertThrows(ResponseStatusException.class, () -> references.resolve("image:docA", "other" + reference.substring(5)));
     }
 
     @Test
