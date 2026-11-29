@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { ArrowLeft, FileText, Folder, X } from 'lucide-react'
+import { ArrowLeft, Copy, ExternalLink, FileText, Folder, Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { http } from '@/lib/api'
 import { useFullscreenPortalContainer } from '@/lib/fullscreen-portal'
+import { copyTextToClipboard } from '../lib/clipboard'
 import { FeishuDocumentBody } from './FeishuDocumentBody'
 import '../styles/feishu-document.css'
 
@@ -14,6 +15,44 @@ type Entry = { id: string; name: string; directory: boolean; url?: string }
 type Selection = Entry & { source: Source }
 type Page = { entries: Entry[]; nextPage: string | null }
 type Document = { markdown: string; omittedBlocks: boolean; localPath?: string }
+
+function originalDocumentUrl(entry: Selection): string | undefined {
+  if (entry.source !== 'cloud' || !entry.url) return
+  try {
+    const url = new URL(entry.url)
+    if (url.protocol === 'https:' && /(^|\.)feishu\.cn$/i.test(url.hostname) && !url.username && !url.password) {
+      return url.href
+    }
+  } catch { /* The document can still be read when the upstream URL is invalid. */ }
+}
+
+function CloudDocumentActions({ url, addToDraft }: { url: string; addToDraft?: (text: string) => void }) {
+  const [feedback, setFeedback] = useState<'copied' | 'error' | null>(null)
+  async function copyLink() {
+    try {
+      await copyTextToClipboard(url)
+      setFeedback('copied')
+    } catch {
+      setFeedback('error')
+    }
+  }
+  return <>
+    <div className="mb-3 flex flex-wrap items-center gap-1">
+      <Button variant="outline" className="min-h-11 gap-1.5" onClick={() => void copyLink()}>
+        <Copy aria-hidden className="size-4" />复制链接
+      </Button>
+      {addToDraft && <Button variant="ghost" className="min-h-11 gap-1.5" onClick={() => addToDraft(url)}>
+        <Plus aria-hidden className="size-4" />链接加入输入框
+      </Button>}
+      <Button asChild variant="ghost" className="min-h-11 gap-1.5">
+        <a href={url} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden className="size-4" />在飞书打开</a>
+      </Button>
+    </div>
+    {feedback && <p role="status" className="mb-3 break-all text-sm text-[var(--color-muted-foreground)]">
+      {feedback === 'copied' ? '链接已复制' : `复制失败，可手动选取链接：${url}`}
+    </p>}
+  </>
+}
 
 export function useFeishuDocumentLibrary(userId?: number) {
   return useQuery({
@@ -113,10 +152,11 @@ export function FeishuDocumentLibraryDialog({ userId, close, returnFocus, addToD
 }) {
   const portal = useFullscreenPortalContainer()
   const [selected, select] = useState<Selection | null>(null)
+  const originalUrl = selected ? originalDocumentUrl(selected) : undefined
   return <Dialog.Root open onOpenChange={open => { if (!open) close() }}>
     <Dialog.Portal container={portal}>
       <Dialog.Overlay className="fixed inset-0 z-[80] bg-black/40" />
-      <Dialog.Content className="fixed inset-0 z-[81] flex min-w-0 flex-col overflow-hidden border bg-[var(--color-background)] outline-none md:left-auto md:w-[min(860px,92vw)]"
+      <Dialog.Content className="feishu-document-drawer fixed inset-y-0 right-0 z-[81] flex w-full min-w-0 flex-col overflow-hidden border bg-[var(--color-background)] outline-none md:w-[min(860px,92vw)]"
         onCloseAutoFocus={event => { event.preventDefault(); returnFocus() }}>
         <header className="flex items-center gap-2 border-b px-3 py-2">
           {selected && <Button variant="ghost" className="md:hidden" aria-label="返回文档目录" onClick={() => select(null)}><ArrowLeft className="size-4" /></Button>}
@@ -131,8 +171,7 @@ export function FeishuDocumentLibraryDialog({ userId, close, returnFocus, addToD
           </nav>
           {selected && <section className="min-w-0 flex-1 overflow-auto p-4">
             <h2 className="mb-3 break-words text-lg font-semibold">{selected.name}</h2>
-            {selected.source === 'cloud' && selected.url && /^https:\/\/[^/]+\.feishu\.cn\//i.test(selected.url)
-              && <a className="mb-3 inline-block text-sm underline" href={selected.url} target="_blank" rel="noopener noreferrer">在飞书打开</a>}
+            {originalUrl && <CloudDocumentActions key={selected.id} url={originalUrl} addToDraft={addToDraft} />}
             <DocumentPreview key={selected.source + ':' + selected.id} entry={selected} userId={userId} addToDraft={addToDraft} />
           </section>}
           {!selected && <p className="hidden p-4 text-sm text-[var(--color-muted-foreground)] md:block">从目录选择一份文档。</p>}

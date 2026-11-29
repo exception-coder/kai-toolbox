@@ -635,6 +635,13 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
   const feishuUserId = mockMode ? undefined : codexSyncAuth.user?.userId
   const hasFeishuLibrary = useFeishuDocumentLibrary(feishuUserId)
   const [feishuLibraryOpen, setFeishuLibraryOpen] = useState(false)
+  const feishuLibraryTrigger = useRef<HTMLButtonElement>(null)
+  const feishuLibraryReturnFocus = useRef<HTMLButtonElement | null>(null)
+  const openFeishuLibrary = (trigger: HTMLButtonElement | null) => {
+    feishuLibraryReturnFocus.current = trigger
+    setHeaderMenu(false)
+    setFeishuLibraryOpen(true)
+  }
   const shareFromRow = codexSyncAuth.user && !mockMode
     ? (id: string, title: string, trigger: HTMLButtonElement | null) => setSharingPanel({ id, title, trigger })
     : undefined
@@ -1122,7 +1129,7 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
       <VibeCodingGuide open={guideOpen} onOpenChange={setGuideOpen} onLocate={locateGuide} onRestore={restoreGuide} hasSession={Boolean(chat.sessionId)} returnFocus={guideReturnFocus.current ? guideReturnFocus : sessionToolsTriggerRef} />
       {feishuLibraryOpen && hasFeishuLibrary && feishuUserId != null && <FeishuDocumentLibraryDialog
         key={feishuUserId} userId={feishuUserId} close={() => setFeishuLibraryOpen(false)}
-        returnFocus={() => sessionToolsTriggerRef.current?.focus({ preventScroll: true })}
+        returnFocus={() => feishuLibraryReturnFocus.current?.focus({ preventScroll: true })}
         addToDraft={chat.sessionId && !reviewOnlySession ? path => {
           setDraft(draft => draft.trim() ? `${draft}\n${path}` : path)
           setFeishuLibraryOpen(false)
@@ -1310,6 +1317,12 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
         )}
         <SessionTotalBadge className="cc-session-usage hidden border-0 bg-transparent shadow-none lg:inline-flex" items={chat.items} serverTotal={sessionUsage} onClick={() => setSessionView('usage')} />
         <div className="cc-session-header-actions flex shrink-0 items-center max-sm:gap-0">
+          {hasFeishuLibrary && <Button ref={feishuLibraryTrigger} variant="ghost" size="sm"
+            className="min-h-11 min-w-11 gap-1 md:min-h-0 md:min-w-0"
+            aria-label="打开飞书文档" aria-haspopup="dialog" aria-expanded={feishuLibraryOpen} title="飞书文档"
+            onClick={() => openFeishuLibrary(feishuLibraryTrigger.current)}>
+            <FileText aria-hidden className="size-4" /><span className="hidden xl:inline">飞书文档</span>
+          </Button>}
           {/* 宽屏直接显示用量徽章；窄桌面仍可从「更多 → 会话」进入。 */}
           {/* 常用：带文字标签，一眼可辨 */}
           <Button variant="ghost" size="sm" className="hidden gap-1 px-2 md:inline-flex xl:px-3" onClick={() => setPanel(p => p === 'new' ? 'none' : 'new')} aria-label="新建会话">
@@ -1354,7 +1367,7 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
               <HeaderMenuItem icon={<ListChecks className="size-4" />} label="自动监督看板" onClick={() => { setHeaderMenu(false); openSupervision() }} />
             </MenuSection>
             <MenuSection icon={<FolderTree className="size-4" />} {...SESSION_TOOL_GROUPS.workspace} open={menuGroup === 'workspace'} onToggle={() => setMenuGroup('workspace')}>
-              {hasFeishuLibrary && <HeaderMenuItem nested icon={<FileText className="size-4" />} label="飞书文档" onClick={() => { setHeaderMenu(false); setFeishuLibraryOpen(true) }} />}
+              {hasFeishuLibrary && <HeaderMenuItem nested icon={<FileText className="size-4" />} label="飞书文档" onClick={() => openFeishuLibrary(sessionToolsTriggerRef.current)} />}
               {chat.sessionId && (
                 <HeaderMenuItem nested icon={<FolderOpen className="size-4" />} label="工作目录" hint={currentSession?.cwd || '展开目录，查看文件'} onClick={() => { setHeaderMenu(false); setPanel(p => p === 'filetree' ? 'none' : 'filetree') }} />
               )}

@@ -1,3 +1,16 @@
+.feishu-document-drawer[data-state="open"] {
+  animation: feishu-document-slide-in 180ms ease-out;
+}
+
+@keyframes feishu-document-slide-in {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .feishu-document-drawer[data-state="open"] { animation: none; }
+}
+
 .feishu-document-body {
   overflow-wrap: anywhere;
 }
