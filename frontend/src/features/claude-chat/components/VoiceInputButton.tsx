@@ -11,7 +11,7 @@ import { codexDictationAvailable, sttAvailable, transcribe, transcribeCodexDicta
  *
  * 录音/识别中的显示与悬浮窗迷你态的 {@link MiniVoiceBar} 保持一致：录音时展开成
  * 「✕ 取消 · 跳动绿点 + 秒数 · ■ 停止并转写」的胶囊条；识别中显示「识别中…」胶囊；
- * 空闲态为麦克风按钮。Codex 使用原生听写，其余场景使用既有 Whisper；失败不自动切换服务。
+ * 空闲态为麦克风按钮。业务咨询和 Codex 开发会话使用原生听写。
  */
 export function VoiceInputButton({ onText, disabled, className, idleTarget, onIdleActivate, onActiveChange, scope = 'coding', codexSessionId }: {
   onText: (t: string) => void; disabled?: boolean; className?: string
@@ -21,7 +21,7 @@ export function VoiceInputButton({ onText, disabled, className, idleTarget, onId
   codexSessionId?: string
 }) {
   const rec = useVoiceRecorder()
-  const native = codexSessionId !== undefined
+  const native = scope === 'consultation' || codexSessionId !== undefined
   const [available, setAvailable] = useState<boolean | null>(null)
   const [busy, setBusy] = useState(false)
   const [starting, setStarting] = useState(false)
@@ -42,8 +42,10 @@ export function VoiceInputButton({ onText, disabled, className, idleTarget, onId
     const controller = new AbortController()
     setAvailable(null)
     setAvailabilityError(null)
-    const request = native ? (codexSessionId ? codexDictationAvailable(codexSessionId, controller.signal)
-      : Promise.resolve({ available: false, message: '请先连接 Codex 会话后使用听写' }))
+    const request = scope === 'consultation' && codexSessionId !== ''
+      ? codexDictationAvailable({ consultationSessionId: codexSessionId }, controller.signal)
+      : native ? (codexSessionId ? codexDictationAvailable(codexSessionId, controller.signal)
+        : Promise.resolve({ available: false, message: '请先连接 Codex 会话后使用听写' }))
       : sttAvailable(scope).then(value => ({ available: value, message: undefined }))
     request.then(value => {
       if (!controller.signal.aborted) {
@@ -83,7 +85,8 @@ export function VoiceInputButton({ onText, disabled, className, idleTarget, onId
       const blob = await rec.stop()
       if (!mounted.current) return
       setBusy(true)
-      const text = native ? await transcribeCodexDictation(codexSessionId!, blob, controller.signal)
+      const text = native ? await transcribeCodexDictation(
+        scope === 'consultation' ? { consultationSessionId: codexSessionId } : codexSessionId!, blob, controller.signal)
         : await transcribe(blob, 'auto', scope)
       if (text && mounted.current && !controller.signal.aborted) onText(text)
     } catch (e) {

@@ -28,19 +28,37 @@ it('moves only the idle entry into the menu and keeps recording controls after t
   await waitFor(() => expect(onText).toHaveBeenCalledWith('语音文字'))
 })
 
-it('uses the consultation endpoint and discards a late transcript after changing context', async () => {
+it('uses Codex for a consultation follow-up and discards a late transcript after changing context', async () => {
   let complete!: (text: string) => void
-  vi.mocked(transcribe).mockReturnValueOnce(new Promise(resolve => { complete = resolve }))
+  vi.mocked(transcribeCodexDictation).mockReturnValueOnce(new Promise(resolve => { complete = resolve }))
   voice.recording = true
   voice.stop.mockResolvedValue(new Blob())
   const onText = vi.fn()
-  const page = render(<VoiceInputButton scope="consultation" onText={onText} />)
+  const page = render(<VoiceInputButton scope="consultation" codexSessionId="consult-runtime" onText={onText} />)
   fireEvent.click(screen.getByRole('button', { name: '停止并转写' }))
-  await waitFor(() => expect(transcribe).toHaveBeenCalledWith(expect.any(Blob), 'auto', 'consultation'))
+  await waitFor(() => expect(transcribeCodexDictation).toHaveBeenCalledWith(
+    { consultationSessionId: 'consult-runtime' }, expect.any(Blob), expect.any(AbortSignal)))
+  expect(sttAvailable).not.toHaveBeenCalled()
+  expect(transcribe).not.toHaveBeenCalled()
   page.unmount()
   complete('不应进入新会话')
   await Promise.resolve()
   expect(onText).not.toHaveBeenCalled()
+})
+
+it('dictates a new consultation draft without a session or a Whisper service', async () => {
+  vi.mocked(sttAvailable).mockResolvedValue(false)
+  const onText = vi.fn()
+  const page = render(<VoiceInputButton scope="consultation" onText={onText} />)
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Codex 听写' })).toBeEnabled())
+  expect(codexDictationAvailable).toHaveBeenCalledWith({ consultationSessionId: undefined }, expect.any(AbortSignal))
+  voice.recording = true
+  voice.stop.mockResolvedValue(new Blob())
+  page.rerender(<VoiceInputButton scope="consultation" onText={onText} />)
+  fireEvent.click(screen.getByRole('button', { name: '停止并转写' }))
+  await waitFor(() => expect(onText).toHaveBeenCalledWith('Codex 听写文字'))
+  expect(sttAvailable).not.toHaveBeenCalled()
+  expect(transcribe).not.toHaveBeenCalled()
 })
 
 it('uses native Codex dictation and only returns draft text once after duplicate stop clicks', async () => {

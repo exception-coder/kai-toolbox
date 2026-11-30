@@ -1035,21 +1035,29 @@ export async function transcribe(audio: Blob, language = 'auto', scope: 'coding'
   return text
 }
 
-/** Native dictation uses the current session's account; no credentials are returned to the browser. */
-export async function codexDictationAvailable(sessionId: string, signal?: AbortSignal): Promise<{ available: boolean; message?: string }> {
-  const response = await authFetch(`/claude-chat/sessions/${encodeURIComponent(sessionId)}/dictation/available`, { signal })
+type CodexDictationTarget = string | { consultationSessionId?: string }
+
+function codexDictationPath(target: CodexDictationTarget, suffix = '') {
+  if (typeof target === 'string') return `/claude-chat/sessions/${encodeURIComponent(target)}/dictation${suffix}`
+  const query = target.consultationSessionId ? `?sessionId=${encodeURIComponent(target.consultationSessionId)}` : ''
+  return `/fore-consult/dictation${suffix}${query}`
+}
+
+/** Native dictation uses a server-selected account; no credentials are returned to the browser. */
+export async function codexDictationAvailable(target: CodexDictationTarget, signal?: AbortSignal): Promise<{ available: boolean; message?: string }> {
+  const response = await authFetch(codexDictationPath(target, '/available'), { signal })
   if (response.status === 404) return { available: false, message: 'Codex 听写尚未加载，请更新后端服务后重试' }
   if (!response.ok) throw new Error(await errMessage(response))
   return response.json()
 }
 
-export async function transcribeCodexDictation(sessionId: string, audio: Blob, signal: AbortSignal): Promise<string> {
+export async function transcribeCodexDictation(target: CodexDictationTarget, audio: Blob, signal: AbortSignal): Promise<string> {
   const { toDictationPcm } = await import('./lib/dictationPcm')
   const pcm = await toDictationPcm(audio)
   signal.throwIfAborted()
   await ensureFreshToken()
   if (!getToken()) throw new Error('登录已过期，请重新登录后使用听写')
-  const response = await authFetch(`/claude-chat/sessions/${encodeURIComponent(sessionId)}/dictation`, {
+  const response = await authFetch(codexDictationPath(target), {
     method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: pcm,
     signal: AbortSignal.any([signal, AbortSignal.timeout(90_000)]),
   })

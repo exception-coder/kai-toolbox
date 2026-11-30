@@ -4,9 +4,9 @@
 
 适用OBJ-01、NAV-01、CTX-01、DENS-01、FEED-01、AI-01、EVID-01、CTRL-01、IDEM-01，无例外。
 
-主对象是原咨询及其devSessionId。首问输入区提供录音转文字，识别结果追加到原草稿，用户确认发送后沿用既有创建和调度流程；咨询面板增加紧凑语音操作，官方Codex原生账号可在原会话连续交流，其他引擎或第三方网关仅使用转写。语音不是新导航或独立会话，未发送文本或附件时禁止直接启动实时通话，保留草稿。
+主对象是原咨询及其 devSessionId。首问和追问复用既有麦克风控件，识别结果追加到原草稿，用户确认发送后沿用既有创建和调度流程。官方 Codex 原生账号可在原会话连续交流。存在未发送文本或附件时禁止直接启动实时通话，保留草稿。
 
-前端只通过claude-chat公开语音门面复用控件、媒体生命周期和已有WebSocket传输。转写接口增加`/api/fore-consult/stt[/available]`登录级别别名，与旧接口共用SttService；不开放终端、模型配置或源码写入。实时音频继续由原consult通道、SessionVoiceService和Codex引擎处理，保留会话所有者、官方账号、consult-readonly装配与绑定资源校验；挂断音频不取消已启动咨询。转写依赖已有FFmpeg及faster-whisper，无新增订阅或SDK。
+前端通过 claude-chat 公开语音门面复用控件、PCM 转换、媒体生命周期和已有 WebSocket 传输。登录级 `/api/fore-consult/dictation[/available]` 复用原生听写控制器和 Sidecar。首问从现有业务默认配置取账号，无需创建咨询。追问验证底层会话的访问权，再使用原咨询关联、归档检查和当前业务策略解析账号，兼容绑定到历史底层引擎的咨询。用户端只传有界音频及可选会话 ID，凭据停留在服务端，音频不持久化。失败保留文字入口，不尝试 Whisper 或其他账号。旧 `/api/fore-consult/stt` 为存量前端保留兼容。实时音频继续沿用原 consult 通道、SessionVoiceService 和 Codex 引擎，保留会话所有者、官方账号、consult-readonly 装配与绑定资源校验，挂断音频不取消已启动咨询。
 
 ## 状态与恢复
 

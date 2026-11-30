@@ -27,6 +27,11 @@ public class ConsultRuntimePolicyProvider implements ConsultationRuntimePolicy {
     }
 
     @Override
+    public Optional<String> draftCodexHome() {
+        return Optional.of(policy.resolveCodexHome());
+    }
+
+    @Override
     public Optional<String> savedHistory(String runtimeSessionId, Long ownerId) {
         return sessions.findByDevSessionId(runtimeSessionId).map(session -> {
             if (ownerId == null || !String.valueOf(ownerId).equals(session.getUserId())) {

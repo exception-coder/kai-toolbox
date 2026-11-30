@@ -13,8 +13,10 @@ export function ConsultVoiceActions({ chat, disabled, draftPending, onText }: {
   const [talking, setTalking] = useState(false)
   const native = chat?.currentEngine === 'codex' && chat.currentProviderKind === 'official'
     && !chat.currentProviderBaseUrl
+  const sessionId = chat ? chat.sessionId ?? '' : undefined
   return <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1" aria-label="咨询语音">
-    <VoiceInputButton scope="consultation" onText={onText} disabled={disabled || talking} onActiveChange={setDictating}
+    <VoiceInputButton key={sessionId} scope="consultation" codexSessionId={sessionId}
+      onText={onText} disabled={disabled || talking || sessionId === ''} onActiveChange={setDictating}
       className="size-11 shrink-0" />
     {native && <NativeVoiceControl sessionId={chat.sessionId} transport={chat.voiceTransport}
       connected={chat.state === 'ready'} busy={chat.running} context="consultation" compact

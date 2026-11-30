@@ -9,8 +9,9 @@ vi.mock('@/features/claude-chat/public-api/voice', () => ({
     controls.native(props)
     return <button disabled={props.disabled} onClick={() => props.onActiveChange(true)}>语音对话</button>
   },
-  VoiceInputButton: (props: { disabled: boolean; scope: string; onText: (text: string) => void }) =>
-    <button disabled={props.disabled} data-scope={props.scope} onClick={() => props.onText('语音文字')}>语音输入</button>,
+  VoiceInputButton: (props: { disabled: boolean; scope: string; codexSessionId?: string; onText: (text: string) => void }) =>
+    <button disabled={props.disabled} data-scope={props.scope} data-session={props.codexSessionId}
+      onClick={() => props.onText('语音文字')}>语音输入</button>,
 }))
 const chat = { sessionId: 'consult-runtime', state: 'ready', currentEngine: 'codex', currentProviderKind: 'official',
   running: false, voiceTransport: { start: vi.fn(), control: vi.fn(), subscribe: () => () => {} } } as unknown as UseClaudeChatSocket
@@ -24,7 +25,7 @@ it('passes the original consultation transport and locks dictation while talking
   expect(screen.getByRole('button', { name: '语音输入' })).toBeDisabled()
 })
 
-it('preserves unsent drafts and provides consultation dictation for other engines', () => {
+it('preserves unsent drafts and binds Codex dictation to the consultation runtime', () => {
   const onText = vi.fn()
   const page = render(<ConsultVoiceActions chat={chat} disabled={false} draftPending onText={onText} />)
   expect(screen.getByRole('button', { name: '语音对话' })).toBeDisabled()
@@ -32,5 +33,8 @@ it('preserves unsent drafts and provides consultation dictation for other engine
   expect(screen.queryByRole('button', { name: '语音对话' })).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: '语音输入' }))
   expect(screen.getByRole('button', { name: '语音输入' })).toHaveAttribute('data-scope', 'consultation')
+  expect(screen.getByRole('button', { name: '语音输入' })).toHaveAttribute('data-session', chat.sessionId)
   expect(onText).toHaveBeenCalledWith('语音文字')
+  page.rerender(<ConsultVoiceActions chat={{ ...chat, sessionId: null }} disabled={false} onText={onText} />)
+  expect(screen.getByRole('button', { name: '语音输入' })).toBeDisabled()
 })
