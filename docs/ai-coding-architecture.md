@@ -59,7 +59,7 @@ flowchart LR
 
 上图为运行架构源图第四页。复用既有原生引擎与受限策略，Codex 内部文字评审进一步关闭命令、扩展、文档发现与网络搜索；Java 不接管各 Harness 的推理和工具循环，不引入另一套通用 Agent 框架。
 
-开发任务的独立代码审查由 Team Standards CLI 执行。工具事件沿用原会话的实时流与原生历史，Forge 在聊天里按原工具调用的位置显示摘要。审查进度协议只传摘要字段，普通 CLI JSON 仍用于旧版结果兼容。聊天展示不触发执行，也不将独立审查结论当作 Forge 验收。旧版本、结果缺失和共享视图的处理见[独立审查活动设计](../openspec/changes/show-cross-engine-review-activity/design.md)。
+开发任务的独立代码审查由 Team Standards CLI 执行。工具事件沿用原会话的实时流与原生历史，Forge 在聊天里按原工具调用的位置显示摘要。独立的清单事件沿用同一回执 ID，提供关注点与逐项结果。旧回执可以继续显示总状态，缺少逐项结果时明确提示。聊天展示不触发执行，也不将独立审查结论当作 Forge 验收。协议和共享视图的边界见[独立审查活动设计](../openspec/changes/show-cross-engine-review-activity/design.md)。
 
 ```mermaid
 flowchart LR

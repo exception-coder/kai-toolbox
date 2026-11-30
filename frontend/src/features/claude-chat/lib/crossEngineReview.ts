@@ -3,8 +3,16 @@ import { classifyTool } from './toolKinds'
 
 const cliInvocation = /(?:^|[\\/])cross-engine-verification[\\/]scripts[\\/]review\.py(?:["']?\s+)run(?=\s|$)/i
 const eventPrefix = 'forge.review.activity/v1 '
+const checklistPrefix = 'forge.review.checklist/v1 '
 const states = ['REQUESTED', 'RUNNING', 'COMPLETED', 'SKIPPED', 'TIMEOUT', 'ERROR'] as const
 type ReviewState = typeof states[number] | 'UNKNOWN'
+const checklistStatuses = ['PASS', 'FAIL', 'INCONCLUSIVE', 'NOT_REPORTED'] as const
+
+interface ReviewChecklistItem {
+  id: number
+  title: string
+  status: typeof checklistStatuses[number]
+}
 
 export interface CrossEngineReview {
   state: ReviewState
@@ -14,6 +22,8 @@ export interface CrossEngineReview {
   reasonCode?: string
   durationMs?: number
   findingCount?: number
+  checklist?: ReviewChecklistItem[]
+  checklistOmitted?: number
 }
 
 type ToolItem = Extract<ChatItem, { kind: 'tool' }>
@@ -24,6 +34,19 @@ function object(value: unknown): Record<string, unknown> | undefined {
 
 function parse(value: string) {
   try { return object(JSON.parse(value)) } catch { return undefined }
+}
+
+function decodeChecklist(items: unknown, omitted: unknown): Pick<CrossEngineReview, 'checklist' | 'checklistOmitted'> {
+  if (!Array.isArray(items) || !items.length || items.length > 8) return {}
+  const checklist: ReviewChecklistItem[] = []
+  for (const value of items) {
+    const item = object(value)
+    if (!item || item.id !== checklist.length + 1 || typeof item.title !== 'string' || !item.title.trim()) return {}
+    const status = checklistStatuses.find(candidate => candidate === item.status)
+    if (!status) return {}
+    checklist.push({ id: item.id, title: item.title, status })
+  }
+  return { checklist, checklistOmitted: typeof omitted === 'number' && Number.isSafeInteger(omitted) && omitted > 0 ? omitted : undefined }
 }
 
 function decode(record: Record<string, unknown>, legacy: boolean): CrossEngineReview | undefined {
@@ -43,17 +66,26 @@ function decode(record: Record<string, unknown>, legacy: boolean): CrossEngineRe
     durationMs: typeof record.durationMs === 'number' && Number.isFinite(record.durationMs) && record.durationMs >= 0
       ? record.durationMs : undefined,
     findingCount: typeof count === 'number' && Number.isSafeInteger(count) && count >= 0 ? count : undefined,
+    ...(legacy && state === 'COMPLETED' ? decodeChecklist(record.checklist, record.checklistOmitted) : {}),
   }
 }
 
 function receipt(output: string, terminal: boolean): CrossEngineReview | undefined {
   const tail = output.slice(-24_000)
-  for (const line of tail.split(/\r?\n/).reverse()) {
+  const lines = tail.split(/\r?\n/).reverse()
+  for (const line of lines) {
     if (!line.startsWith(eventPrefix) || line.length > 768) continue
     const record = parse(line.slice(eventPrefix.length))
     if (!record || typeof record.id !== 'string' || !/^[0-9a-f]{32}$/.test(record.id)) continue
     const event = decode(record, false)
-    if (event && (!terminal || (event.state !== 'REQUESTED' && event.state !== 'RUNNING'))) return event
+    if (!event || (terminal && (event.state === 'REQUESTED' || event.state === 'RUNNING'))) continue
+    if (event.state !== 'COMPLETED') return event
+    for (const detail of lines) {
+      if (!detail.startsWith(checklistPrefix) || detail.length > 6_500) continue
+      const report = parse(detail.slice(checklistPrefix.length))
+      if (report && report.id === record.id) return { ...event, ...decodeChecklist(report.items, report.omitted) }
+    }
+    return event
   }
   // Older CLI prints one JSON result. A shell wrapper may put timing or an "Output" label before it.
   if (!terminal) return undefined

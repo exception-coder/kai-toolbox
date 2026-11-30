@@ -35,6 +35,18 @@ describe('cross-engine review timeline', () => {
     expect(rows.get(next.id)?.state).toBe('REQUESTED')
   })
 
+  it('only attaches checklist results to a completed receipt with the same id', () => {
+    const checklist = (id: string) => 'forge.review.checklist/v1 ' + JSON.stringify({
+      id, items: [{ id: 1, title: '权限隔离', status: 'NOT_REPORTED' }], omitted: 2,
+    })
+    const review = tool('review', [checklist('1234567890abcdef1234567890abcdef'), checklist('b'.repeat(32)), event('COMPLETED')].join('\n'))
+    expect(crossEngineReviewRows([review], false).get(review.id)).toMatchObject({
+      checklist: [{ id: 1, title: '权限隔离', status: 'NOT_REPORTED' }], checklistOmitted: 2,
+    })
+    const unrelated = tool('other', [checklist('b'.repeat(32)), event('COMPLETED')].join('\n'))
+    expect(crossEngineReviewRows([unrelated], false).get(unrelated.id)?.checklist).toBeUndefined()
+  })
+
   it('leaves unrelated shell output and history reads as ordinary tool records', () => {
     const unrelated = { ...tool('other', event('COMPLETED')), input: { command: 'echo something' } }
     const history = { ...tool('history', event('COMPLETED')), input: 'python cross-engine-verification/scripts/review.py history' }

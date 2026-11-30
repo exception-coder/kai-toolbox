@@ -77,7 +77,8 @@ it.each([true, false])('keeps review visible in chronological position with deta
     { kind: 'assistant', id: 'before', text: '先执行独立审查。' },
     { kind: 'tool', id: 'tool-review', toolCallId: 'review', toolName: 'shell',
       input: { command: 'python "C:/skills/cross-engine-verification/scripts/review.py" run --activity-events' },
-      output: 'forge.review.activity/v1 {"id":"1234567890abcdef1234567890abcdef","status":"COMPLETED","engine":"deepseek","model":"deepseek-v4-flash","durationMs":12500,"findingCount":2}' },
+      output: 'forge.review.checklist/v1 {"id":"1234567890abcdef1234567890abcdef","items":[{"id":1,"title":"业务正确性","status":"PASS"},{"id":2,"title":"权限隔离","status":"FAIL"}]}\n' +
+        'forge.review.activity/v1 {"id":"1234567890abcdef1234567890abcdef","status":"COMPLETED","engine":"deepseek","model":"deepseek-v4-flash","durationMs":12500,"findingCount":2}' },
     { kind: 'activity', id: 'tool-activity-review', activityType: 'tool', status: 'completed', title: '通用命令记录' },
     { kind: 'assistant', id: 'after', text: '审查后继续交付。' },
   ]
@@ -88,6 +89,10 @@ it.each([true, false])('keeps review visible in chronological position with deta
   expect(summary).toHaveTextContent('DeepSeek Harness · deepseek-v4-flash')
   expect(summary).toHaveTextContent('已完成 · 发现 2 项')
   expect(summary.parentElement).not.toHaveAttribute('open')
+  fireEvent.click(summary)
+  expect(summary.parentElement).toHaveAttribute('open')
+  expect(screen.getByText('业务正确性').closest('li')).toHaveTextContent('通过')
+  expect(screen.getByText('权限隔离').closest('li')).toHaveTextContent('有问题')
   expect(screen.queryByText('通用命令记录')).not.toBeInTheDocument()
   expect(mounted.container.textContent).toMatch(/先执行独立审查。.*独立代码审查.*审查后继续交付。/s)
   mounted.rerender(view(false))
