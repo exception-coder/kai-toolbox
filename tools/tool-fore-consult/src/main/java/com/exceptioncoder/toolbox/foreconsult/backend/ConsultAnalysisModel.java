@@ -413,11 +413,22 @@ public class ConsultAnalysisModel {
             var received = new HashSet<String>();
             var expected = images.stream().map(ConsultImageStore.Image::attachmentId).collect(java.util.stream.Collectors.toSet());
             index = 0;
-            for (var observation : array(value.get("imageObservations"), "imageObservations")) {
+            var observations = array(value.get("imageObservations"), "imageObservations");
+            var unassigned = new HashSet<>(expected);
+            for (var observation : observations) {
+                var supplied = observation.has("attachmentId") ? observation.get("attachmentId") : observation.path("id");
+                if (supplied.isTextual()) unassigned.remove(supplied.textValue());
+            }
+            for (var observation : observations) {
                 String field = "imageObservations[" + index++ + "]";
                 if (observation instanceof ObjectNode image && !image.has("attachmentId")
                         && image.path("id").isTextual() && expected.contains(image.path("id").textValue())) {
                     image.set("attachmentId", image.remove("id"));
+                } else if (observation instanceof ObjectNode image && !image.has("id")
+                        && (!image.hasNonNull("attachmentId") || image.path("attachmentId").isTextual()
+                            && image.path("attachmentId").textValue().isBlank())
+                        && observations.size() == expected.size() && unassigned.size() == 1) {
+                    image.put("attachmentId", unassigned.iterator().next());
                 }
                 keys(observation, Set.of("attachmentId", "readable", "observation"), field);
                 String id = observation.path("attachmentId").asText();

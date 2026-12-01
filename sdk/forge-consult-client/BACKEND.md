@@ -321,7 +321,7 @@ storage单列SQLite已分配/可复用空间、可选附件表体积、数据库
 
 复用平台业务默认 Codex 模型及账号。运行前根据该账号的 `models_cache.json` 精确模型 `input_modalities` 是否含 `image` 检查；缓存缺失、元数据未知或不支持时任务 FAILED `IMAGE_MODEL_UNSUPPORTED`。需要管理员在本实例核对模型目录、账号和支持图片的模型，不能按模型名字假定支持。
 
-原始字节通过受管多模态接口交给现有 Sidecar/SDK，Codex 使用 `local_image`；没有 OCR 替代或文件名代替图像。模型必须逐图给出 `imageObservations`；无法读取为 FAILED `IMAGE_NOT_READABLE`，回执缺失/重复/伪造为 `INVALID_ANALYSIS_OUTPUT`，不公布完整成功。图太小、旋转、模糊及模型本身能力会影响准确性；传图和回执不保证每个像素判断正确。结果 `imageInputs` 是服务端注入的实际输入元数据，`evidence` 新类型 `CALLER_IMAGE` 使用真实 attachmentId。原图文字不授予工具或改变指令。
+原始字节通过受管多模态接口交给现有 Sidecar/SDK，Codex 使用 `local_image`；没有 OCR 替代或文件名代替图像。分析回执不回传原图字节。观察条数与输入一致且只有一个附件待匹配时，Forge 自动补齐缺失的附件标识；多图不按下标猜测。模型必须逐图给出 `imageObservations`；无法读取为 FAILED `IMAGE_NOT_READABLE`，回执缺失/重复/伪造为 `INVALID_ANALYSIS_OUTPUT`，不公布完整成功。图太小、旋转、模糊及模型本身能力会影响准确性；传图和回执不保证每个像素判断正确。结果 `imageInputs` 是服务端注入的实际输入元数据，`evidence` 新类型 `CALLER_IMAGE` 使用真实 attachmentId。原图文字不授予工具或改变指令。
 
 ### FORGE 候选合同与脱敏调用
 

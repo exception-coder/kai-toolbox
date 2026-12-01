@@ -1044,7 +1044,7 @@ class ConsultBackendIntegrationTest {
     @Test void taskActuallyPassesOriginalBytesAndPersistsThreeStableCandidates() throws Exception {
         var image = images.upload(principal, "upload-model-01", "image/png", png());
         var output = replies();
-        output.putArray("imageObservations").addObject().put("attachmentId", image.attachmentId()).put("readable", true).put("observation", "图中有一个黑色矩形，未显示打印错误文字");
+        output.putArray("imageObservations").addObject().put("readable", true).put("observation", "图中有一个黑色矩形，未显示打印错误文字");
         when(runner.supportsManagedImages(any())).thenReturn(true);
         when(runner.runManaged(any(), anyString(), anyList())).thenAnswer(call -> {
             AgentOneShotRunner.ExecutionRequest request = call.getArgument(0);
@@ -1069,12 +1069,34 @@ class ConsultBackendIntegrationTest {
         assertThat(complete.result().path("replyCandidates")).hasSize(3);
         assertThat(complete.result().path("replyCandidates").get(2).path("id").asText()).isEqualTo("reply-3");
         assertThat(complete.result().path("imageInputs").get(0).path("sha256").asText()).isEqualTo(image.sha256());
+        assertThat(complete.result().at("/imageObservations/0/attachmentId").asText()).isEqualTo(image.attachmentId());
         assertThat(complete.result().path("evidence").toString()).contains("CALLER_IMAGE");
         jdbc.update("UPDATE consult_analysis_attachment SET expires_at = 1"); images.clean();
         assertThat(service.submit(principal, json).result()).isEqualTo(complete.result());
         assertThat(service.findRequest(principal, task.requestId()).result()).isEqualTo(complete.result());
         verify(runner, never()).runManaged(any(), anyString());
         verify(runner, times(1)).runManaged(any(), anyString(), anyList());
+    }
+
+    @Test void multipleImagesRequireUnambiguousObservationIds() throws Exception {
+        var first = images.upload(principal, "first-picture", "image/png", png());
+        var second = images.upload(principal, "second-picture", "image/png", png());
+        var inputs = List.of(first, second);
+        var packets = evidence.collect(service.parse(input("multiple-images")));
+        var raw = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(VALID_RESULT);
+        raw.put("schemaVersion", "1.1");
+        var observations = raw.putArray("imageObservations");
+        observations.addObject().put("readable", true).put("observation", "第二张观察");
+        var named = observations.addObject().put("readable", true).put("observation", "第一张观察");
+        assertThatThrownBy(() -> model.validate(raw.toString(), packets, false, inputs))
+                .isInstanceOf(ConsultBackendException.class);
+        named.put("attachmentId", "unknown-picture");
+        assertThatThrownBy(() -> model.validate(raw.toString(), packets, false, inputs))
+                .isInstanceOf(ConsultBackendException.class);
+        named.put("attachmentId", first.attachmentId());
+        var result = model.validate(raw.toString(), packets, false, inputs);
+        assertThat(result.at("/imageObservations/0/attachmentId").asText()).isEqualTo(second.attachmentId());
+        assertThat(result.at("/imageObservations/1/attachmentId").asText()).isEqualTo(first.attachmentId());
     }
 
     @Test void unsupportedExpiredAndUnreadableImagesNeverBecomeSuccessfulTextOnlyAnalysis() throws Exception {
