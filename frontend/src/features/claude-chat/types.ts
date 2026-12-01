@@ -37,6 +37,8 @@ export interface ClaudeChatSessionView {
   engine?: Engine
   /** 本会话先后用过的引擎有序列（如 'claude,codex'），用于列表标记多 agent */
   engines?: string
+  /** 是否以多引擎模式创建，可在同一会话中切换引擎。 */
+  multiEngine?: boolean
   /** Claude 服务商：official=Claude Code 官方登录；thirdParty=Anthropic 兼容第三方网关 */
   providerKind?: ProviderKind
   /** 第三方网关 baseURL（仅展示用；后端不会回传 authToken） */

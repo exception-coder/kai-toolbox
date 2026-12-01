@@ -4,6 +4,12 @@
 
 Forge SHALL 在新建开发会话时提供多引擎模式，并按原生记录恢复同一窗口内的历史。
 
+#### Scenario: 在会话列表识别多引擎模式
+
+- **WHEN** 用户查看最近会话或项目会话列表
+- **THEN** Forge 根据已保存的会话模式显示「多引擎」标识
+- **AND** 标识从创建起可见，切换引擎和刷新后继续显示
+
 #### Scenario: 同一会话切换编程引擎
 
 - **WHEN** 用户在空闲的多引擎会话中选择已就绪的 Codex、Claude Code、Antigravity 或 DeepSeek Harness

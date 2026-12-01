@@ -1,4 +1,5 @@
 import { SessionSharedBadge } from './SessionSharedBadge'
+import { SessionMultiEngineBadge } from './SessionMultiEngineBadge'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Check, ChevronRight, Filter, Folder, FolderMinus, FolderPlus, Link2, Loader2, LockKeyhole, Pencil, Pin, Search, Tags, X } from 'lucide-react'
@@ -580,6 +581,7 @@ export function SessionList({ currentSessionId, onSwitch, onDuplicate, onShare, 
                 ? 'text-[var(--color-primary)]/60'
                 : 'text-[var(--color-muted-foreground)]',
             )}>
+              <SessionMultiEngineBadge multiEngine={s.multiEngine} />
               {showContext && (
                 <span className="max-w-28 truncate rounded bg-[var(--color-muted)] px-1 py-0.5 text-[10px]" title={[projectLabel, requirementLabel].filter(Boolean).join(' / ')}>
                   {contextLabel}

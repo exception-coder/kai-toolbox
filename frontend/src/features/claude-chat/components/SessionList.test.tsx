@@ -48,6 +48,17 @@ afterEach(() => {
 })
 
 describe('session project navigation', () => {
+  it('shows multi-engine mode independently of the recorded engines', () => {
+    renderList([
+      { ...session('multi', 'D:/work/Alpha'), multiEngine: true },
+      { ...session('legacy', 'D:/work/Alpha'), engines: 'codex,claude' },
+    ])
+    fireEvent.click(screen.getByRole('button', { name: '打开项目 Alpha，工作目录 D:/work/Alpha' }))
+
+    expect(within(screen.getByRole('button', { name: /^任务 multi/ })).getByText('多引擎')).toBeInTheDocument()
+    expect(within(screen.getByRole('button', { name: /^任务 legacy/ })).queryByText('多引擎')).not.toBeInTheDocument()
+  })
+
   it('passes the chosen session and its focus target to sharing without switching conversations', () => {
     const { onShare, onSwitch } = renderList([session('source', 'D:/work/Alpha')])
     fireEvent.click(screen.getByRole('button', { name: '打开项目 Alpha，工作目录 D:/work/Alpha' }))

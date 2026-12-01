@@ -3,7 +3,9 @@ package com.exceptioncoder.toolbox.claudechat.repository;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 @Repository
 public class MultiEngineSessionRepository {
@@ -20,6 +22,10 @@ public class MultiEngineSessionRepository {
     public boolean enabled(String sessionId) {
         return Boolean.TRUE.equals(jdbc.queryForObject(
                 "SELECT EXISTS(SELECT 1 FROM claude_chat_multi_engine WHERE session_id=?)", Boolean.class, sessionId));
+    }
+
+    public Set<String> enabledSessionIds() {
+        return new HashSet<>(jdbc.queryForList("SELECT session_id FROM claude_chat_multi_engine", String.class));
     }
 
     public void remember(String sessionId, String engine, String nativeId, String codexHome) {

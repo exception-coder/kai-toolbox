@@ -3,6 +3,7 @@ package com.exceptioncoder.toolbox.claudechat.api;
 import com.exceptioncoder.toolbox.claudechat.domain.ClaudeChatSession;
 import com.exceptioncoder.toolbox.claudechat.repository.ClaudeChatSessionRepository;
 import com.exceptioncoder.toolbox.claudechat.repository.ClaudeChatSettingRepository;
+import com.exceptioncoder.toolbox.claudechat.repository.MultiEngineSessionRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.exceptioncoder.toolbox.claudechat.service.*;
 import com.exceptioncoder.toolbox.claudechat.service.codexsync.CodexDesktopSyncService;
@@ -24,15 +25,20 @@ class ClaudeChatSessionListTest {
     private final ClaudeChatSessionAccessPolicy access = mock(ClaudeChatSessionAccessPolicy.class);
     private final ClaudeChatSettingRepository settings = mock(ClaudeChatSettingRepository.class);
     private final SessionSharingService sharing = mock(SessionSharingService.class);
+    private final MultiEngineSessionRepository multiEngine = mock(MultiEngineSessionRepository.class);
     private final ClaudeChatSessionController controller = new ClaudeChatSessionController(repository,
             mock(ClaudeChatService.class), history, plans, mock(SessionProjectService.class),
             mock(SessionDeletionService.class), mock(SessionRuntimeStateService.class),
             mock(EngineCatalogService.class), access, mock(CodexDesktopSyncService.class),
-            new SessionPinService(settings, new ObjectMapper()), sharing);
+            new SessionPinService(settings, new ObjectMapper()), sharing, multiEngine);
 
     @Test
     void listsNewSessionsWithoutSdkIdentityWithAnImmutableEmptyMissingSet() throws Exception {
-        when(repository.findAll()).thenReturn(List.of(session("codex", null), session("claude", null),
+        var newMultiEngine = session("codex", null);
+        var legacy = session("claude", null);
+        legacy.setEngines("codex,claude");
+        when(multiEngine.enabledSessionIds()).thenReturn(Set.of(newMultiEngine.getId()));
+        when(repository.findAll()).thenReturn(List.of(newMultiEngine, legacy,
                 session(null, null), session("codex", " ")));
         when(access.canAccessCurrentUser(any(ClaudeChatSession.class))).thenReturn(true);
         when(history.findMissingTranscriptsByLocation(any())).thenReturn(Set.of());
@@ -42,6 +48,8 @@ class ClaudeChatSessionListTest {
         mvc.perform(get("/api/claude-chat/sessions")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(4))
                 .andExpect(jsonPath("$[0].lastActivityAt").value(0))
+                .andExpect(jsonPath("$[0].multiEngine").value(true))
+                .andExpect(jsonPath("$[1].multiEngine").value(false))
                 .andExpect(jsonPath("$[0].transcriptMissing").value(false))
                 .andExpect(jsonPath("$[1].transcriptMissing").value(false))
                 .andExpect(jsonPath("$[2].transcriptMissing").value(false))

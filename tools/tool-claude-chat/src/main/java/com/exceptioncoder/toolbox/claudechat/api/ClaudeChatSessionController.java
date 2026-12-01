@@ -12,6 +12,7 @@ import com.exceptioncoder.toolbox.claudechat.api.dto.EngineCatalogView;
 import com.exceptioncoder.toolbox.claudechat.domain.ClaudeChatSession;
 import com.exceptioncoder.toolbox.claudechat.domain.SessionPlanState;
 import com.exceptioncoder.toolbox.claudechat.repository.ClaudeChatSessionRepository;
+import com.exceptioncoder.toolbox.claudechat.repository.MultiEngineSessionRepository;
 import com.exceptioncoder.toolbox.claudechat.service.ClaudeChatService;
 import com.exceptioncoder.toolbox.claudechat.service.SessionPlanStateService;
 import com.exceptioncoder.toolbox.claudechat.service.SessionHistoryService;
@@ -60,6 +61,7 @@ public class ClaudeChatSessionController {
     private final CodexDesktopSyncService codexDesktopSyncService;
     private final SessionPinService sessionPins;
     private final SessionSharingService sessionSharing;
+    private final MultiEngineSessionRepository multiEngineSessions;
 
     public ClaudeChatSessionController(ClaudeChatSessionRepository repo, ClaudeChatService service,
                                        SessionHistoryService historyService,
@@ -70,7 +72,8 @@ public class ClaudeChatSessionController {
                                        EngineCatalogService engineCatalogService,
                                        ClaudeChatSessionAccessPolicy sessionAccessPolicy,
                                        CodexDesktopSyncService codexDesktopSyncService, SessionPinService sessionPins,
-                                       SessionSharingService sessionSharing) {
+                                       SessionSharingService sessionSharing,
+                                       MultiEngineSessionRepository multiEngineSessions) {
         this.repo = repo;
         this.service = service;
         this.historyService = historyService;
@@ -83,6 +86,7 @@ public class ClaudeChatSessionController {
         this.codexDesktopSyncService = codexDesktopSyncService;
         this.sessionPins = sessionPins;
         this.sessionSharing = sessionSharing;
+        this.multiEngineSessions = multiEngineSessions;
     }
 
     @GetMapping
@@ -105,11 +109,13 @@ public class ClaudeChatSessionController {
         long afterPlans = System.nanoTime();
         var pins = sessionPins.current();
         Set<String> sharedIds = sessionSharing.activeSharesForManagers(all);
+        Set<String> multiEngineIds = multiEngineSessions.enabledSessionIds();
         List<ClaudeChatSessionView> result = all.stream()
                 .map(s -> ClaudeChatSessionView.from(s, service.isLive(s.getId()),
                         transcriptMissing(s, missing), planStates.get(s.getId()),
                         codexDesktopSyncService.isImportedSession(s) ? "codex" : null,
-                        pins.state(s).pinned(), pins.state(s).pinnedAt(), sharedIds.contains(s.getId())))
+                        pins.state(s).pinned(), pins.state(s).pinnedAt(), sharedIds.contains(s.getId()),
+                        multiEngineIds.contains(s.getId())))
                 .toList();
         long finished = System.nanoTime();
         long totalMs = millis(finished - started);

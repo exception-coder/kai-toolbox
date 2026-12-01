@@ -1,4 +1,5 @@
 import { SessionSharedBadge } from './SessionSharedBadge'
+import { SessionMultiEngineBadge } from './SessionMultiEngineBadge'
 import { useRecentSessionsExpanded } from '../lib/workspacePreferences'
 import { useEffect, useId, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -259,6 +260,7 @@ export function RecentSessions({ currentSessionId, onSwitch, onDuplicate, onShar
                     'mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] leading-snug',
                     isActive ? 'text-[var(--color-primary)]/60' : 'text-[var(--color-muted-foreground)]',
                   )}>
+                    <SessionMultiEngineBadge multiEngine={session.multiEngine} />
                     <span className="shrink-0 rounded bg-[var(--color-muted)] px-1 py-0.5 text-[10px]">{engineLabel}</span>
                     <span className="max-w-32 truncate" title={session.cwd}>{sessionWorkspaceLabel(session.cwd || '')}</span>
                     <SessionImportBadge session={session} />

@@ -23,7 +23,7 @@ describe('recent session navigation', () => {
 
   it('lists sessions across projects by explicit visits, preserves scroll and ignores background reordering', async () => {
     const rows = [
-      { ...session('a', 'D:/Alpha', 300), title: '任务 a', engine: 'claude' as const, live: true },
+      { ...session('a', 'D:/Alpha', 300), title: '任务 a', engine: 'claude' as const, live: true, multiEngine: true },
       { ...session('b', 'D:/Alpha', 200), title: '任务 b', live: true },
       { ...session('c', 'D:/Alpha', 100), title: '任务 c' },
       { ...session('other', 'D:/Beta', 500), title: '任务 other' },
@@ -43,7 +43,9 @@ describe('recent session navigation', () => {
     const codex = within(within(scroll).getByRole('button', { name: /^任务 b/ }))
     const offline = within(within(scroll).getByRole('button', { name: /^任务 c/ }))
     expect(claude.getByTitle('Claude').querySelector('svg')).toBeInTheDocument()
+    expect(claude.getByText('多引擎')).toBeInTheDocument()
     expect(codex.getByTitle('Codex').querySelector('svg')).toBeInTheDocument()
+    expect(codex.queryByText('多引擎')).not.toBeInTheDocument()
     expect(claude.getByTitle('引擎已连接')).toBeInTheDocument()
     expect(codex.getByTitle('引擎已连接')).toBeInTheDocument()
     expect(offline.getByTitle('Codex').querySelector('svg')).toBeInTheDocument()
@@ -57,9 +59,13 @@ describe('recent session navigation', () => {
     expect(order()).toEqual(['任务 a', '任务 c', '任务 b', '任务 other'])
     serverRows = [
       { ...session('new', 'D:/Gamma', 2000), title: '任务 new' },
-      { ...rows[2], lastSeenAt: 1000, status: 'RUNNING', live: true }, ...rows.slice(0, 2), rows[3],
+      { ...rows[2], lastSeenAt: 1000, status: 'RUNNING', live: true },
+      { ...rows[0], engine: 'deepseekHarness' }, rows[1], rows[3],
     ]
     await act(async () => { client.setQueryData(['claude-chat-sessions'], serverRows) })
+    const switched = within(within(scroll).getByRole('button', { name: /^任务 a/ }))
+    expect(await switched.findByText('DeepSeek Harness')).toBeInTheDocument()
+    expect(switched.getByText('多引擎')).toBeInTheDocument()
     await waitFor(() => expect(screen.getByRole('button', { name: '更新最近会话排序' })).toHaveTextContent('有新活动'))
     expect(order()).toEqual(['任务 a', '任务 c', '任务 b', '任务 other'])
     expect(scroll.scrollTop).toBe(80)
