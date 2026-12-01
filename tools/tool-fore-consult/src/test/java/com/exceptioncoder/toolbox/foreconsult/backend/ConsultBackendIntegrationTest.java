@@ -525,6 +525,7 @@ class ConsultBackendIntegrationTest {
                     .isInstanceOfSatisfying(org.springframework.web.server.ResponseStatusException.class, error ->
                             assertThat(error.getStatusCode().value()).isEqualTo(404));
             assertThat(request.systemPrompt()).contains("直接定向 source_search/source_read", "文档和图谱都不是前置");
+            assertThat(request.systemPrompt()).contains("不要再让用户确认系统", "取值优先级和回退条件", "限定各自适用场景");
             return VALID_RESULT;
         });
         var text = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(input("text-source"));
