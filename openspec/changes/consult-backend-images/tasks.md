@@ -43,3 +43,8 @@
 - `forge-quality.ps1 verify -Phase all -Project . -Format json`：退出 0、status PASSED；static executedCheckers 为空，不能声称执行了静态检查器；runtime 实际执行 9 个已有 API 场景，针对当前旧服务，不作为新增接口或真实模型上线证明。
 - `git diff --check` 通过。无前端页面变更，不触发页面构建/预览；无人工待执行 SQL，新增表由既有 SchemaInitializer 按随包幂等 schema 初始化，DDL 未核验及基线缺口见 design.md。
 - 工作期间其他任务更新了 Vibe Coding 提交及 mobile-codex-quick-presets 记录；不纳入本次提交。未重启、未签发真实凭据、未发送飞书、未修改业务数据，整体运行验收仍待上述人工项。
+
+## 连续答疑图片补充结果
+
+- [x] 图片观察与业务结果独立校验。用正式失败任务中出现的非合同字段形状回归，验证业务候选保留、附件元数据可追溯、缺少有效观察有明确标记。后端集成测试 46 项通过。
+- [ ] 目标实例加载后，用 ITCS 原应用和原人员会话重提失败请求并核对实际结果。

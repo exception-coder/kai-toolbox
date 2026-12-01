@@ -43,3 +43,4 @@ FORGE 模式一次生成分析与三条候选，服务端验证恰好三条、�
 2026-11-02 查阅 [OWASP 文件上传建议](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html) 的真实类型、授权、配额与隔离存储要求；[OpenAI 图像输入说明](https://developers.openai.com/api/docs/guides/images-vision) 要求使用图像输入并说明小字/旋转等识别限制。按项目已装 SDK 和 JDK 收敛为 PNG/JPEG，不宣称上游所有格式都已支持。
 
 验证覆盖认证隔离、图片解码/限额/过期/清理、上传与分析幂等、图片实际进入受管执行调用、候选结构/引用/失败、旧请求摘要与阅读、取消及 SDK。真实多模态模型运行和目标实例加载需单独授权后进行；不以 mock 的 taskId 冒充真实联调。
+连续答疑 1.3 将图片观察作为可选的补充结果，只保留符合合同且归属明确的观察。缺失观察不拦截有效业务结果，实际图片输入与证据限制由服务端提供。

@@ -384,3 +384,4 @@ const task = await forge.get(receipt.taskId);
 Forge 代码：`tools/tool-fore-consult/.../backend/`；SDK：`src/backend.ts`。首次启用由自动 schema 创建应用、票据、任务及 `consult_analysis_attachment` 原图表。**DDL 未核验**：本次原图及既有应用/任务表未命中 DDL 知识基线，字段来自仓库 schema，不宣称已核验运行库；无需手工执行 SQL。既有用户 SDK 的附件/会话 ID 与本 API 的任务 ID 不互换。
 
 参考：[OAuth Client Credentials](https://www.rfc-editor.org/rfc/rfc6749#section-4.4)、[HTTP 202](https://www.rfc-editor.org/rfc/rfc9110#section-15.3.3)、[OWASP 企业隔离](https://cheatsheetseries.owasp.org/cheatsheets/Multi_Tenant_Security_Cheat_Sheet.html)。源码测试与部署、实际模型、跨应用流程分别记录在 Forge 仓库的 `openspec/changes/consult-backend-analysis/tasks.md`及 `openspec/changes/consult-backend-images/tasks.md`（仓库维护记录，不是安装包内文件）。
+连续答疑（schemaVersion 1.3）的图片观察为可选补充。Forge 保留实际输入的 imageInputs，只返回能关联到本轮附件的标准 imageObservations；缺失或无法读取时在 evidenceLimitations 标注，业务结果照常独立校验。

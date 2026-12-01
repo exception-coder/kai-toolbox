@@ -1003,22 +1003,19 @@ class ConsultBackendIntegrationTest {
         verify(runner, times(2)).runManaged(any(AgentOneShotRunner.ExecutionRequest.class), anyString(), anyList());
 
         var continuousOutput = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(externalResult("REPLY"));
-        continuousOutput.set("imageObservations", output.path("imageObservations").deepCopy());
-        var legacyObservation = (com.fasterxml.jackson.databind.node.ObjectNode) continuousOutput.path("imageObservations").get(0);
-        legacyObservation.set("id", legacyObservation.remove("attachmentId"));
+        continuousOutput.putArray("imageObservations").addObject()
+                .put("evidenceId", "external-itcs-picture").put("text", "图中可见毛重和净重选项");
         continuousOutput.set("facts", output.path("facts").deepCopy());
         when(runner.runConversation(any(), anyString(), any(), anyList(), any())).thenAnswer(call -> {
             var request = (AgentOneShotRunner.ExecutionRequest) call.getArgument(0);
             assertThat(request.systemPrompt()).containsOnlyOnce(ConsultPlainWritingSkill.instructions())
-                    .contains("REPLY 最多一条回复", "imageObservations 必须是顶层字段", "已能给出办理方法时就收尾", "个案待核查项留在内部")
+                    .contains("REPLY 最多一条回复", "imageObservations 可省略或为空", "已能给出办理方法时就收尾", "个案待核查项留在内部")
                     .doesNotContain("0–8 条", "对外回复第一句给出已核实的结论");
             var observationSchema = request.outputSchema().at("/properties/imageObservations/items");
             assertThat(observationSchema.path("required")).extracting(JsonNode::asText)
                     .containsExactlyInAnyOrder("attachmentId", "readable", "observation");
             assertThat(observationSchema.at("/properties/attachmentId/enum/0").asText()).isEqualTo("external-itcs-picture");
-            var contract = mapper.readTree(request.userPrompt()).path("forgeOutputContract");
-            assertThat(contract.path("requiredField").asText()).isEqualTo("imageObservations");
-            assertThat(contract.path("requiredImageObservationIds").get(0).asText()).isEqualTo("external-itcs-picture");
+            assertThat(mapper.readTree(request.userPrompt()).has("forgeOutputContract")).isFalse();
             assertThat(request.userPrompt()).contains("orderStatus", "screenshot-source-1")
                     .doesNotContain("FORBIDDEN_PROJECT_MARKER");
             ((java.util.function.Consumer<String>) call.getArgument(4)).accept("native-screenshot");
@@ -1032,6 +1029,9 @@ class ConsultBackendIntegrationTest {
         var continuous = service.get(principal, task.taskId());
         assertThat(continuous.status()).isEqualTo("SUCCEEDED");
         assertThat(continuous.problemId()).isNull();
+        assertThat(continuous.result().path("imageInputs")).hasSize(1);
+        assertThat(continuous.result().path("imageObservations")).isEmpty();
+        assertThat(continuous.result().path("evidenceLimitations").asText()).contains("缺少有效观察");
         assertThat(continuous.result().path("session").path("source").asText()).isEqualTo("CONSULT_SDK");
         assertThat(continuous.result().path("evidence").toString()).contains("screenshot-source-1")
                 .doesNotContain("Shipment.jsp", "orderStatus");
