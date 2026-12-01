@@ -155,6 +155,11 @@ public class ConsultAnalysisService {
             task = get(client, task.taskId());
         }
         if (task.result() == null) {
+            if (task.error() != null && "INVALID_ANALYSIS_OUTPUT".equals(task.error().get("code"))) {
+                var details = new java.util.LinkedHashMap<String, Object>(task.error());
+                details.keySet().retainAll(List.of("validationReason", "validationField"));
+                throw new ConsultBackendException(502, "INVALID_ANALYSIS_OUTPUT", message("INVALID_ANALYSIS_OUTPUT"), false, details);
+            }
             throw new ConsultBackendException(409, task.error() == null ? "ANALYSIS_FAILED" : task.error().get("code").toString(),
                     "本次任务未产生有效结果，请查询原任务后处理", false);
         }
@@ -306,10 +311,17 @@ public class ConsultAnalysisService {
         } catch (Exception error) {
             String code = error instanceof ConsultBackendException known ? known.code() : "ANALYSIS_FAILED";
             LOG.warn("Consult backend analysis failed task={} code={} kind={}", id, code, error.getClass().getSimpleName());
-            store.finish(id, "FAILED", null, code);
+            String storedCode = code;
+            if ("INVALID_ANALYSIS_OUTPUT".equals(code) && error instanceof ConsultBackendException known
+                    && known.details().get("validationReason") instanceof String reason
+                    && known.details().get("validationField") instanceof String field) {
+                // Keep failed result_json empty, including when an older server reads the row.
+                storedCode = code + "|" + reason + "|" + field;
+            }
+            store.finish(id, "FAILED", null, storedCode);
             if (execution != null) {
                 var finished = store.task(id).orElseThrow();
-                execution.complete(finished.status(), finished.errorCode());
+                execution.complete(finished.status(), failureParts(finished.errorCode())[0]);
             }
         } finally {
             try {
@@ -326,12 +338,26 @@ public class ConsultAnalysisService {
     private TaskView view(ConsultBackendStore.Task t) {
         try {
             var input = parse(t.input());
-            var error = t.errorCode() == null ? null : Map.<String, Object>of("code", t.errorCode(),
-                    "message", message(t.errorCode()), "retryable", List.of("ANALYSIS_FAILED", "ANALYSIS_TIMEOUT", "EXECUTION_INTERRUPTED", "INVALID_ANALYSIS_OUTPUT", "ANALYSIS_NOT_CONFIGURED").contains(t.errorCode()));
+            var result = t.result() == null ? null : mapper.readTree(t.result());
+            Map<String, Object> error = null;
+            var parts = failureParts(t.errorCode());
+            String code = parts[0];
+            if (code != null) {
+                error = new java.util.LinkedHashMap<>(Map.of("code", code, "message", message(code),
+                        "retryable", List.of("ANALYSIS_FAILED", "ANALYSIS_TIMEOUT", "EXECUTION_INTERRUPTED", "ANALYSIS_NOT_CONFIGURED").contains(code)));
+                if (parts.length == 3) {
+                    error.put("validationReason", parts[1]);
+                    error.put("validationField", parts[2]);
+                }
+            }
             return new TaskView(t.id(), t.requestId(), input.problemId(), input.conversationId(), t.status(),
-                    t.result() == null ? null : mapper.readTree(t.result()), error, t.createdAt(), t.startedAt(), t.finishedAt(), t.policyVersion(), input.attachmentIds(), input.externalUserId());
+                    result, error, t.createdAt(), t.startedAt(), t.finishedAt(), t.policyVersion(), input.attachmentIds(), input.externalUserId());
         } catch (ConsultBackendException e) { throw e; }
         catch (Exception e) { throw new IllegalStateException("分析任务记录不可读", e); }
+    }
+
+    private static String[] failureParts(String code) {
+        return code != null && code.startsWith("INVALID_ANALYSIS_OUTPUT|") ? code.split("\\|", 3) : new String[]{code};
     }
 
     private static String message(String code) {

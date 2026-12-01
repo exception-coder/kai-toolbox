@@ -2079,6 +2079,7 @@ export class SessionManager {
           developerInstructions: conversation || assembly ? systemPrompt : undefined,
           consultToolAssembly: assembly,
           externalSourceScope: Boolean(assembly),
+          finalAnswerOnly: id.startsWith('oneshot:consult-backend:'),
           strictThreadContinuity: Boolean(conversation),
           threadTitle: conversation?.title,
           sdkSessionId: conversation?.threadId || undefined,

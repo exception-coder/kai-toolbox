@@ -1044,6 +1044,30 @@ class ConsultBackendIntegrationTest {
                         .hasSingleBean(ConsultAnalysisTelemetry.class));
     }
 
+    @Test void toleratesOneJsonFenceAndOnlyDefaultsBusinessResultWithoutCustomRules() throws Exception {
+        var input = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(input("format-only-01"));
+        input.put("replyMode", "FORGE_FLEX");
+        var output = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(VALID_RESULT);
+        output.put("schemaVersion", "1.2");
+        output.putArray("replyCandidates").addObject().put("text", "请检查打印入口")
+                .putArray("evidenceIds").add("input");
+        when(runner.runManaged(any(), anyString())).thenReturn("```json\n" + output + "\n```");
+        assertThat(service.analyzeOnce(principal, input.toString()).result().path("businessResult").isNull()).isTrue();
+        input.put("businessInstructions", "返回结构化业务分类");
+        assertThatThrownBy(() -> service.analyzeOnce(principal, input.toString()))
+                .isInstanceOfSatisfying(ConsultBackendException.class, ex ->
+                        assertThat(ex.details()).containsEntry("validationField", "businessResult"));
+        input.remove("businessInstructions");
+        ((com.fasterxml.jackson.databind.node.ObjectNode) output.path("replyCandidates").get(0))
+                .putArray("evidenceIds").add("PRIVATE_FAKE_ID");
+        when(runner.runManaged(any(), anyString())).thenReturn(output.toString());
+        assertThatThrownBy(() -> service.analyzeOnce(principal, input.toString()))
+                .isInstanceOfSatisfying(ConsultBackendException.class, ex -> assertThat(ex.details())
+                        .containsEntry("validationReason", "UNKNOWN_EVIDENCE_ID")
+                        .containsEntry("validationField", "replyCandidates[0].evidenceIds")
+                        .doesNotContainValue("PRIVATE_FAKE_ID"));
+    }
+
     @Test void executionSummarySeparatesModelCompletionFromValidationFailureWithoutLoggingContent() throws Exception {
         var logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(ConsultAnalysisTelemetry.class);
         var appender = new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
@@ -1056,7 +1080,11 @@ class ConsultBackendIntegrationTest {
             when(runner.runManaged(any(), anyString())).thenReturn("PRIVATE_MODEL_TEXT");
             var task = service.submit(principal, request.toString());
             service.recover(); service.tick(); awaitTerminal(task.taskId());
-            assertThat(service.get(principal, task.taskId()).error().get("code")).isEqualTo("INVALID_ANALYSIS_OUTPUT");
+            var failed = service.get(principal, task.taskId());
+            assertThat(failed.result()).isNull();
+            assertThat(failed.error()).containsEntry("code", "INVALID_ANALYSIS_OUTPUT")
+                    .containsEntry("validationReason", "JSON_SYNTAX").containsEntry("validationField", "$")
+                    .containsEntry("retryable", false);
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
             while (appender.list.stream().noneMatch(event -> event.getFormattedMessage().startsWith("Consult backend execution ")
                     && event.getFormattedMessage().contains(task.taskId()))
@@ -1073,6 +1101,8 @@ class ConsultBackendIntegrationTest {
             assertThat(attributes.path("consult.outcome").asText()).isEqualTo("FAILED");
             assertThat(attributes.path("consult.mode").asText()).isEqualTo("ASYNC");
             assertThat(attributes.path("consult.error.code").asText()).isEqualTo("INVALID_ANALYSIS_OUTPUT");
+            assertThat(attributes.path("consult.validation.reason").asText()).isEqualTo("JSON_SYNTAX");
+            assertThat(attributes.path("consult.validation.field").asText()).isEqualTo("$");
             assertThat(attributes.path("consult.implementation.sha256").asText()).matches("[a-f0-9]{64}");
             assertThat(attributes.path("consult.prompt.sha256").asText()).matches("[a-f0-9]{64}");
             assertThat(attributes.path("consult.queue.ms").isNumber()).isTrue();

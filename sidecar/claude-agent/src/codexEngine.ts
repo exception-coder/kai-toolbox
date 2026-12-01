@@ -159,6 +159,7 @@ export interface CodexTurnCtx {
   /** Persistent external analysis must never silently replace a missing/archived thread. */
   strictThreadContinuity?: boolean
   externalSourceScope?: boolean
+  finalAnswerOnly?: boolean
   threadTitle?: string
   /** 第三方 OpenAI 兼容网关 baseURL；置则本轮走该网关（Codex 原生 OpenAI 协议，接网关更顺）。空=本机 ~/.codex 登录。 */
   apiBaseUrl?: string
@@ -549,6 +550,7 @@ export async function runCodexTurn(ctx: CodexTurnCtx, runNative = runCodexAppSer
         : consultReadonly || browser ? requiredMcpTools : undefined,
       forbidMcpTools: reviewOnly || (ctx.strictThreadContinuity && !ctx.externalSourceScope),
       enforceMcpToolAllowlist: ctx.externalSourceScope,
+      finalAnswerOnly: ctx.finalAnswerOnly,
     }
     const runAppServer = (options: Parameters<typeof runCodexAppServerTurn>[0]) => runCodexAppServerWithStartupRetry(
       () => runNative(options),
@@ -600,7 +602,7 @@ export async function runCodexTurn(ctx: CodexTurnCtx, runNative = runCodexAppSer
       return
     }
     if (emitCodexThreadWriterConflict(error, ctx.emit)) return
-    if (!ctx.strictThreadContinuity && !voice && !handoff && !consultReadonly && !browser && error instanceof CodexAppServerTurnError && error.retrySafe
+    if (!ctx.strictThreadContinuity && !ctx.finalAnswerOnly && !voice && !handoff && !consultReadonly && !browser && error instanceof CodexAppServerTurnError && error.retrySafe
       && !isPermanentMcpInitializationFailure(error)) {
       const diagnostic = isRetryableMcpInitializationFailure(error) ? `；${toolboxMcpRuntimeDiagnostics()}` : ''
       ctx.emit({

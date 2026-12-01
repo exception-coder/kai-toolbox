@@ -142,6 +142,7 @@ type AppServerTurnOptions = {
   /** review-only 必须在 turn/start 前确认没有任何运行时 MCP Tool，发现旁路即失败关闭。 */
   forbidMcpTools?: boolean
   enforceMcpToolAllowlist?: boolean
+  finalAnswerOnly?: boolean
 }
 
 export class CodexAppServerTurnError extends Error {
@@ -975,6 +976,8 @@ async function executeCodexAppServerTurn(options: AppServerTurnOptions, runtime:
   options.signal.addEventListener('abort', onAbort, { once: true })
 
   let nativeFailure: TurnFailure | undefined
+  let finalAnswer: string | undefined
+  let unphasedAnswer = ''
   const completion = new Promise<void>((resolveCompletion, rejectCompletion) => {
     finishVoiceIdle = () => {
       terminalEvent ??= { type: 'result', usage: normalizeUsage(lastUsage),
@@ -1030,6 +1033,9 @@ async function executeCodexAppServerTurn(options: AppServerTurnOptions, runtime:
       const stopReason = status !== 'completed'
         ? status
         : completionAssessment.queueReleaseSafe ? 'end_turn' : 'incomplete'
+      if (options.finalAnswerOnly && stopReason === 'end_turn') {
+        options.emit({ type: 'assistantSnapshot', text: finalAnswer ?? unphasedAnswer })
+      }
       closeOpenCodexAppServerActivities(
         emitActivity,
         commandActivities,
@@ -1194,7 +1200,7 @@ async function executeCodexAppServerTurn(options: AppServerTurnOptions, runtime:
         case 'item/agentMessage/delta': {
           finishReconnectActivity('completed')
           const text = asString(params.delta)
-          if (text) emitActivity({ type: 'assistantDelta', text })
+          if (text && !options.finalAnswerOnly) emitActivity({ type: 'assistantDelta', text })
           break
         }
         case 'item/started':
@@ -1203,6 +1209,10 @@ async function executeCodexAppServerTurn(options: AppServerTurnOptions, runtime:
           const item = asRecord(params.item)
           const phase = method === 'item/completed' ? 'completed' : 'inProgress'
           if (phase === 'completed' && item) {
+            if (options.finalAnswerOnly && shouldReconcileCodexTurnAfterItem(phase, item)) {
+              if (item.phase === 'final_answer') finalAnswer = asString(item.text)
+              else if (item.phase == null) unphasedAnswer = asString(item.text)
+            }
             const diagnostic = browserToolDiagnostic(item)
             if (diagnostic) console.info(JSON.stringify({ event: options.consultReadonly ? 'codex_consult_browser_call' : 'codex_computer_use_call',
               sessionId: options.sessionId, threadId, turnId: asString(params.turnId) || turnId,

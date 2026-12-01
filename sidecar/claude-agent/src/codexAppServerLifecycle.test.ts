@@ -49,7 +49,8 @@ function fixture(mode: 'resident' | 'skillPriority' | 'browserDenied' | 'consult
     process.stdin.on('end', () => { if (!mode.startsWith('hold')) drain(); });
     function complete() {
       send({method:'item/completed',params:{threadId:'lifecycle-thread',turnId:'lifecycle-turn',
-        item:{type:'agentMessage',id:'answer',text:'fixture answer'}}});
+        item:{type:'agentMessage',id:'answer',text:mode === 'externalSource' ? '{"answer":true}' : 'fixture answer',
+          ...(mode === 'externalSource' ? {phase:'final_answer'} : {})}}});
       if (mode !== 'lostTerminal') send({method:'turn/completed',params:{threadId:'lifecycle-thread',turn:{id:'lifecycle-turn',status:'completed'}}});
     }
     rl.on('line', line => {
@@ -148,6 +149,11 @@ function fixture(mode: 'resident' | 'skillPriority' | 'browserDenied' | 'consult
       } else if (m.method === 'turn/start') {
         send({id:m.id,result:{turn:{id:'lifecycle-turn'}}});
         process.send?.('turn-started');
+        if (mode === 'externalSource') {
+          send({method:'item/agentMessage/delta',params:{threadId:'lifecycle-thread',turnId:'lifecycle-turn',itemId:'comment',delta:'Inspecting image'}});
+          send({method:'item/completed',params:{threadId:'lifecycle-thread',turnId:'lifecycle-turn',
+            item:{type:'agentMessage',id:'comment',phase:'commentary',text:'Inspecting image'}}});
+        }
         if (mode === 'browserDenied') {
           send({method:'item/completed',params:{threadId:'lifecycle-thread',turnId:'lifecycle-turn',
             item:{type:'mcpToolCall',id:'denied-browser',server:'cua_repl',tool:'js',status:'completed',
@@ -231,6 +237,7 @@ test('external user resumes the exact native thread with independent instruction
   await runCodexTurn({
     text: '手机端呢', cwd: home, codexHome: home, model: 'fixture', permissionMode: 'bypassPermissions',
     sdkSessionId: 'lifecycle-thread', strictThreadContinuity: true, threadTitle: 'user-a-实施答疑',
+    finalAnswerOnly: true,
     developerInstructions: 'external-user-rules', toolPolicy: 'disabled', signal: new AbortController().signal,
     emit: event => events.push(event), setSdkSessionId: id => { nativeId = id },
   }, options => {
@@ -243,6 +250,8 @@ test('external user resumes the exact native thread with independent instruction
     return runCodexAppServerTurn(options, peer.runtime)
   })
   assert.equal(nativeId, 'lifecycle-thread')
+  assert.deepEqual(events.filter(event => event.type === 'assistantSnapshot'),
+    [{ type: 'assistantSnapshot', text: 'fixture answer' }])
   assert.ok(names.some(message => (message as { name?: string }).name === 'user-a-实施答疑'))
   assert.equal(events.find(event => event.type === 'result')?.stopReason, 'end_turn')
 })
@@ -253,11 +262,14 @@ test('external source turn admits the consultation tool and rejects unexpected i
     t.after(() => peer.release())
     const events: Record<string, unknown>[] = []
     const execution = runCodexAppServerTurn({
-      ...turnOptions(mode, events), enforceMcpToolAllowlist: true,
+      ...turnOptions(mode, events), enforceMcpToolAllowlist: true, finalAnswerOnly: true,
       requiredMcpTools: [{ server: 'consult-readonly', tool: 'source_read' }],
     }, peer.runtime)
     if (mode === 'externalSource') {
       await execution
+      assert.deepEqual(events.filter(event => event.type === 'assistantSnapshot'),
+        [{ type: 'assistantSnapshot', text: '{"answer":true}' }])
+      assert.equal(events.some(event => event.type === 'assistantDelta'), false)
       assert.equal(events.find(event => event.type === 'result')?.stopReason, 'end_turn')
     } else {
       await assert.rejects(execution, /检测到未授权的 MCP/)
