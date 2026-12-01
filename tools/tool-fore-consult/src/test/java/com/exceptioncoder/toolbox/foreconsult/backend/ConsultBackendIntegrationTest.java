@@ -524,7 +524,7 @@ class ConsultBackendIntegrationTest {
             assertThatThrownBy(() -> sourceScope.resolve(source.runtimeId(), "erp", "README.md"))
                     .isInstanceOfSatisfying(org.springframework.web.server.ResponseStatusException.class, error ->
                             assertThat(error.getStatusCode().value()).isEqualTo(404));
-            assertThat(request.systemPrompt()).contains("自主用授权工具查清", "文档未命中时可直接查源码");
+            assertThat(request.systemPrompt()).contains("自主用授权工具查清", "默认直接定向查源码，代码图谱按需辅助");
             assertThat(request.systemPrompt()).contains("说明影响结果的关键条件和取值顺序");
             return VALID_RESULT;
         });
