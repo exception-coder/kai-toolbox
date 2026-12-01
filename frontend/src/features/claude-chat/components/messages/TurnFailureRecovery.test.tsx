@@ -27,6 +27,11 @@ it.each([['HERMES', 'Hermes'], ['ZCODE', 'ZCode'], ['DEEPSEEK_HARNESS', 'DeepSee
       .toContain(label + ' 未返回回复正文')
   })
 
+it('labels a recorded Antigravity timeout without inferring the build outcome', () => {
+  expect(turnResultLabel({ ...result('unknown'), failure: { category: 'unknown', code: 'ANTIGRAVITY_TIMEOUT' } }))
+    .toBe('此轮未完成 · 等待 Antigravity 超时')
+})
+
 it('compaction is advertised by engine and writes only a draft, never sends', () => {
   const callbacks = actions()
   const view = render(<TurnFailureRecovery item={result('context')} actions={{ ...callbacks, canCompact: false }} />)

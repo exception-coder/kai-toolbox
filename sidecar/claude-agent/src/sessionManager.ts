@@ -332,6 +332,12 @@ export class Session {
   }
 
   private emitTurn(event: Record<string, unknown>): void {
+    if (event.type === 'antigravityQuiet') {
+      if (this.turnActivityTimer && !this.turnLifecycle.interrupted()) {
+        this.setTurnActivityPhase('working', String(event.title))
+      }
+      return
+    }
     if (event.type === 'codexWorkerWait') {
       if (this.turnActivityTimer && !this.turnLifecycle.interrupted()) {
         if (event.waiting) this.setTurnActivityPhase('waiting_engine', '等待 Codex 可用')

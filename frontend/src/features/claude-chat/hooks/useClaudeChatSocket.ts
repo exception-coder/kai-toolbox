@@ -21,6 +21,7 @@ import {
   isCurrentSessionHistoryRequest,
   isSessionHistoryPageExhausted,
   mergeResetHistoryItems,
+  insertTurnCard,
   sessionHistoryLoadErrorMessage,
   type HistoryCursor,
 } from '../lib/sessionHistoryRequest'
@@ -1001,6 +1002,12 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
         setInterrupting(false)
         break
       case 'result': {
+        const card = { kind: 'result' as const, id: nextId(), stopReason: msg.stopReason, traceId: msg.traceId,
+          turnId: msg.turnId, sourceMessageId: msg.sourceMessageId, failure: msg.failure, ts: msg.occurredAt ?? Date.now(), usage: normalizeUsage(msg.usage) }
+        if (msg.replayed && msg.turnId && activeTurnIdRef.current !== msg.turnId) {
+          setItems(prev => insertTurnCard(prev, card))
+          break
+        }
         if (msg.turnId && (settledTurnIdsRef.current.has(msg.turnId)
           || activeTurnIdRef.current && activeTurnIdRef.current !== msg.turnId)) break
         if (msg.turnId) {
@@ -1032,10 +1039,9 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
         setQueueReleaseVersion(version => version + 1)
         const latencyMs = turnStartRef.current != null ? Date.now() - turnStartRef.current : undefined
         const ttftMs = ttftRef.current ?? undefined
-        const usage = normalizeUsage(msg.usage)
         turnStartRef.current = null
         ttftRef.current = null
-        setItems(prev => [...prev, { kind: 'result', id: nextId(), stopReason: msg.stopReason, traceId: msg.traceId, turnId: msg.turnId, failure: msg.failure, ts: Date.now(), usage, latencyMs, ttftMs }])
+        setItems(prev => insertTurnCard(prev, { ...card, latencyMs, ttftMs }))
         // Claude 回复完成:仅当页面不在前台时响一声,避免你正盯着看时反复叮咚
         if (typeof document !== 'undefined' && document.hidden) playNotifySound()
         break
@@ -1082,6 +1088,12 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
           || msg.outcome === 'accepted' || msg.outcome === 'correcting'))
         break
       case 'error':
+        if (msg.turnId && channel !== 'collaboration') {
+          const card = { kind: 'error' as const, id: nextId(), turnId: msg.turnId, sourceMessageId: msg.sourceMessageId,
+            code: msg.code, message: msg.message, ts: msg.occurredAt ?? Date.now() }
+          setItems(prev => insertTurnCard(prev, card))
+          if (msg.replayed && activeTurnIdRef.current !== msg.turnId) break
+        }
         for (const [id, record] of outgoingRecordsRef.current) {
           if (record.sessionId === sessionIdRef.current && record.scope === recordScopeRef.current && record.kind !== 'queue'
             && (msg.terminal !== false || ['SESSION_STATE_UNCONFIRMED', 'TURN_BUSY', 'SYSTEM_UPDATING', 'SEND_STATUS_UNCONFIRMED', 'SIDECAR_DOWN', 'STEER_UNAVAILABLE'].includes(msg.code))) {
@@ -1133,7 +1145,7 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
         }
         // 同一条错误连续重复时不再追加：像前后端版本不一致导致的 BAD_MESSAGE，会随每次
         // 开关切换/重连反复触发，逐条堆进消息流会把真正的对话内容顶没。保留第一条即可。
-        setItems(prev => {
+        if (!msg.turnId) setItems(prev => {
           const last = prev[prev.length - 1]
           if (last && last.kind === 'error' && last.code === msg.code && last.message === msg.message) {
             return prev

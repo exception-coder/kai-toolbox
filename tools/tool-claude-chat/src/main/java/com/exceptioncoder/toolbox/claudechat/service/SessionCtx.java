@@ -91,6 +91,14 @@ final class SessionCtx {
     volatile String announcedQueueCheckTurnId;
     volatile boolean queueResumeRequested;
     volatile boolean sidecarSessionPresent = true;
+    record TurnSource(String turnId, String messageId) {}
+    volatile TurnSource turnSource;
+
+    String messageIdForTurn(String turnId) {
+        TurnSource source = turnSource;
+        return source != null && source.turnId().equals(turnId) ? source.messageId() : null;
+    }
+
     volatile String lastTurnErrorCode;
     volatile String lastTurnErrorMessage;
     final StringBuilder handoffReply = new StringBuilder();

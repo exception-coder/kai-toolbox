@@ -269,6 +269,22 @@ describe('Codex 会话参数恢复', () => {
     expect(api.loadMessages).toHaveBeenCalledTimes(1)
   })
 
+  it('历史错误和终态回放保留服务端时间，不结束正在运行的追问', async () => {
+    const { result } = renderHook(() => useClaudeChatSocket({ autoConnect: false }))
+    act(() => result.current.switchTo('a'))
+    await waitFor(() => expect(TestSocket.sockets).toHaveLength(1))
+    const socket = TestSocket.sockets[0]
+    act(() => { socket.open(); socket.receive({ ...ready('a'), status: 'RUNNING', activeTurnId: 'follow-up' }) })
+    await waitFor(() => expect(result.current.historyLoading).toBe(false))
+    act(() => {
+      socket.receive({ type: 'error', seq: 2, code: 'ANTIGRAVITY_TIMEOUT', message: 'timeout', turnId: 'old', occurredAt: 20, replayed: true })
+      socket.receive({ type: 'result', seq: 3, stopReason: 'error', turnId: 'old', occurredAt: 21, replayed: true })
+      socket.receive({ type: 'result', seq: 4, stopReason: 'error', turnId: 'old', occurredAt: 21, replayed: true })
+    })
+    expect(result.current.running).toBe(true)
+    expect(result.current.items.filter(i => i.kind === 'result' && i.turnId === 'old')).toHaveLength(1)
+    expect(result.current.items.find(i => i.kind === 'error')).toMatchObject({ ts: 20, turnId: 'old' })
+  })
   it('原生状态只刷新当前轮快照，空闲不释放本轮，迟到状态不重开结束轮', async () => {
     const { result } = renderHook(() => useClaudeChatSocket({ autoConnect: false }))
     act(() => result.current.switchTo('a'))

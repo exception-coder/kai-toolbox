@@ -59,7 +59,9 @@ final class SessionEventChannel {
             pending = ctx.buffer.stream().filter(m -> m.seq() > lastSeq).toList();
         }
         for (ServerMessage m : pending) {
-            writeTo(ws, m);
+            if (m instanceof ServerMessage.Result result) writeTo(ws, result.forReplay());
+            else if (m instanceof ServerMessage.Error error && error.turnId() != null) writeTo(ws, error.forReplay());
+            else writeTo(ws, m);
         }
     }
 

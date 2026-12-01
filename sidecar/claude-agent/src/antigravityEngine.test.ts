@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   buildAntigravityArgs,
+  antigravityQuietStatus,
   decideAntigravityRecovery,
   explainAntigravityFailure,
   isAntigravityProgressOnlyReply,
@@ -221,7 +222,6 @@ test('failed result and non-zero process exit collapse into one terminal error',
   const terminal = resolveAntigravityTerminal({
     aborted: false,
     timedOut: false,
-    idleTimedOut: false,
     exitCode: 1,
     sawText: false,
     pendingError: { type: 'error', code: 'ANTIGRAVITY_ERROR', message: 'Agent execution terminated due to error.' },
@@ -236,7 +236,6 @@ test('successful but empty result fails closed instead of pretending completion'
   const terminal = resolveAntigravityTerminal({
     aborted: false,
     timedOut: false,
-    idleTimedOut: false,
     exitCode: 0,
     sawText: false,
     pendingResult: { type: 'result', usage: {}, stopReason: 'end_turn' },
@@ -275,4 +274,21 @@ test('transcript reader accepts only current UUID-scoped UTF-8 planner responses
   )
   assert.equal(readLatestAntigravityResponse('../outside', 0, root), undefined)
   assert.equal(readLatestAntigravityResponse(conversationId, Date.now() + 10_000, root), undefined)
+})
+
+test('quiet checks use only current-turn native task receipts', () => {
+  const root = mkdtempSync(join(tmpdir(), 'agy-quiet-'))
+  const id = '619c4c5c-3344-4b29-8fca-3f31d7d1f02a'
+  const dir = join(root, 'brain', id, '.system_generated', 'logs')
+  mkdirSync(dir, { recursive: true })
+  const started = Date.now()
+  const receipt = { source: 'MODEL', type: 'GENERIC', created_at: new Date(started).toISOString(),
+    content: 'Task: ' + id + '/task-84\nStatus: RUNNING' }
+  const file = join(dir, 'transcript.jsonl')
+  writeFileSync(file, JSON.stringify(receipt))
+  assert.match(antigravityQuietStatus(id, started, root), /报告运行中/)
+  assert.match(antigravityQuietStatus(id, started + 2000, root), /待核对/)
+  writeFileSync(file, JSON.stringify({ ...receipt, content: receipt.content.replace('RUNNING', 'DONE') }))
+  assert.match(antigravityQuietStatus(id, started, root), /已有状态回执/)
+  assert.ok(isAntigravityProgressOnlyReply('前端生产构建正在执行，完成后我将核对结果并自动提交本次修复。'))
 })

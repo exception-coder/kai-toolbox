@@ -1,3 +1,5 @@
+import type { ChatItem } from '../types'
+
 export interface SessionHistoryRequestToken {
   requestId: number
   sessionId: string | null
@@ -51,8 +53,40 @@ export function mergeResetHistoryItems(history: ChatItem[], existing: ChatItem[]
   }, null)
   const liveItems = existing.filter(item => {
     if (historyIds.has(item.id) || item.id.startsWith('h')) return false
+    if ((item.kind === 'result' || item.kind === 'error') && item.turnId) return false
     return newestHistoryTimestamp == null || item.ts == null || item.ts > newestHistoryTimestamp
   })
-  return [...history, ...liveItems]
+  const oldest = history.reduce((ts, item) => Math.min(ts, item.ts ?? Infinity), Infinity)
+  let merged = [...history, ...liveItems]
+  for (const item of existing) {
+    if ((item.kind === 'error' || item.kind === 'result') && item.turnId
+      && (item.ts == null || oldest === Infinity || item.ts >= oldest || merged.some(entry => entry.id === item.sourceMessageId))) {
+      merged = insertTurnCard(merged, item)
+    }
+  }
+  return merged
 }
-import type { ChatItem } from '../types'
+
+/** Prefer the original user message, then the server timestamp when history has native message IDs. */
+export function insertTurnCard(items: ChatItem[], card: Extract<ChatItem, { kind: 'result' | 'error' }>): ChatItem[] {
+  if (!card.turnId) return [...items, card]
+  const same = items.findIndex(item => item.id === card.id || (item.kind === card.kind && item.turnId === card.turnId
+    && (item.kind === 'result' || card.kind === 'error' && item.code === card.code && item.message === card.message)))
+  if (same >= 0) return items.map((item, i) => i === same ? { ...card, id: item.id } : item)
+  const owner = items.findIndex(item => item.kind === 'user' && (item.turnId === card.turnId ||
+    card.sourceMessageId && (item.id === card.sourceMessageId || item.id === 'queued-user-' + card.sourceMessageId)))
+  const next = items.findIndex((item, index) => index > owner && item.kind === 'user' &&
+    (owner >= 0 || card.ts != null && item.ts != null && item.ts > card.ts))
+  let end = next < 0 ? items.length : next
+  if (card.kind === 'error') {
+    const result = items.findIndex(item => item.kind === 'result' && item.turnId === card.turnId)
+    if (result >= 0) end = result
+  }
+  if (card.kind === 'result' && card.ts != null) {
+    // A native archive may contain the same result without its Forge turn ID.
+    const native = items.findIndex((item, index) => index > owner && index < end && item.kind === 'result'
+      && !item.turnId && item.stopReason === card.stopReason && item.ts === card.ts)
+    if (native >= 0) return items.map((item, i) => i === native ? { ...card, id: item.id } : item)
+  }
+  return [...items.slice(0, end), card, ...items.slice(end)]
+}

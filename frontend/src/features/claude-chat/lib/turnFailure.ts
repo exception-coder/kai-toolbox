@@ -9,6 +9,7 @@ export const FAILURE_LABELS: Record<TurnFailure['category'], string> = {
 }
 
 export function failureLabel(failure: TurnFailure): string {
+  if (failure.code === 'ANTIGRAVITY_TIMEOUT') return '等待 Antigravity 超时'
   if (failure.category === 'empty_response') {
     const engines: Record<string, string> = { ANTIGRAVITY_EMPTY_RESPONSE: 'Antigravity', ZCODE_EMPTY_RESPONSE: 'ZCode',
       HERMES_EMPTY_RESPONSE: 'Hermes', DEEPSEEK_HARNESS_EMPTY_RESPONSE: 'DeepSeek Harness' }

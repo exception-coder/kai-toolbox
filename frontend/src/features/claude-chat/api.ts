@@ -1209,6 +1209,7 @@ export function clearQueuedMessages(sessionId: string, messageIds?: string[]): P
 
 // ── 历史会话消息分页加载 ──────────────────────────────────────────
 export interface RawHistoryMessage {
+  turnId?: string | null
   id: string
   kind: string
   text?: string
@@ -1341,7 +1342,7 @@ function toChatItem(m: RawHistoryMessage): ChatItem {
     case 'tool':
       return { kind: 'tool', id: m.id, toolName: m.toolName ?? '', input: m.input ?? null, output: m.output ?? undefined, isError: m.isError ?? undefined, ts, elapsedMs: m.elapsedMs ?? undefined }
     case 'result':
-      return { kind: 'result', id: m.id, stopReason: m.stopReason ?? 'end_turn', traceId: m.traceId, ts, usage: m.usage ?? undefined, latencyMs: m.latencyMs ?? undefined, ttftMs: m.ttftMs ?? undefined }
+      return { kind: 'result', id: m.id, turnId: m.turnId, stopReason: m.stopReason ?? 'end_turn', traceId: m.traceId, ts, usage: m.usage ?? undefined, latencyMs: m.latencyMs ?? undefined, ttftMs: m.ttftMs ?? undefined }
     default: {
       // 用户消息：解析附件段，剥离出纯展示文本 + 附件列表
       const parsed = parseAttachmentsFromText(m.text ?? '')
@@ -1349,6 +1350,7 @@ function toChatItem(m: RawHistoryMessage): ChatItem {
       return {
         kind: 'user',
         id: m.id,
+        turnId: m.turnId ?? undefined,
         text: displayText,
         ts,
         attachments: parsed.attachments.length > 0 ? parsed.attachments : undefined,

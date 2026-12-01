@@ -1,7 +1,7 @@
 import { sanitizeText } from './telemetry/sanitizer.js'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { appendSqlDdlFallbackRule } from './pendingSqlPolicy.js'
 import { prependWindowsExecutionInstructions } from './windowsExecution.js'
@@ -65,6 +65,48 @@ export function readLatestAntigravityResponse(
   return undefined
 }
 
+/** Read a bounded tail of native task receipts, scoped to this attempt and conversation. */
+export function antigravityQuietStatus(conversation: string | undefined, started: number,
+  root = join(process.env.USERPROFILE || process.env.HOME || '', '.gemini', 'antigravity-cli')): string {
+  const unknown = '执行状态待核对，正在等待 Antigravity 返回'
+  if (!conversation || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(conversation)) return unknown
+  const directory = join(root, 'brain', conversation)
+  let fd: number | undefined
+  try {
+    fd = openSync(join(directory, TRANSCRIPT_RELATIVE), 'r')
+    const size = fstatSync(fd).size
+    const tail = Buffer.alloc(Math.min(size, 512 * 1024))
+    const count = readSync(fd, tail, 0, tail.length, size - tail.length)
+    const tasks = new Map<string, string>()
+    const exits = new Map<string, string>()
+    for (const line of tail.toString('utf8', 0, count).split(/\r?\n/)) {
+      let event
+      try { event = JSON.parse(line) } catch { continue }
+      if (event?.source !== 'MODEL' || event.type !== 'GENERIC' || typeof event.content !== 'string'
+        || !(Date.parse(event.created_at) >= Math.floor(started / 1000) * 1000)) continue
+      const header = event.content.split(/\r?\nLog output:/, 1)[0]
+      const match = /^(?:Tool is running as a background task with task id: |Task: )([\da-f-]+)\/(task-\d+)\s*$/im.exec(header)
+      if (match?.[1] !== conversation) continue
+      const status = /^Status: ([A-Z_]+)\s*$/m.exec(header)?.[1]
+      const exit = /^Exit code: (-?\d+)\s*$/im.exec(header)
+      if (exit) exits.set(match[2], exit[1])
+      if (status || header.includes('Tool is running as a background task')) tasks.set(match[2], status ?? 'RUNNING')
+    }
+    for (const [id, status] of tasks) {
+      if (status !== 'RUNNING') continue
+      try {
+        const updated = statSync(join(directory, '.system_generated', 'tasks', id + '.log')).mtimeMs
+        if (updated >= started && Date.now() - updated < IDLE_TIMEOUT_MS) return '后台任务日志有更新，正在等待引擎汇总'
+      } catch { /* Some native tasks produce no log. */ }
+      return '后台任务上次报告运行中，正在核对结果'
+    }
+    const last = [...tasks.keys()].at(-1)
+    if (last && exits.has(last)) return `后台任务 ${last} 已退出（exit ${exits.get(last)}），等待引擎汇总`
+    return tasks.size ? '后台任务已有状态回执，正在等待引擎汇总' : unknown
+  } catch { return unknown }
+  finally { if (fd !== undefined) closeSync(fd) }
+}
+
 export function reconcileAntigravityReply(
   streamedText: string,
   authoritativeText: string | undefined,
@@ -97,7 +139,7 @@ export function isAntigravityProgressOnlyReply(text: string | undefined): boolea
   const normalized = text?.trim() ?? ''
   if (!normalized || normalized.length > 240) return false
   const reportsActiveWork = /正在|已(?:启动|提交|进入)|后台任务|(?:运行|执行|验证|处理中)/.test(normalized)
-  const asksToWait = /请稍候|请等待|稍等|等待.{0,20}(?:完成|结果)/.test(normalized)
+  const asksToWait = /请稍候|请等待|稍等|等待.{0,20}(?:完成|结果)|完成后.{0,12}(?:核对|汇总|同步)/.test(normalized)
   return reportsActiveWork && asksToWait
 }
 
@@ -311,7 +353,6 @@ export function explainAntigravityFailure(rawDiagnostic: string, fallback: strin
 export function resolveAntigravityTerminal(input: {
   aborted: boolean
   timedOut: boolean
-  idleTimedOut: boolean
   exitCode: number | null
   sawText: boolean
   pendingResult?: Record<string, unknown>
@@ -323,9 +364,7 @@ export function resolveAntigravityTerminal(input: {
     return {
       type: 'error',
       code: 'ANTIGRAVITY_TIMEOUT',
-      message: input.idleTimedOut
-        ? 'Antigravity 超过 2 分钟没有产生任何事件，可能正在等待不可见的权限确认，已终止'
-        : 'Antigravity 单轮执行超过 15 分钟，已终止',
+      message: 'Antigravity 已达到本轮总时限，已停止等待；请核对后台任务结果后再继续。',
     }
   }
   if (input.pendingError || input.exitCode !== 0) {
@@ -416,15 +455,14 @@ async function runAntigravityAttempt(ctx: AntigravityTurnCtx, runState: Antigrav
     let pendingError: Record<string, unknown> | undefined
     let reportedSessionId = ctx.sdkSessionId
     let timedOut = false
-    let idleTimedOut = false
     let finished = false
     let idleTimer: NodeJS.Timeout
     const resetIdleTimer = () => {
       clearTimeout(idleTimer)
       idleTimer = setTimeout(() => {
-        timedOut = true
-        idleTimedOut = true
-        try { child.kill() } catch { /* ignore */ }
+        if (finished || timedOut || ctx.signal.aborted) return
+        ctx.emit({ type: 'antigravityQuiet', title: antigravityQuietStatus(reportedSessionId, turnStartedAt) })
+        resetIdleTimer()
       }, IDLE_TIMEOUT_MS)
     }
     const onAbort = () => { try { child.kill() } catch { /* ignore */ } }
@@ -437,7 +475,7 @@ async function runAntigravityAttempt(ctx: AntigravityTurnCtx, runState: Antigrav
     const processLine = (raw: string): void => {
       const line = raw.trim()
       if (!line) return
-      resetIdleTimer()
+      if (!finished) resetIdleTimer()
       try {
         const parsed = parseAntigravityLine(line)
         if (parsed.sessionId && parsed.sessionId !== reportedSessionId) {
@@ -559,7 +597,6 @@ async function runAntigravityAttempt(ctx: AntigravityTurnCtx, runState: Antigrav
         const terminal = resolveAntigravityTerminal({
           aborted: ctx.signal.aborted,
           timedOut,
-          idleTimedOut,
           exitCode: code,
           sawText,
           pendingResult,

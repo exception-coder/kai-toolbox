@@ -1118,6 +1118,7 @@ public class ClaudeChatService {
         if (!ctx.demo && (queued == null || existingDelivery.isEmpty())) {
             queueDelivery.begin(ctx.sessionId, turnId, queued == null ? null : queued.id(), ctx.queueReceiptStoreId, msg.text());
         }
+        ctx.turnSource = new SessionCtx.TurnSource(turnId, queued == null ? msg.messageId() : queued.id());
         turnLifecycle.adopt(ctx.sessionId, turnId);
         attachmentRepository.bindTurn(ctx.sessionId, turnId,
                 msg.attachments() == null ? List.of() : msg.attachments().stream()
@@ -2362,7 +2363,7 @@ public class ClaudeChatService {
                 events.sendToBrowser(ctx, seq -> new ServerMessage.Error(seq,
                         handoffFailed ? "CONSULT_ACCOUNT_HANDOFF_FAILED" : node.path("code").asText("SIDECAR_ERROR"),
                         handoffFailed ? "历史上下文接续未确认成功，原输入已保留。请先核对是否已回复后重试：" + node.path("message").asText("")
-                                : node.path("message").asText(""), false));
+                                : node.path("message").asText(""), false, eventTurnId, ctx.messageIdForTurn(eventTurnId), System.currentTimeMillis(), false));
                 if ("QUEUE_ADMISSION_REJECTED".equals(ctx.lastTurnErrorCode)) {
                     synchronized (ctx) {
                         // This command was not admitted. It is not evidence that the native engine is idle.
@@ -2540,7 +2541,8 @@ public class ClaudeChatService {
         }
         if (lastOutcomes != null) lastOutcomes.finish(ctx.sessionId, turnId, resultFailure);
         var persistedFailure = resultFailure;
-        events.sendToBrowser(ctx, seq -> new ServerMessage.Result(seq, usage, resultStopReason, resultTraceId, turnId, persistedFailure));
+        events.sendToBrowser(ctx, seq -> new ServerMessage.Result(seq, usage, resultStopReason, resultTraceId, turnId, persistedFailure,
+                ctx.messageIdForTurn(turnId), System.currentTimeMillis(), false));
         if (!completionCheck) applicationEvents.publishEvent(new SessionTurnSettledEvent(
                 ctx.sessionId, turnId, stopReason, queueReleaseSafe, System.currentTimeMillis(),
                 ctx.lastTurnErrorCode, ctx.lastTurnErrorMessage));

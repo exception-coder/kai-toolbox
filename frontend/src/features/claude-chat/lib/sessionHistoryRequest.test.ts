@@ -4,6 +4,7 @@ import {
   isCurrentSessionHistoryRequest,
   isSessionHistoryPageExhausted,
   mergeResetHistoryItems,
+  insertTurnCard,
   sessionHistoryLoadErrorMessage,
 } from './sessionHistoryRequest'
 
@@ -91,4 +92,17 @@ describe('isSessionHistoryPageExhausted', () => {
     expect(isSessionHistoryPageExhausted(30, 'cursor-a', 'cursor-a')).toBe(true)
     expect(isSessionHistoryPageExhausted(30, 'cursor-a', null)).toBe(true)
   })
+})
+
+it('places replayed error and result under their user and preserves them across history refresh', () => {
+  const first: ChatItem = { kind: 'user', id: 'm1', text: 'build', ts: 10 }
+  const next: ChatItem = { kind: 'user', id: 'm2', text: 'follow-up', ts: 30 }
+  const failed = { kind: 'error' as const, id: 'error', code: 'TIMEOUT', message: 'timeout', ts: 20, turnId: 't', sourceMessageId: 'm1' }
+  const result = { kind: 'result' as const, id: 'result', stopReason: 'error', ts: 21, turnId: 't', sourceMessageId: 'm1' }
+  let items = insertTurnCard([first, next], result)
+  items = insertTurnCard(items, failed)
+  items = insertTurnCard(items, { ...failed, id: 'redelivered' })
+  expect(items.map(item => item.id)).toEqual(['m1', 'error', 'result', 'm2'])
+  expect(mergeResetHistoryItems([{ ...first, id: 'h1' }, { ...next, id: 'h2' }], items).map(item => item.id))
+    .toEqual(['h1', 'error', 'result', 'h2'])
 })

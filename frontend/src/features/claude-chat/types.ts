@@ -814,7 +814,7 @@ export type ServerMessage =
   | { type: 'forkAnchor'; seq: number; anchor: string }
   | { type: 'forked'; seq: number; sessionId: string }
   | { type: 'replayGap'; seq: number; missingFrom: number; missingTo: number }
-  | { type: 'result'; seq: number; usage?: Record<string, unknown>; stopReason: string; traceId?: string | null; turnId?: string | null; failure?: TurnFailure | null }
+  | { type: 'result'; sourceMessageId?: string | null; occurredAt?: number; replayed?: boolean; seq: number; usage?: Record<string, unknown>; stopReason: string; traceId?: string | null; turnId?: string | null; failure?: TurnFailure | null }
   | { type: 'autopilotState'; seq: number; state: SessionAutopilotRun }
   | { type: 'autopilotDashboardChanged'; seq: number; sessionId: string; revision: number }
   | { type: 'turnInfo'; seq: number; requestedModel: string | null; responseModel: string | null; viaGateway: boolean; baseUrl: string | null; transport?: CodexTransport | null }
@@ -825,7 +825,7 @@ export type ServerMessage =
   | { type: 'codexActivity'; seq: number; activityType: string; itemId: string; status: string; title: string; detail?: string | null; data?: unknown }
   | { type: 'engineEvent'; seq: number; protocolVersion: number; eventId: string; sessionId: string; turnId: string; engine: Engine; eventType: AgentEventType; observedAt: number; payload: Record<string, unknown> }
   | { type: 'interruptState'; seq: number; outcome: string; active: boolean; pendingDecision: boolean }
-  | { type: 'error'; seq: number; code: string; message: string; terminal?: boolean }
+  | { type: 'error'; turnId?: string | null; sourceMessageId?: string | null; occurredAt?: number; replayed?: boolean; seq: number; code: string; message: string; terminal?: boolean }
   /** 该会话后台任务的全量快照，收到即整体覆盖（REPLACE 语义）；空数组＝当前没有后台任务在跑。 */
   | { type: 'backgroundTasks'; seq: number; tasks: BackgroundTaskInfo[] }
   /** 系统发起的队列完成核对轮次：没有用户消息，界面应显示“正在核对上一轮是否完成”。 */
@@ -864,10 +864,10 @@ export type ChatItem =
   | { kind: 'user'; id: string; text: string; displayText?: string; sdkUuid?: string; ts?: number; attachments?: MsgAttachment[]; turnId?: string; reviewIntent?: ReviewIntentMetadata }
   | { kind: 'assistant'; id: string; text: string; forkAnchor?: string; ts?: number; engine?: Engine }
   | { kind: 'tool'; id: string; toolCallId?: string; toolName: string; input: unknown; output?: string; isError?: boolean; ts?: number; elapsedMs?: number }
-  | { kind: 'result'; id: string; stopReason: string; traceId?: string | null; turnId?: string | null; ts?: number; usage?: Record<string, number>; latencyMs?: number; ttftMs?: number; failure?: TurnFailure | null }
+  | { kind: 'result'; sourceMessageId?: string | null; id: string; stopReason: string; traceId?: string | null; turnId?: string | null; ts?: number; usage?: Record<string, number>; latencyMs?: number; ttftMs?: number; failure?: TurnFailure | null }
   | { kind: 'warning'; id: string; code: string; message: string; ts?: number }
   | { kind: 'activity'; id: string; activityType: string; status: string; title: string; detail?: string | null; outcome?: string | null; severity?: string | null; data?: unknown; ts?: number }
-  | { kind: 'error'; id: string; code: string; message: string; ts?: number }
+  | { kind: 'error'; turnId?: string | null; sourceMessageId?: string | null; id: string; code: string; message: string; ts?: number }
 
 export type ReviewIntentType = 'REQUIREMENT' | 'CONSULTATION' | 'UNKNOWN'
 export type ReviewClassificationStatus = 'CONFIRMED' | 'INFERRED' | 'MISSING' | 'CONFLICTED'

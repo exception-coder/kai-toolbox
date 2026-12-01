@@ -149,7 +149,14 @@ public sealed interface ServerMessage
     record ReplayGap(long seq, long missingFrom, long missingTo) implements ServerMessage {}
 
     @JsonTypeName("result")
-    record Result(long seq, Map<String, Object> usage, String stopReason, String traceId, String turnId, TurnFailure failure) implements ServerMessage {
+    record Result(long seq, Map<String, Object> usage, String stopReason, String traceId, String turnId, TurnFailure failure,
+                  String sourceMessageId, long occurredAt, boolean replayed) implements ServerMessage {
+        public Result(long seq, Map<String, Object> usage, String stopReason, String traceId, String turnId, TurnFailure failure) {
+            this(seq, usage, stopReason, traceId, turnId, failure, null, System.currentTimeMillis(), false);
+        }
+        public Result forReplay() {
+            return new Result(seq, usage, stopReason, traceId, turnId, failure, sourceMessageId, occurredAt, true);
+        }
         public Result(long seq, Map<String, Object> usage, String stopReason, String traceId, String turnId) {
             this(seq, usage, stopReason, traceId, turnId, null);
         }
@@ -210,7 +217,14 @@ public sealed interface ServerMessage
     record InterruptState(long seq, String outcome, boolean active, boolean pendingDecision) implements ServerMessage {}
 
     @JsonTypeName("error")
-    record Error(long seq, String code, String message, boolean terminal) implements ServerMessage {
+    record Error(long seq, String code, String message, boolean terminal, String turnId, String sourceMessageId,
+                 long occurredAt, boolean replayed) implements ServerMessage {
+        public Error(long seq, String code, String message, boolean terminal) {
+            this(seq, code, message, terminal, null, null, System.currentTimeMillis(), false);
+        }
+        public Error forReplay() {
+            return new Error(seq, code, message, terminal, turnId, sourceMessageId, occurredAt, true);
+        }
         public Error(long seq, String code, String message) {
             this(seq, code, message, true);
         }
