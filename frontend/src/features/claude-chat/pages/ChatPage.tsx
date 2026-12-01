@@ -118,6 +118,8 @@ import { MobileWorkspaceSwitcher } from '../components/MobileWorkspaceSwitcher'
 import { SessionAutopilotStatus } from '../components/SessionAutopilotStatus'
 import { SessionWorkViews, SessionViewTabs, type SessionView } from '../components/SessionViewTabs'
 
+const MULTI_ENGINE_CHOICES: readonly Engine[] = ['codex', 'claude', 'antigravity', 'deepseekHarness']
+
 const TrajectoryView = lazy(() => import('../components/TrajectoryView').then(m => ({ default: m.TrajectoryView })))
 const UsageWorkspace = lazy(() => import('../components/UsagePanel').then(m => ({ default: m.UsageWorkspace })))
 const SessionBoard = lazy(() => import('../components/SessionBoard').then(m => ({ default: m.SessionBoard })))
@@ -646,6 +648,7 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
     ? (id: string, title: string, trigger: HTMLButtonElement | null) => setSharingPanel({ id, title, trigger })
     : undefined
   const [newSessionCreating, setNewSessionCreating] = useState(false)
+  const [newMultiEngine, setNewMultiEngine] = useState(false)
   const newSessionCreateLock = useRef(false)
   const newSessionPreviousId = useRef<string | null>(null)
   const [newSessionCreateError, setNewSessionCreateError] = useState<string | null>(null)
@@ -660,10 +663,11 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
   const newSessionPreferences = useNewSessionPreferences(codexSyncAuth.user?.userId, providers)
   const { cwd: newCwd, engine: newEngine, providerId: newProviderId, model: newModel } = newSessionPreferences.choice
   const { setCwd: setNewCwd, setEngine: setNewEngine, setProviderId: setNewProviderId, setModel: setNewModel } = newSessionPreferences
-  const availableNewEngines = useMemo(() => newSessionEngines(engineCatalogQuery.data), [engineCatalogQuery.data])
+  const availableNewEngines = useMemo(() => newSessionEngines(engineCatalogQuery.data)
+    .filter(engine => !newMultiEngine || MULTI_ENGINE_CHOICES.includes(engine)), [engineCatalogQuery.data, newMultiEngine])
   // 选中网关后从其 /v1/models 拉的可选模型目录（供下拉选择，仍可手填）
   const { providerModels, providerModelsLoading, providerModelsError, setProviderModelsError } = useProviderModels({
-    enabled: panel === 'new', engine: newEngine, providerId: newProviderId, providers,
+    enabled: panel === 'new' && !newMultiEngine, engine: newEngine, providerId: newProviderId, providers,
   })
   // 附件按会话绑定 + 共享 store：与悬浮窗/分屏同一份 → 主界面选了附件再弹悬浮窗不丢、即时同步。
   const [attachments, setAttachments] = useDraftAttachments(chat?.sessionId ?? PENDING_DRAFT_KEY)
@@ -742,7 +746,7 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
   } = useNewSessionWorkspaces({
     userId: codexSyncAuth.user?.userId, preferences: newSessionPreferences, cwd: newCwd,
     engines: availableNewEngines, enginesLoading: engineCatalogQuery.isPending,
-    providers, providersLoading, providersFailed: !!providersError,
+    providers, providersLoading, providersFailed: !!providersError, nativeOnly: newMultiEngine,
   })
   const newSessionLoading = newSessionWorkspacesLoading || engineCatalogQuery.isPending
   useEffect(() => {
@@ -760,7 +764,10 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
     if (!created && chat?.state !== 'error') return
     newSessionCreateLock.current = false
     setNewSessionCreating(false)
-    if (created) setPanel(previous => previous === 'new' ? 'none' : previous)
+    if (created) {
+      setPanel(previous => previous === 'new' ? 'none' : previous)
+      setNewMultiEngine(false)
+    }
     else setNewSessionCreateError(chat?.errorMessage || '尚未确认创建结果，请先查看会话列表。')
   }, [chat?.sessionId, chat?.state, chat?.errorMessage, newSessionCreating])
   const adoptNewWorkspace = async (path: string) => {
@@ -955,13 +962,18 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
 
   const startNew = (selected?: NewSessionPreferences) => {
     if (newSessionCreateLock.current || newSessionLoading) return
-    const choice = selected ?? newSessionPreferences.choice
+    const preference = selected ?? newSessionPreferences.choice
+    const choice = newMultiEngine ? { ...preference, providerId: '', model: '' } : preference
+    if (newMultiEngine && !availableNewEngines.includes(choice.engine)) {
+      setNewSessionCreateError('请先选择一个可用的起始引擎')
+      return
+    }
     const root = resolveNewSessionWorkspace(visibleNewRoots, choice.workspaceRoot)
     const directory = resolveNewSessionDirectory(root, choice.cwd)
     const issue = directory.issue ?? newSessionSelectionIssue(choice, newSessionEvidence)
     if (issue || workspacesQuery.isError) { setNewSessionCreateError(issue || '工作区读取失败'); return }
     // 支持会话级网关的引擎复用档案，各自适配原生协议。
-    const usesGateway = supportsSessionProvider(choice.engine)
+    const usesGateway = !newMultiEngine && supportsSessionProvider(choice.engine)
     const profile = usesGateway ? providers.find(p => p.id === choice.providerId) : undefined
     if (usesGateway && choice.providerId && !profile) {
       setProviderModelsError('服务商档案已不存在，请刷新列表后重试')
@@ -982,8 +994,8 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
     newSessionPreviousId.current = chat.sessionId
     setNewSessionCreating(true)
     try {
-      chat.open(directory.cwd, model, undefined, choice.engine, provider, undefined)
-      newSessionPreferences.remember(root!.root, { ...choice, cwd: directory.cwd })
+      chat.open(directory.cwd, model, undefined, choice.engine, { ...provider, multiEngine: newMultiEngine }, undefined)
+      if (!newMultiEngine) newSessionPreferences.remember(root!.root, { ...choice, cwd: directory.cwd })
       setNewSessionCreateError(null)
     } catch (error) {
       newSessionCreateLock.current = false
@@ -1209,7 +1221,7 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
               </div>}
             </div>
             <div className="cc-session-runtime-cluster hidden shrink-0 md:flex">
-              <div className="relative hidden shrink-0 md:block">
+              {!chat.multiEngine && <div className="relative hidden shrink-0 md:block">
                 <button
                   type="button"
                   onClick={() => {
@@ -1264,7 +1276,7 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
                     </div>
                   </>
                 )}
-              </div>
+              </div>}
               <CodexTransportBadge
                 engine={chat.currentEngine}
                 providerKind={chat.currentProviderKind}
@@ -1425,7 +1437,7 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
               <HeaderMenuItem nested icon={<Hand className="size-4" />} label={gestureOn ? '手势控制·开' : '手势控制·关'} hint={gestureOn ? '握拳=弹出悬浮窗；张手=返回会话页' : '开启后：握拳弹窗 / 张手返回(仅本模块)'} onClick={() => { setHeaderMenu(false); toggleGesture() }} />
             </MenuSection>
             <MenuSection icon={<Cpu className="size-4" />} {...SESSION_TOOL_GROUPS.engine} open={menuGroup === 'engine'} onToggle={() => setMenuGroup('engine')}>
-              <details className="md:hidden">
+              {!chat.multiEngine && <details className="md:hidden">
                 <summary className="flex min-h-11 cursor-pointer items-center gap-2 px-3 text-sm"><Sparkles className="size-4" />切换 Agent<ChevronDown className="ml-auto size-4" /></summary>
                 {selectableEngines.map(engine => (
                   <button
@@ -1440,7 +1452,7 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
                     {engine === chat.currentEngine && <Check className="size-3.5 shrink-0" />}
                   </button>
                 ))}
-              </details>
+              </details>}
               <HeaderMenuItem nested icon={<Download className="size-4" />} label="对话引擎更新" hint="检查并更新 Claude Code、Codex 等引擎，新模型通常随引擎更新出现" onClick={() => { setHeaderMenu(false); setPanel('engines') }} />
               <HeaderMenuItem nested icon={<Sparkles className="size-4" />} label="会话能力" hint="MCP / Tools / Plugins / Skills" onClick={() => {
                 setHeaderMenu(false)
@@ -1500,10 +1512,14 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
       {panel === 'new' && <NewSessionPanel
         choice={newSessionPreferences.choice} roots={visibleNewRoots} root={visibleNewRoot} project={newSessionDirectory.project}
         engines={availableNewEngines} recent={recentNewSession} recentIssue={recentNewSessionIssue}
+        multiEngine={newMultiEngine} onMultiEngineChange={enabled => {
+          setNewMultiEngine(enabled)
+          setNewSessionCreateError(null)
+        }}
         issue={newSessionIssue} warning={newSessionCreateError ?? newEngineNotice ?? newSessionPreferences.warning}
         loading={newSessionLoading} workspacesLoading={newSessionWorkspacesLoading} creating={newSessionCreating}
         workspacesRefreshing={workspacesQuery.isFetching} onReloadWorkspaces={() => { void workspacesQuery.refetch() }}
-        providerLabel={newProviderId ? providers.find(profile => profile.id === newProviderId)?.name : undefined}
+        providerLabel={!newMultiEngine && newProviderId ? providers.find(profile => profile.id === newProviderId)?.name : undefined}
         onSelect={change => { selectNewSessionPreference(change); setNewSessionCreateError(null); setNewEngineNotice(undefined) }}
         onCreate={startNew} onClose={() => {
           setPanel('none')
@@ -1511,7 +1527,7 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
         }}
         onReload={() => { void workspacesQuery.refetch(); refreshEngineCatalog(); void refreshProviders() }}
         onEngines={refreshEngineCatalog}>
-        <NewSessionEngineSettings engine={newEngine} providerId={newProviderId} providers={providers}
+        <NewSessionEngineSettings engine={newEngine} providerId={newProviderId} providers={providers} nativeOnly={newMultiEngine}
           providersLoading={providersLoading} providersError={providersError?.message} model={newModel} models={providerModels}
           modelsLoading={providerModelsLoading} modelsError={providerModelsError} codexHome={newCodexHome}
           catalog={engineCatalogQuery.data} refreshing={engineCatalogQuery.isFetching || engineCatalogRefreshing}
@@ -1975,7 +1991,7 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
                     loadingEarlier={chat.historyLoading}
                     exhausted={chat.historyExhausted}
                     loadEarlierError={chat.historyError}
-                    onFork={chat.forkSession}
+                    onFork={chat.multiEngine ? undefined : chat.forkSession}
                     engineLabel={engineDisplayName(chat.currentEngine, chat.currentProviderKind)}
                     onCleanRetry={chat.cleanRetry}
                     onNewSession={currentSession ? handleNewSession : undefined}
@@ -2088,6 +2104,17 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
           <SessionPlanLockNotice session={currentSession} />
           <div data-expanded={composerExpanded} data-voice-active={composerVoiceActive} className="cc-inline-composer mobile-composer-card mx-2 my-1 grid min-h-[4.5rem] min-w-0 grid-cols-[minmax(0,1fr)_auto_auto] grid-rows-[auto_2.5rem] items-center gap-x-1 gap-y-0.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] px-2 py-0.5 focus-within:border-[var(--color-ring)] focus-within:ring-1 focus-within:ring-[var(--color-ring)] md:mx-3 md:my-2 md:min-h-[5rem] md:grid-rows-[auto_2rem] md:gap-x-2 md:px-3 md:py-2">
             <div className="cc-composer-tools col-start-1 row-start-2 flex min-w-0 items-center gap-1">
+            {chat.multiEngine && <select aria-label="下一条消息使用的引擎"
+              className="cc-composer-engine min-h-11 min-w-0 max-w-40 rounded-md border bg-[var(--color-background)] px-2 text-xs text-[var(--color-foreground)] disabled:opacity-60 md:min-h-8"
+              value={chat.currentEngine}
+              onFocus={() => { void engineCatalogQuery.refetch() }}
+              disabled={planLocked || chat.state !== 'ready' || shouldQueueMessage || chat.engineSwitching || chat.queued.length > 0}
+              onChange={event => pickEngine(event.target.value as Engine)}>
+              {MULTI_ENGINE_CHOICES.map(engine => <option key={engine} value={engine}
+                disabled={engine !== chat.currentEngine && !selectableEngines.includes(engine)}>
+                {engineName(engine)}{engine !== chat.currentEngine && !selectableEngines.includes(engine) ? '（暂不可用）' : ''}
+              </option>)}
+            </select>}
             {/* 微信式「+ 更多功能」：附件 / 指令收纳其中 */}
             <div className="cc-composer-more relative">
               <Button
@@ -2273,7 +2300,7 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
                 <details className="border-t pt-3">
                   <summary className="cursor-pointer text-sm font-medium">高级设置</summary>
                   <div className="mt-3 space-y-3">
-                    {supportsSessionProvider(chat.currentEngine) && <ProviderSwitch
+                    {!chat.multiEngine && supportsSessionProvider(chat.currentEngine) && <ProviderSwitch
                       engine={chat.currentEngine} providerKind={chat.currentProviderKind} providerBaseUrl={chat.currentProviderBaseUrl}
                       onSwitch={chat.switchProvider} onPickModel={chat.setModel} disabled={planLocked} hideManage inlineSelection />}
                     {chat.currentEngine === 'codex' && currentSession?.engine === 'codex' && currentSession.providerKind !== 'thirdParty' && <CodexAuthDirectory

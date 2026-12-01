@@ -40,6 +40,8 @@ public class ClaudeChatHistoryController {
     private com.exceptioncoder.toolbox.claudechat.repository.ConsultRuntimeRepository consultHistory;
     @org.springframework.beans.factory.annotation.Autowired
     private com.exceptioncoder.toolbox.claudechat.service.ConsultRuntimeCoordinator consultRuntime;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.exceptioncoder.toolbox.claudechat.service.MultiEngineSessionService multiEngineSessions;
 
     public ClaudeChatHistoryController(SessionHistoryService history, SessionAliasRepository aliasRepo,
                                        ClaudeChatSessionRepository sessionRepo, ObjectMapper mapper) {
@@ -63,6 +65,13 @@ public class ClaudeChatHistoryController {
                                        @RequestParam(required = false) String cursor) {
         ClaudeChatSession db = sessionRepo.findById(sessionId).orElseThrow(() ->
                 new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND, "会话不存在"));
+        if (multiEngineSessions != null && multiEngineSessions.enabled(sessionId)) {
+            if (!accessPolicy.canInteractCurrentUser(db)) {
+                throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN, "无权读取会话");
+            }
+            MessagePage page = multiEngineSessions.messages(db, cursor, limit);
+            return artifactReferences == null ? page : artifactReferences.remember(db, page);
+        }
         if (db.getSdkSessionId() == null || db.getSdkSessionId().isBlank()) {
             if (!accessPolicy.canInteractCurrentUser(db)) {
                 throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN, "无权读取会话");

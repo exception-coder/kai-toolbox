@@ -388,10 +388,23 @@ public class SidecarClient implements ReviewThreadForkGateway {
                      String turnToolPolicy, String voiceCallId, Map<String, Object> consultAccount,
                      boolean queueCheck, ClaudeSessionOptions configuredClaudeOptions, ConsultRuntimeCoordinator.BrowserInput browserInput,
                      String originalUserText) {
+        userMessage(sessionId, text, developerInstructions, sessionContext, additionalDirectories, turnId, traceContext,
+                telemetry, images, turnToolPolicy, voiceCallId, consultAccount, queueCheck, configuredClaudeOptions,
+                browserInput, originalUserText, null);
+    }
+
+    void userMessage(String sessionId, String text, String developerInstructions,
+                     String sessionContext, List<String> additionalDirectories, String turnId,
+                     TraceContext traceContext, AgentRunMetadata telemetry,
+                     List<com.exceptioncoder.toolbox.llm.spi.AgentOneShotRunner.ImageInput> images,
+                     String turnToolPolicy, String voiceCallId, Map<String, Object> consultAccount,
+                     boolean queueCheck, ClaudeSessionOptions configuredClaudeOptions, ConsultRuntimeCoordinator.BrowserInput browserInput,
+                     String originalUserText, String expectedEngine) {
         Map<String, Object> message = new LinkedHashMap<>();
         message.put("type", "user");
         message.put("sessionId", sessionId);
         message.put("text", nz(text));
+        if (expectedEngine != null) message.put("expectedEngine", expectedEngine);
         if (configuredClaudeOptions != null) message.put("claudeOptions", configuredClaudeOptions);
         if (queueCheck) message.put("queueCheck", true);
         if (consultAccount != null) message.put("consultAccount", consultAccount);
@@ -739,6 +752,15 @@ public class SidecarClient implements ReviewThreadForkGateway {
         return send(Map.of("type", "switchEngine", "sessionId", sessionId,
                 "engine", engine, "sdkSessionId", nativeId, "apiBaseUrl", nz(apiBaseUrl),
                 "authToken", nz(authToken), "handoffConfirmed", true,
+                "activation", Map.of("cwd", cwd, "codexHome", nz(codexHome), "mode", nz(mode),
+                        "autoApprove", autoApprove, "reasoningEffort", nz(reasoningEffort), "speed", nz(speed))));
+    }
+
+    public boolean selectMultiEngine(String sessionId, String requestId, String engine, String nativeId,
+                                     String cwd, String codexHome, String mode, boolean autoApprove,
+                                     String reasoningEffort, String speed) {
+        return send(Map.of("type", "selectMultiEngine", "sessionId", sessionId,
+                "requestId", requestId, "engine", engine, "sdkSessionId", nz(nativeId),
                 "activation", Map.of("cwd", cwd, "codexHome", nz(codexHome), "mode", nz(mode),
                         "autoApprove", autoApprove, "reasoningEffort", nz(reasoningEffort), "speed", nz(speed))));
     }

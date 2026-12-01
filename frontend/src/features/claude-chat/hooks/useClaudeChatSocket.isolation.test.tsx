@@ -245,6 +245,30 @@ describe('Codex 会话参数恢复', () => {
     expect(result.current.engineSwitching).toBe(false)
   })
 
+  it('多引擎会话按 Forge ID 恢复历史，切换时保留已显示回复的来源', async () => {
+    api.loadMessages.mockResolvedValueOnce({
+      items: [{ kind: 'assistant', id: 'h-codex', text: 'Codex 的方案', engine: 'codex' }],
+      nextBefore: null,
+    })
+    const { result } = renderHook(() => useClaudeChatSocket({ autoConnect: false }))
+    act(() => result.current.switchTo('multi-one'))
+    await waitFor(() => expect(TestSocket.sockets).toHaveLength(1))
+    const socket = TestSocket.sockets[0]
+    act(() => { socket.open(); socket.receive({ ...ready('multi-one'), multiEngine: true, sdkSessionId: null }) })
+    await waitFor(() => expect(result.current.items).toHaveLength(1))
+    expect(api.loadMessages).toHaveBeenCalledWith(null, '', null, 30, 'multi-one')
+    act(() => result.current.switchEngine('claude'))
+    act(() => {
+      socket.receive({ ...ready('multi-one'), seq: 2, multiEngine: true, engine: 'claude', sdkSessionId: null })
+      socket.receive({ type: 'engineHandoff', seq: 3, requestId: 'switch-one', target: 'claude', status: 'COMPLETED', message: '已切换' })
+    })
+    expect(result.current.sessionId).toBe('multi-one')
+    expect(result.current.multiEngine).toBe(true)
+    expect(result.current.currentEngine).toBe('claude')
+    expect(result.current.items).toEqual([{ kind: 'assistant', id: 'h-codex', text: 'Codex 的方案', engine: 'codex' }])
+    expect(api.loadMessages).toHaveBeenCalledTimes(1)
+  })
+
   it('原生状态只刷新当前轮快照，空闲不释放本轮，迟到状态不重开结束轮', async () => {
     const { result } = renderHook(() => useClaudeChatSocket({ autoConnect: false }))
     act(() => result.current.switchTo('a'))

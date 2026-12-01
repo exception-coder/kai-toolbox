@@ -196,6 +196,10 @@ wss.on('connection', (ws) => {
           (msg.sdkSessionId as string | undefined) || undefined, String(msg.prompt),
           msg.source as HandoffSource | undefined)
         break
+      case 'selectMultiEngine':
+        manager.selectMultiEngine(sessionId, String(msg.requestId), String(msg.engine),
+          (msg.sdkSessionId as string | undefined) || undefined, msg.activation as HandoffActivation)
+        break
       case 'switchProvider':
         manager.switchProvider(
           sessionId,
@@ -236,6 +240,11 @@ wss.on('connection', (ws) => {
             break
           }
           const state = manager.runtimeState(sessionId)
+          if (typeof msg.expectedEngine === 'string' && state.engine !== msg.expectedEngine) {
+            emit(sessionId, { type: 'error', turnId: msg.turnId, code: 'QUEUE_ADMISSION_REJECTED',
+              message: '当前运行引擎与会话选择不一致，本轮未派发。请重新连接会话后重试。' })
+            break
+          }
           if (!state.sessionPresent || state.active || state.pendingDecision || state.backgroundTaskCount > 0) {
             emit(sessionId, { type: 'error', turnId: msg.turnId, code: 'QUEUE_ADMISSION_REJECTED', message: '引擎会话未就绪或仍忙碌，未接收新的轮次' })
             break

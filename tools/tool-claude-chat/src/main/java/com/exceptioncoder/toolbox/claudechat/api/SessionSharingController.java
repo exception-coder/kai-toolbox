@@ -13,6 +13,8 @@ import java.util.List;
 public class SessionSharingController {
     private final SessionSharingService sharing;
     private final SessionHistoryService history;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.exceptioncoder.toolbox.claudechat.service.MultiEngineSessionService multiEngineSessions;
 
     public SessionSharingController(SessionSharingService sharing, SessionHistoryService history) {
         this.sharing = sharing;
@@ -67,6 +69,11 @@ public class SessionSharingController {
     @GetMapping("/shared-sessions/{id}/messages")
     public SharedMessages messages(@PathVariable String id, @RequestParam(required = false) String cursor) {
         var session = sharing.requireReader(id);
+        if (multiEngineSessions != null && multiEngineSessions.enabled(id)) {
+            var page = multiEngineSessions.messages(session, cursor, 40);
+            sharing.requireReader(id);
+            return sharedPage(page);
+        }
         if (session.getSdkSessionId() == null || session.getSdkSessionId().isBlank()) {
             return new SharedMessages(List.of(), null, false, null);
         }
@@ -84,16 +91,22 @@ public class SessionSharingController {
         var page = history.readCursorMessages(session.getCwd(), session.getSdkSessionId(), session.getCodexHome(),
                 before, cursor, 40);
         sharing.requireReader(id);
+        return sharedPage(page);
+    }
+
+    private SharedMessages sharedPage(com.exceptioncoder.toolbox.claudechat.api.dto.MessagePage page) {
         var messages = page.items().stream()
                 .filter(item -> "user".equals(item.kind()) || "assistant".equals(item.kind()))
-                .map(item -> new SharedMessage(item.id(), item.kind(), item.text(), item.ts())).toList();
+                .map(item -> new SharedMessage(item.id(), item.kind(), item.text(), item.ts(), item.engine())).toList();
         String next = page.nextCursor();
         if (next == null && page.nextBefore() != null && page.nextBefore() > 0) {
             next = "before:" + page.nextBefore();
         }
-        return new SharedMessages(messages, next, page.transcriptMissing(), page.historyGap());
+        String gap = page.items().stream().anyMatch(item -> "warning".equals(item.kind()))
+                ? "部分引擎的原生记录暂时无法读取，可刷新页面重试。" : page.historyGap();
+        return new SharedMessages(messages, next, page.transcriptMissing(), gap);
     }
 
-    public record SharedMessage(String id, String kind, String text, Long ts) {}
+    public record SharedMessage(String id, String kind, String text, Long ts, String engine) {}
     public record SharedMessages(List<SharedMessage> items, String nextCursor, boolean transcriptMissing, String historyGap) {}
 }

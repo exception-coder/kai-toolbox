@@ -75,6 +75,20 @@ flowchart LR
 
 上图为[运行架构源图](diagrams/ForgeVibeCoding运行架构.drawio)第三页。当前接管适配范围为 Claude、Codex、Pi、Copilot；其他引擎缺少可验证的工具禁用接管路径时明确拒绝。源码与定向验证见[交接任务](../openspec/changes/reliable-engine-handoff/tasks.md)，真实账号往返、重连和部署验收尚待完成。此能力不改变原生 Harness 的执行职责，也不引入通用 Agent 执行器。
 
+Vibe Coding 新建会话可选多引擎模式。Forge 保存会话 ID、有序原生段引用和当前引擎，原生 Harness 保存聊天正文。读取时按段组合历史，段内保留原生顺序。切换时只配置下一轮执行引擎，使用新原生段的首个用户轮次携带近期前文。首版适配 Codex、Claude Code、Antigravity 和 DeepSeek Harness，沿用现有审批和分享授权。普通会话继续使用上面的原生交接方式。源码与真实运行验收分别见[多引擎会话任务](../openspec/changes/multi-engine-chat-mode/tasks.md)。
+
+```mermaid
+flowchart LR
+    CHAT["同一个 Forge 会话"] --> SELECT["选择下一轮引擎"]
+    SELECT --> RUN["现有 Sidecar 与原生 Harness"]
+    RUN --> NATIVE["原生历史及执行结果"]
+    RUN --> INDEX["Forge 有序原生段引用"]
+    INDEX --> READ["按段读取历史"]
+    NATIVE --> READ
+    READ --> CHAT
+    READ -->|新段首轮的近期前文| RUN
+```
+
 具名会话共享复用平台账号身份，在 Java 宿主中区分只读与限时协作。只读页面使用最小文字投影。协作连接只绑定获授权的一个原会话，复用正在运行的引擎。命令、广播、队列、历史及附件读取检查当前授权；撤回后主动断开接收者连接。会话所有权、系统权限与咨询和评审渠道继续各自校验。实际登录态及运行验收见[共享任务](../openspec/changes/share-chat-with-users/tasks.md)。
 
 [可编辑运行架构 draw.io](diagrams/ForgeVibeCoding运行架构.drawio) · [运行分层预览](diagrams/ForgeVibeCoding运行架构-运行分层.png) · [附加能力预览](diagrams/ForgeVibeCoding运行架构-附加能力.png)。这是 2026-11-03 的源码视图，补充上图的运行分层，不代表所有功能均已加载到在线进程。预览由 draw.io Desktop 从同一源图导出；图元、文字和连接器保留原生 XML。

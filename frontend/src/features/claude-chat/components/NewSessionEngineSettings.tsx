@@ -8,10 +8,11 @@ import { groupModels } from './modelGroups'
 import { isProviderAuthenticationError } from '../providerGateway'
 
 export function NewSessionEngineSettings({ engine, providerId, providers, providersLoading, providersError, model, models,
-  modelsLoading, modelsError, codexHome, catalog, refreshing, onCodexHome, onProvider, onModel, onManage, onRefresh, onRetryProviders }: {
+  modelsLoading, modelsError, codexHome, catalog, refreshing, nativeOnly, onCodexHome, onProvider, onModel, onManage, onRefresh, onRetryProviders }: {
   engine: Engine; providerId: string; providers: ProviderProfile[]; providersLoading: boolean; providersError?: string
   model: string; models: ModelInfo[]; modelsLoading: boolean; modelsError: string | null
   codexHome: string; catalog?: EngineCatalogView; refreshing: boolean
+  nativeOnly?: boolean
   onCodexHome: (value: string) => void; onProvider: (id: string) => void; onModel: (value: string) => void
   onManage: () => void; onRefresh: () => void; onRetryProviders: () => void
 }) {
@@ -19,7 +20,7 @@ export function NewSessionEngineSettings({ engine, providerId, providers, provid
   const [platform, setPlatform] = useState('all')
   const shown = groups.find(item => item.key === platform)?.models ?? models
   return <>
-    {supportsSessionProvider(engine) && <div className="space-y-2">
+    {!nativeOnly && supportsSessionProvider(engine) && <div className="space-y-2">
       <label htmlFor="vibe-new-provider" className="block text-sm font-medium">服务商</label>
       <Combobox id="vibe-new-provider" aria-label="服务商" allowCustom={false} searchable value={providerId}
         onChange={onProvider} options={[{ value: '', label: '官方默认' }, ...providers.map(item => ({ value: item.id, label: item.name }))]} />
@@ -27,12 +28,12 @@ export function NewSessionEngineSettings({ engine, providerId, providers, provid
       {providersLoading && <p role="status" className="text-xs">正在读取服务商档案…</p>}
       {providersError && <p role="alert" className="text-xs">{providersError} <button type="button" className="underline" onClick={onRetryProviders}>重试档案</button></p>}
     </div>}
-    {engine === 'codex' && !providerId && <div className="space-y-2">
+    {engine === 'codex' && (nativeOnly || !providerId) && <div className="space-y-2">
       <label htmlFor="vibe-coding-codex-home" className="block text-sm font-medium">Codex Auth 目录</label>
       <input id="vibe-coding-codex-home" value={codexHome} onChange={event => onCodexHome(event.target.value)} placeholder="留空使用默认登录目录"
         className="h-10 w-full rounded-md border bg-[var(--color-background)] px-3 text-sm" />
     </div>}
-    {(providerId && supportsSessionProvider(engine) || ['pi', 'copilot', 'opencode'].includes(engine)) && <div className="space-y-2">
+    {!nativeOnly && (providerId && supportsSessionProvider(engine) || ['pi', 'copilot', 'opencode'].includes(engine)) && <div className="space-y-2">
       {groups.length > 1 && <Combobox aria-label="模型平台" allowCustom={false} value={platform} onChange={setPlatform}
         options={[{ value: 'all', label: '全部平台' }, ...groups.map(group => ({ value: group.key, label: group.label }))]} />}
       <label htmlFor="vibe-new-model" className="block text-sm font-medium">模型 · 可选</label>

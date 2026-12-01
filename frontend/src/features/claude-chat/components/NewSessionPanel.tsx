@@ -25,6 +25,8 @@ interface Props {
   workspacesLoading: boolean
   workspacesRefreshing: boolean
   creating: boolean
+  multiEngine?: boolean
+  onMultiEngineChange?: (enabled: boolean) => void
   providerLabel?: string
   onSelect: (change: Partial<NewSessionPreferences>) => void
   onCreate: (choice?: NewSessionPreferences) => void
@@ -36,7 +38,7 @@ interface Props {
 }
 
 export function NewSessionPanel({ choice, roots, root, project, engines, recent, recentIssue, issue, warning,
-  loading, workspacesLoading, workspacesRefreshing, creating, providerLabel, onSelect, onCreate, onClose, onReload, onReloadWorkspaces,
+  loading, workspacesLoading, workspacesRefreshing, creating, multiEngine, onMultiEngineChange, providerLabel, onSelect, onCreate, onClose, onReload, onReloadWorkspaces,
   onEngines, children }: Props) {
   const [settings, setSettings] = useState<'create' | 'settings' | null>(null)
   const settingsTrigger = useRef<HTMLButtonElement>(null)
@@ -68,6 +70,16 @@ export function NewSessionPanel({ choice, roots, root, project, engines, recent,
           <h2 ref={heading} tabIndex={-1} className="text-lg font-semibold tracking-tight outline-none">新建会话</h2>
           <Button variant="ghost" size="icon" aria-label="返回对话" onClick={onClose}><X className="size-4" /></Button>
         </header>
+        {onMultiEngineChange && <div className="space-y-2">
+          <p id="vibe-session-type" className="text-sm font-medium">会话类型</p>
+          <div role="group" aria-labelledby="vibe-session-type" className="flex flex-wrap gap-2">
+            <Button variant={!multiEngine ? 'secondary' : 'outline'} aria-pressed={!multiEngine} disabled={creating}
+              className="min-h-11" onClick={() => onMultiEngineChange(false)}>普通会话</Button>
+            <Button variant={multiEngine ? 'secondary' : 'outline'} aria-pressed={!!multiEngine} disabled={creating}
+              className="min-h-11" onClick={() => onMultiEngineChange(true)}>多引擎会话</Button>
+          </div>
+          {multiEngine && <p className="text-xs text-[var(--color-muted-foreground)]">在同一个对话中切换引擎，使用各引擎的本机配置。</p>}
+        </div>}
         {recent && <div className="border-b pb-4">
           <p className="mb-2 text-xs text-[var(--color-muted-foreground)]">最近使用</p>
           <button type="button" disabled={loading || creating || !!recentIssue} onClick={() => onCreate(recent)}
@@ -97,7 +109,7 @@ export function NewSessionPanel({ choice, roots, root, project, engines, recent,
           {root && <p className="text-xs text-[var(--color-muted-foreground)]">{project ? `在 ${workspaceName(project)} 中执行` : `未选项目，将在 ${workspaceName(root.root)} 工作区中执行`}</p>}
         </div>
         <div className="space-y-2">
-          <p className="text-sm font-medium" id="vibe-new-engine">编程引擎</p>
+          <p className="text-sm font-medium" id="vibe-new-engine">{multiEngine ? '起始引擎' : '编程引擎'}</p>
           <div role="group" aria-labelledby="vibe-new-engine" className="flex flex-wrap gap-2">
             {primaryEngines.map(engine => <Button key={engine} variant={engine === choice.engine ? 'secondary' : 'outline'}
               className={`min-h-11 ${engine === choice.engine ? 'border border-[var(--color-primary)] bg-[var(--color-primary)]/10 text-[var(--color-primary)]' : ''}`}

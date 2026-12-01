@@ -26,8 +26,25 @@ public record ChatMessageView(
         Long ttftMs,                 // result：用户消息到首个模型动作的耗时（ms），可空
         Long elapsedMs,              // tool：本次调用耗时（ms），可空
         String turnId,               // user：平台稳定轮次 ID
-        ReviewIntentView reviewIntent
+        ReviewIntentView reviewIntent,
+        String engine
 ) {
+    public ChatMessageView(String id, String kind, String text, String forkAnchor, String toolName, Object input,
+                           String output, Boolean isError, String stopReason, Long ts, Map<String, Object> usage,
+                           Long latencyMs, Long ttftMs, Long elapsedMs, String turnId, ReviewIntentView reviewIntent) {
+        this(id, kind, text, forkAnchor, toolName, input, output, isError, stopReason, ts, usage,
+                latencyMs, ttftMs, elapsedMs, turnId, reviewIntent, null);
+    }
+
+    public ChatMessageView inSegment(long segment, String source, String visibleText) {
+        return new ChatMessageView("h-segment-" + segment + ":" + id, kind, visibleText, null, toolName, input, output,
+                isError, stopReason, ts, usage, latencyMs, ttftMs, elapsedMs, turnId, reviewIntent, source);
+    }
+
+    public static ChatMessageView historyWarning(long segment, String engine, String text) {
+        return new ChatMessageView("h-segment-unavailable:" + segment, "warning", text, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, engine);
+    }
     public record ReviewIntentView(String intent, String classificationStatus, double confidence,
                                    String reason, java.util.List<String> signals,
                                    String extractedTitle, String extractedContent,

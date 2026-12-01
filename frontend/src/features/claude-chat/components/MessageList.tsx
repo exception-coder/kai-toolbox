@@ -24,6 +24,7 @@ import { ImageLightbox } from './ImageLightbox'
 import { MessageSendRecords } from './MessageSendRecords'
 import { ThinkingIndicator, type ActiveTask } from './ThinkingIndicator'
 import { EngineIcon, engineIdFromDisplayName } from './EngineIcon'
+import { engineName } from './chatStatus'
 import { useMobileViewport } from '../hooks/useMobileViewport'
 import { isExecutionDetail, isRoutineExecution } from '../lib/mobileExecutionPresentation'
 import * as Popover from '@radix-ui/react-popover'
@@ -370,11 +371,14 @@ export const MessageList = memo(forwardRef<MessageListHandle, Props>(function Me
         onCleanRetry={hasForkTarget ? onCleanRetry : undefined}
         onOpenImage={openImage}
         turnText={item.kind === 'result' ? turnTextByResultIdRef.current.get(item.id) : undefined} />}
+      {item.kind === 'warning' && item.code === 'NATIVE_HISTORY_UNAVAILABLE' && onLoadLatest &&
+        <button type="button" disabled={loadingEarlier || running} className="min-h-10 px-1 text-xs underline"
+          onClick={() => { void onLoadLatest() }}>重试读取原生历史</button>}
       {item.kind === 'result' && item.id === recoveryResult?.id && recoveryActions
         && <TurnFailureRecovery key={item.id} item={item} actions={recoveryActions} />}
     </div>
     )
-  }, [highlightedId, onFork, openCard, copyOnly, openImage, engineLabel, onNewSession, onCleanRetry, hasForkTarget, sessionKey, assistantAvatarUrl, assistantAvatarAlt, getUserMessageBadge, renderAssistantAction, compactMobile, mobileWorkspace, liveReplyIds, recoveryResult, recoveryActions, showExecutionDetails, reviewRows])
+  }, [highlightedId, onFork, openCard, copyOnly, openImage, engineLabel, onNewSession, onCleanRetry, hasForkTarget, sessionKey, assistantAvatarUrl, assistantAvatarAlt, getUserMessageBadge, renderAssistantAction, compactMobile, mobileWorkspace, liveReplyIds, recoveryResult, recoveryActions, showExecutionDetails, reviewRows, onLoadLatest, loadingEarlier, running])
 
   // 高频变化值走 context（见 ListHeader/ListFooter 顶部注释），LIST_COMPONENTS 引用永远不变。
   const listContext: ListContext = {
@@ -643,15 +647,16 @@ const Row = memo(function Row({ item, onFork, onToCard, engineLabel, onNewSessio
         </div>
       )
     }
-    case 'assistant':
+    case 'assistant': {
+      const replyEngine = item.engine ? engineName(item.engine) : engineLabel
       return (
         <div className="cc-assistant-row flex min-w-0 max-w-full items-start gap-2">
           <div className="cc-assistant-avatar mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl border border-[var(--color-border)]/70 bg-[var(--color-card)] shadow-sm">
-            <AssistantIdentityIcon avatarUrl={assistantAvatarUrl} alt={assistantAvatarAlt ?? engineLabel}
-              engineLabel={engineLabel} />
+            <AssistantIdentityIcon avatarUrl={assistantAvatarUrl} alt={assistantAvatarAlt ?? replyEngine}
+              engineLabel={replyEngine} />
           </div>
           <div className="cc-assistant-content flex min-w-0 flex-1 flex-col items-start">
-            <MsgHeader label={engineLabel} ts={item.ts} align="start" />
+            <MsgHeader label={replyEngine} ts={item.ts} align="start" />
             <div className="cc-assistant-body max-w-[90%] min-w-0 wrap-anywhere rounded-2xl border border-[var(--color-border)]/70 bg-[var(--color-card)] px-4 py-2 text-[var(--color-card-foreground)] shadow-sm">
               <AssistantReply text={item.text} sessionId={sessionId} compact={compactMobile} streaming={streaming} layered={compactMetrics} />
             </div>
@@ -668,6 +673,7 @@ const Row = memo(function Row({ item, onFork, onToCard, engineLabel, onNewSessio
           </div>
         </div>
       )
+    }
     case 'tool':
       return <ToolCallBubble toolName={item.toolName} input={item.input} output={item.output} isError={item.isError} />
     case 'activity':

@@ -45,7 +45,7 @@ public sealed interface ServerMessage
                  String codexReasoningEffort, String codexSpeed, String permissionMode, String queueDispatchMode,
                  Boolean authHandoffRequired, String executionPolicy,
                  ClaudeSessionOptions claudeOptions, ActiveModelConfiguration activeModelConfiguration,
-                 QueueCheckProgress queueCheck, LastTurnFailure lastTurnFailure) implements ServerMessage {}
+                 QueueCheckProgress queueCheck, LastTurnFailure lastTurnFailure, boolean multiEngine) implements ServerMessage {}
 
     /** 已由 Sidecar 接收的完成核对轮次，供重连快照恢复。 */
     record QueueCheckProgress(String turnId, int attempt, int maxAttempts) {}
@@ -88,11 +88,15 @@ public sealed interface ServerMessage
                                 boolean effective, String evidence) {}
 
     @JsonTypeName("assistantDelta")
-    record AssistantDelta(long seq, String text) implements ServerMessage {}
+    record AssistantDelta(long seq, String text, String engine) implements ServerMessage {
+        public AssistantDelta(long seq, String text) { this(seq, text, null); }
+    }
 
     /** 当前轮 assistant 回复的完整权威快照；客户端以 replace 语义收敛流式草稿。 */
     @JsonTypeName("assistantSnapshot")
-    record AssistantSnapshot(long seq, String text) implements ServerMessage {}
+    record AssistantSnapshot(long seq, String text, String engine) implements ServerMessage {
+        public AssistantSnapshot(long seq, String text) { this(seq, text, null); }
+    }
 
     /** Optional native follow-up; never a user message or an executable turn. */
     @JsonTypeName("codexPrediction")

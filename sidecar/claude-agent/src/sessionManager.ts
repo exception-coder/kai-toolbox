@@ -615,7 +615,7 @@ export class Session {
   private executeTurn(text: string, systemPrompt?: string, images?: OneShotImage[],
                       developerInstructions?: string, additionalDirectories: string[] = [], voiceCallId?: string): Promise<void> {
     return this.engineRegistry.runTurn(this.engine, {
-      sessionId: this.id,
+      sessionId: this.engine === 'deepseekHarness' ? this.sdkSessionId ?? this.id : this.id,
       turnId: this.turnLifecycle.snapshot().activeTurnId ?? 'unknown',
       voiceCallId,
       text,
@@ -1540,7 +1540,7 @@ export class SessionManager {
 
   start(id: string, cwd: string, model?: string, mode?: string, engine?: string, apiBaseUrl?: string, authToken?: string, codexHome?: string,
         demo?: boolean, demoApiBase?: string, autoApprove?: boolean, codexReasoningEffort?: string, codexSpeed?: string,
-        toolPolicy?: string, consultEvidenceSystems: string[] = []): void {
+        toolPolicy?: string, consultEvidenceSystems: string[] = [], selection?: { requestId: string; nativeId?: string }): void {
     if (!this.acceptEngine(id, engine)) return
     const s = new Session(id, cwd || process.env.HOME || process.cwd(), (e) => {
       if (this.sessions.get(id) !== s) return
@@ -1548,6 +1548,7 @@ export class SessionManager {
     })
     if (model) s.model = model
     if (isEngineId(engine)) s.engine = engine
+    if (selection?.nativeId) s.sdkSessionId = selection.nativeId
     if (apiBaseUrl) { s.apiBaseUrl = apiBaseUrl; s.authToken = authToken }
     if (codexHome) s.codexHome = codexHome
     if (mode) { s.permissionMode = mode; s.perms.setMode(mode) }
@@ -1566,12 +1567,15 @@ export class SessionManager {
       s.demoApiBase = demoApiBase
       s.perms.setDemo(s.cwd)
     }
+    const previous = this.sessions.get(id)
     this.sessions.set(id, s)
+    if (selection && previous) void previous.dispose().catch(() => {})
     // 立即回一个 init（sdkSessionId 暂为 null），让前端拿到 Ready 启用输入；
     // 真正的 sdkSessionId 在首轮 system/init 时再次回传。
     this.emit(id, {
       type: 'init',
-      sdkSessionId: null,
+      sdkSessionId: s.sdkSessionId ?? null,
+      ...(selection ? { selectionRequestId: selection.requestId, engine: s.engine } : {}),
       ...(s.engine === 'codex' ? { mcpServers: s.codexCapabilityMcpServers() } : {}),
     })
     this.models.emitCachedModels(id, s)
@@ -1597,7 +1601,7 @@ export class SessionManager {
       s = created
       this.sessions.set(id, s)
     }
-    if (sdkSessionId) s.sdkSessionId = sdkSessionId
+    if (sdkSessionId || (isEngineId(engine) && s.engine !== engine)) s.sdkSessionId = sdkSessionId || undefined
     if (cwd) {
       s.cwd = cwd
       s.perms.setExecutionContext(cwd, s.id)
@@ -1877,6 +1881,24 @@ export class SessionManager {
       ...(s.engine === 'codex' ? { mcpServers: s.codexCapabilityMcpServers() } : {}) })
     this.models.emitCachedModels(id, s)
     if (s.engine === 'opencode') s.refreshCapabilities()
+  }
+
+  selectMultiEngine(id: string, requestId: string, engine: string, nativeId: string | undefined,
+                    activation: HandoffActivation): void {
+    const source = this.sessions.get(id)
+    const state = this.runtimeState(id)
+    if (!source || source.toolPolicy !== 'default' || source.demo || state.active || state.pendingDecision
+        || state.backgroundTaskCount > 0 || this.handoffs.has(id)
+        || !['codex', 'claude', 'antigravity', 'deepseekHarness'].includes(engine)
+        || (engine === 'deepseekHarness' && activation?.mode !== 'default')
+        || (engine === 'codex' && activation?.mode === 'plan')
+        || !activation?.cwd || !this.acceptEngine(id, engine)) {
+      this.emit(id, { type: 'multiEngineSelectionFailed', requestId, message: '引擎暂不可切换，请检查引擎状态后重试。' })
+      return
+    }
+    this.start(id, activation.cwd, undefined, activation.mode, engine, undefined, undefined, activation.codexHome,
+      false, undefined, activation.autoApprove, activation.reasoningEffort, activation.speed,
+      'default', [], { requestId, nativeId })
   }
 
   /** Prepare in an isolated, tool-disabled native turn; the source session remains authoritative. */

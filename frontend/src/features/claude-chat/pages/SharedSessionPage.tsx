@@ -8,6 +8,7 @@ import { ReceivedShareNavigation } from '../components/ReceivedShareNavigation'
 import { SharedConversationHeader } from '../components/SharedConversationHeader'
 import { useWorkbenchPageTheme, useWorkbenchTheme } from '../lib/workbenchTheme'
 import { collaborationPath, getSharedMessages, getSharedSession, type SharedMessage, type SharedSession } from '../sessionSharingApi'
+import { engineName } from '../components/chatStatus'
 
 /** 纯文字只读投影，不挂载 ChatPage / WebSocket / Markdown 可执行操作。 */
 export function SharedSessionPage() {
@@ -65,7 +66,7 @@ function SharedSessionContent({ sessionId }: { sessionId: string }) {
       {busy && <p role="status" className="py-3 text-sm">正在读取…</p>}
       {!busy && session && !messages.length && !cursor && !warning && <p className="py-5 text-sm text-muted-foreground">暂无已落盘的对话文字。</p>}
       <ol className="space-y-3">{messages.map(message => <li key={message.id} className={`flex min-w-0 flex-col py-1 ${message.kind === 'user' ? 'items-end' : 'items-start'}`}>
-        <p className="mb-1 text-xs text-muted-foreground">{message.kind === 'user' ? '用户' : '助手'}{message.ts ? ` · ${new Date(message.ts).toLocaleString()}` : ''}</p>
+        <p className="mb-1 text-xs text-muted-foreground">{message.kind === 'user' ? '用户' : message.engine ? engineName(message.engine) : '助手'}{message.ts ? ` · ${new Date(message.ts).toLocaleString()}` : ''}</p>
         <p className={`max-w-full whitespace-pre-wrap rounded-lg border px-3 py-2 text-sm leading-6 [overflow-wrap:anywhere] sm:max-w-[88%] ${message.kind === 'user' ? 'border-primary/10 bg-primary/10' : 'bg-background'}`}>{message.text}</p>
         {message.text && <MessageCopyButton text={message.text} label="复制消息" />}
       </li>)}</ol>

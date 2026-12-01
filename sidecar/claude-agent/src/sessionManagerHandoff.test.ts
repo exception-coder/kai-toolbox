@@ -5,6 +5,48 @@ import { SessionModelSync } from './sessionModelSync.js'
 import { runCodexTurn } from './codexEngine.js'
 import type { EngineCatalog } from './engine/engineCatalog.js'
 
+test('multi-engine selection keeps the Forge ID and starts each selected runtime without sending a prompt', async () => {
+  const events: Array<{ session: string; event: Record<string, unknown> }> = []
+  const manager = new SessionManager((session, event) => events.push({ session, event }),
+    { selectableNow: () => true } as unknown as EngineCatalog)
+  const run = mock.method(Session.prototype, 'runTurn', async () => {
+    assert.fail('selecting an engine must not run a model turn')
+  })
+  const models = mock.method(SessionModelSync.prototype, 'emitCachedModels', () => {})
+  const sessions = (manager as unknown as { sessions: Map<string, Session> }).sessions
+  const cwd = process.cwd()
+  try {
+    manager.start('forge-one', cwd, undefined, 'default', 'codex')
+    for (const [index, engine] of ['claude', 'antigravity', 'deepseekHarness', 'codex'].entries()) {
+      const old = sessions.get('forge-one')
+      const native = engine === 'deepseekHarness' ? 'separate-native-id' : undefined
+      if (engine === 'deepseekHarness') {
+        manager.selectMultiEngine('forge-one', 'unsupported-mode', engine, native, { cwd, mode: 'plan' })
+        assert.equal(sessions.get('forge-one'), old)
+        assert.equal(events.at(-1)?.event.type, 'multiEngineSelectionFailed')
+      }
+      const mode = engine === 'deepseekHarness' || engine === 'codex' ? 'default' : 'plan'
+      manager.selectMultiEngine('forge-one', String(index), engine, native, { cwd, mode, autoApprove: false })
+      assert.deepEqual([...sessions.keys()], ['forge-one'])
+      const current = sessions.get('forge-one')
+      assert.notEqual(current, old)
+      assert.equal(current?.engine, engine)
+      assert.equal(current?.sdkSessionId, native)
+      assert.equal(current?.permissionMode, mode)
+      assert.equal(events.at(-1)?.session, 'forge-one')
+      assert.equal(events.at(-1)?.event.selectionRequestId, String(index))
+    }
+    manager.selectMultiEngine('forge-one', 'unsupported', 'pi', undefined, { cwd })
+    assert.equal(sessions.get('forge-one')?.engine, 'codex')
+    assert.equal(events.at(-1)?.event.type, 'multiEngineSelectionFailed')
+    assert.equal(run.mock.callCount(), 0)
+  } finally {
+    await sessions.get('forge-one')?.dispose()
+    run.mock.restore()
+    models.mock.restore()
+  }
+})
+
 test('isolated handoffs preserve source until commit and restore each native handle on round trips', async () => {
   const events: Record<string, unknown>[] = []
   const manager = new SessionManager((_id, event) => events.push(event),

@@ -23,13 +23,14 @@ interface Options {
   providers: ProviderProfile[]
   providersLoading: boolean
   providersFailed: boolean
+  nativeOnly?: boolean
 }
 
 /**
  * 新建会话的工作区与项目选择：预取并定时刷新工作区，过滤隐藏项目，解析当前目录并校验上次选择。
  * 从 ChatPage 拆出，行为与原实现一致。
  */
-export function useNewSessionWorkspaces({ userId, preferences, cwd, engines, enginesLoading, providers, providersLoading, providersFailed }: Options) {
+export function useNewSessionWorkspaces({ userId, preferences, cwd, engines, enginesLoading, providers, providersLoading, providersFailed, nativeOnly }: Options) {
   // 页面加载即预取工作区并定时刷新，打开新建面板直接用缓存；失败时保留选择并提供刷新或工作区设置入口。
   const workspacesQuery = useQuery({
     queryKey: ['claude-chat-workspaces', userId ?? 'local'],
@@ -58,11 +59,12 @@ export function useNewSessionWorkspaces({ userId, preferences, cwd, engines, eng
   const newSessionDirectory = resolveNewSessionDirectory(visibleNewRoot, cwd)
   const newSessionEvidence = { engines, enginesLoading, providers, providersLoading, providersFailed }
   const newSessionWorkspacesLoading = workspacesQuery.isPending || projectVisibilityLoading
+  const forValidation = (choice: NewSessionPreferences) => nativeOnly ? { ...choice, providerId: '', model: '' } : choice
   const newSessionIssue = workspacesQuery.isError ? '工作区读取失败，请刷新可用配置。'
-    : newSessionDirectory.issue ?? newSessionSelectionIssue(preferences.choice, newSessionEvidence)
+    : newSessionDirectory.issue ?? newSessionSelectionIssue(forValidation(preferences.choice), newSessionEvidence)
   const recentNewSession = validRecentSession(preferences.recent, visibleNewRoots)
   const recentNewSessionIssue = workspacesQuery.isError ? '工作区读取失败，请刷新。'
-    : recentNewSession ? newSessionSelectionIssue(recentNewSession, newSessionEvidence) : undefined
+    : recentNewSession ? newSessionSelectionIssue(forValidation(recentNewSession), newSessionEvidence) : undefined
   return {
     workspacesQuery, selectNewSessionPreference, visibleNewRoots, visibleNewRoot, newSessionDirectory, newSessionEvidence,
     newSessionWorkspacesLoading, newSessionIssue, recentNewSession, recentNewSessionIssue,

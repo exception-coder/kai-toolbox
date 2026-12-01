@@ -292,7 +292,30 @@ public class SessionHistoryService {
         }
     }
 
-    private MessagePage paginate(List<ChatMessageView> all, Integer before, int limit) {
+    MessagePage readMultiEngineSegment(String cwd, String nativeId, String engine, String codexHome,
+                                       Integer before, String cursor, int limit) {
+        try {
+            return switch (engine) {
+                case "codex" -> {
+                    Path rollout = findCodexRollout(nativeId, codexHome);
+                    if (rollout == null) yield MessagePage.missing();
+                    yield before == null ? codexTail.page(rollout, cursor, limit)
+                            : codexHistory.page(rollout, null, before, limit);
+                }
+                case "claude" -> {
+                    Path transcript = findTranscript(cwd, nativeId);
+                    yield transcript == null ? MessagePage.missing() : paginate(parseAll(transcript), before, limit);
+                }
+                case "antigravity" -> antigravityHistory.exists(nativeId)
+                        ? paginate(antigravityHistory.readMessages(nativeId), before, limit) : MessagePage.missing();
+                default -> MessagePage.missing();
+            };
+        } catch (IOException failure) {
+            throw new java.io.UncheckedIOException("读取原生会话段失败", failure);
+        }
+    }
+
+    MessagePage paginate(List<ChatMessageView> all, Integer before, int limit) {
         int n = all.size();
         int end = (before == null) ? n : Math.max(0, Math.min(before, n));
         int start = Math.max(0, end - Math.max(1, limit));

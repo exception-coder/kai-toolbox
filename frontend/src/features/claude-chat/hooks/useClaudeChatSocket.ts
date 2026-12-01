@@ -120,6 +120,7 @@ type Intent =
       apiBaseUrl?: string
       authToken?: string
       providerProfileId?: string
+      multiEngine?: boolean
       codexHome?: string
       codexReasoningEffort?: CodexReasoningEffort
       codexSpeed?: CodexSpeed
@@ -193,6 +194,7 @@ export interface UseClaudeChatSocket {
   activeModelConfiguration: ActiveModelConfiguration | null
   /** 当前会话引擎（来自 Ready），用于「思考中」文案 / 命令菜单按引擎区分 */
   currentEngine: Engine
+  multiEngine: boolean
   /** 当前 Claude 服务商来源：official=Claude Code 官方；thirdParty=第三方 Anthropic 兼容网关 */
   currentProviderKind: ProviderKind
   /** 当前第三方网关 baseURL（仅展示；官方为空） */
@@ -214,6 +216,7 @@ export interface UseClaudeChatSocket {
       apiBaseUrl?: string
       authToken?: string
       providerProfileId?: string
+      multiEngine?: boolean
       codexHome?: string
       codexReasoningEffort?: CodexReasoningEffort
       codexSpeed?: CodexSpeed
@@ -365,6 +368,8 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
   const [activeModelConfiguration, setActiveModelConfiguration] = useState<ActiveModelConfiguration | null>(null)
   const [codexSpeed, setCodexSpeed] = useState<CodexSpeed>('default')
   const [currentEngine, setCurrentEngine] = useState<Engine>('claude')
+  const [multiEngine, setMultiEngine] = useState(false)
+  const multiEngineRef = useRef(false)
   const [engineSwitching, setEngineSwitching] = useState(false)
   const engineSwitchingRef = useRef(false)
   const currentEngineRef = useRef<Engine>(currentEngine)
@@ -647,6 +652,8 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
         // 公开评审/演示通道没有登录态，也不会把队列写进服务端持久队列表；即使 Ready
         // 声明了 server 调度，这两类通道仍必须由浏览器在本轮结束后释放本地队列。
         reviewOnlyRef.current = channel === 'review' || msg.executionPolicy === 'review-only'
+        multiEngineRef.current = msg.multiEngine === true
+        setMultiEngine(multiEngineRef.current)
         setReviewOnly(reviewOnlyRef.current)
         serverQueueDispatchRef.current = !publicWithoutLogin && !reviewOnlyRef.current && msg.queueDispatchMode === 'server'
         setSessionId(msg.sessionId)
@@ -753,9 +760,9 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
           applyTurnRunningSignal('terminal', '服务端确认本轮已结束')
           setInterrupting(false)
         }
-        if (msg.sdkSessionId) sdkSessionIdRef.current = msg.sdkSessionId
+        if (msg.sdkSessionId || msg.multiEngine) sdkSessionIdRef.current = msg.sdkSessionId
         // 仅 switch / resume 进会话时拉一次历史；新建会话(open，sdkSessionId 为空)不拉
-        if (shouldLoadHistoryRef.current && (msg.sdkSessionId || channel === 'review')) {
+        if (shouldLoadHistoryRef.current && (msg.sdkSessionId || msg.multiEngine || channel === 'review')) {
           shouldLoadHistoryRef.current = false
           loadHistoryRef.current(true)
         } else if (shouldLoadHistoryRef.current) {
@@ -791,11 +798,11 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
         if (turnStartRef.current != null && ttftRef.current == null) {
           ttftRef.current = Date.now() - turnStartRef.current
         }
-        setItems(prev => appendAssistantDelta(prev, msg.text, nextId))
+        setItems(prev => appendAssistantDelta(prev, msg.text, nextId, undefined, msg.engine ?? undefined))
         break
       case 'assistantSnapshot':
         if (!applyTurnRunningSignal('runtimeEvidence')) break
-        setItems(prev => applyAssistantSnapshot(prev, msg.text))
+        setItems(prev => applyAssistantSnapshot(prev, msg.text, undefined, msg.engine ?? undefined))
         break
       case 'toolUse':
         if (channel === 'consult') setSyncWarning(previous => previous === '正在核对咨询账号与历史上下文……' ? null : previous)
@@ -1086,7 +1093,7 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
           failOpen(msg.message || '会话创建失败，请重试。')
         }
         if (engineSwitchingRef.current && ['ENGINE_HANDOFF_FAILED', 'ENGINE_HANDOFF_UNAVAILABLE', 'ENGINE_HANDOFF_BUSY',
-          'ENGINE_UNAVAILABLE', 'PROVIDER_UNSUPPORTED', 'ENGINE_UNSUPPORTED', 'COMMAND_FAILED', 'SESSION_NOT_FOUND'].includes(msg.code)) {
+          'ENGINE_UNAVAILABLE', 'PROVIDER_UNSUPPORTED', 'ENGINE_UNSUPPORTED', 'MULTI_ENGINE_UNSUPPORTED', 'COMMAND_FAILED', 'SESSION_NOT_FOUND'].includes(msg.code)) {
           engineSwitchingRef.current = false
           setEngineSwitching(false)
           setSyncWarning(null)
@@ -1164,6 +1171,7 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
         apiBaseUrl: intent.apiBaseUrl,
         authToken: intent.authToken,
         providerProfileId: intent.providerProfileId,
+        multiEngine: intent.multiEngine,
         codexHome: intent.codexHome,
         codexReasoningEffort: intent.codexReasoningEffort,
         codexSpeed: intent.codexSpeed,
@@ -1579,6 +1587,7 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
     apiBaseUrl?: string
     authToken?: string
     providerProfileId?: string
+    multiEngine?: boolean
     codexHome?: string
     codexReasoningEffort?: CodexReasoningEffort
     codexSpeed?: CodexSpeed
@@ -1612,6 +1621,7 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
       apiBaseUrl,
       authToken,
       providerProfileId,
+      multiEngine: provider?.multiEngine,
       codexHome,
       codexReasoningEffort,
       codexSpeed,
@@ -2152,8 +2162,8 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
 
   const loadHistory = useCallback(async function loadHistoryPage(reset: boolean): Promise<boolean | null> {
     reset = reset || historyNeedsRefreshRef.current
-    const sid = sdkSessionIdRef.current
-    const logicalHistory = channel === 'admin' && !demo && !!sessionIdRef.current
+    const sid = multiEngineRef.current ? null : sdkSessionIdRef.current
+    const logicalHistory = (multiEngineRef.current || channel === 'admin') && !demo && !!sessionIdRef.current
     if (!sid && channel !== 'review' && !logicalHistory) return null
     const inFlight = historyRequestRef.current
     if (inFlight) {
@@ -2275,5 +2285,5 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
     }
   }, [sendRaw, connect])
 
-  return { reviewOnly, followUpPrediction, dismissFollowUpPrediction, voiceTransport: voiceChannel.transport, state, sessionId, items, pending, pendingSessions, running, interrupting, queueCheck: running ? queueCheck : null, runtimeRevision, errorMessage, collaborationAccessLost, syncWarning, dismissSyncWarning, mode, autoApprove, slashCommands, skills, skillDetails, plugins, agents, mcpServers, outputStyle, capabilitySource, capabilityRefreshedAt, capabilityErrors, capabilitiesRefreshing, models, modelsRefreshing, currentModel, codexReasoningEffort, codexSpeed, claudeOptions, activeModelConfiguration, currentEngine, engineSwitching, currentProviderKind, currentProviderBaseUrl, providerDiag, turnTokens, backgroundTasks, open, switchTo, duplicateSession, duplicatingSessionId, duplicationOperation, dismissDuplication, resumeHistory, resumeCurrent, send, steer, queued, queuePausedReason, enqueue, editQueued, removeQueued, pauseQueued, stopQueued, sendQueuedNow, clearQueued, decide, interrupt, setMode, setAutoApprove, setModel, refreshModels, refreshCapabilities, setCodexOptions, setClaudeOptions, switchEngine, switchProvider, forkSession, cleanRetry, historyLoading, historyExhausted, historyError, loadHistory }
+  return { reviewOnly, followUpPrediction, dismissFollowUpPrediction, voiceTransport: voiceChannel.transport, state, sessionId, items, pending, pendingSessions, running, interrupting, queueCheck: running ? queueCheck : null, runtimeRevision, errorMessage, collaborationAccessLost, syncWarning, dismissSyncWarning, mode, autoApprove, slashCommands, skills, skillDetails, plugins, agents, mcpServers, outputStyle, capabilitySource, capabilityRefreshedAt, capabilityErrors, capabilitiesRefreshing, models, modelsRefreshing, currentModel, codexReasoningEffort, codexSpeed, claudeOptions, activeModelConfiguration, currentEngine, multiEngine, engineSwitching, currentProviderKind, currentProviderBaseUrl, providerDiag, turnTokens, backgroundTasks, open, switchTo, duplicateSession, duplicatingSessionId, duplicationOperation, dismissDuplication, resumeHistory, resumeCurrent, send, steer, queued, queuePausedReason, enqueue, editQueued, removeQueued, pauseQueued, stopQueued, sendQueuedNow, clearQueued, decide, interrupt, setMode, setAutoApprove, setModel, refreshModels, refreshCapabilities, setCodexOptions, setClaudeOptions, switchEngine, switchProvider, forkSession, cleanRetry, historyLoading, historyExhausted, historyError, loadHistory }
 }

@@ -725,6 +725,7 @@ export type ClientMessage =
       apiBaseUrl?: string
       authToken?: string
       providerProfileId?: string
+      multiEngine?: boolean
       codexHome?: string
       codexReasoningEffort?: CodexReasoningEffort
       codexSpeed?: CodexSpeed
@@ -791,12 +792,12 @@ export type AgentEventType =
 export type ServerMessage =
   | { type: 'sendAccepted'; seq: number; messageId: string }
   | import('./lib/nativeVoice').VoiceEvent
-  | { type: 'ready'; seq: number; sessionId: string; sdkSessionId: string | null; slashCommands?: string[]; status?: SessionStatus; activeTurnId?: string | null; epoch?: string; engine?: Engine; providerKind?: ProviderKind; providerBaseUrl?: string | null; skills?: string[]; skillDetails?: SkillCapability[]; plugins?: PluginCapability[]; agents?: string[]; mcpServers?: McpCapability[]; outputStyle?: string | null; capabilitySource?: CapabilitySnapshotSource; capabilityRefreshedAt?: number; capabilityErrors?: string[]; backgroundTasks?: BackgroundTaskInfo[]; selectedModel?: string | null; codexReasoningEffort?: CodexReasoningEffort | null; codexSpeed?: CodexSpeed | null; permissionMode?: PermissionMode; queueDispatchMode?: 'server'; authHandoffRequired?: boolean | null; executionPolicy?: string; claudeOptions?: ClaudeSessionOptions | null; activeModelConfiguration?: ActiveModelConfiguration | null; queueCheck?: { turnId: string; attempt: number; maxAttempts: number } | null; lastTurnFailure?: { turnId: string; endedAt: number; failure: TurnFailure } | null }
+  | { type: 'ready'; seq: number; sessionId: string; sdkSessionId: string | null; slashCommands?: string[]; status?: SessionStatus; activeTurnId?: string | null; epoch?: string; engine?: Engine; providerKind?: ProviderKind; providerBaseUrl?: string | null; skills?: string[]; skillDetails?: SkillCapability[]; plugins?: PluginCapability[]; agents?: string[]; mcpServers?: McpCapability[]; outputStyle?: string | null; capabilitySource?: CapabilitySnapshotSource; capabilityRefreshedAt?: number; capabilityErrors?: string[]; backgroundTasks?: BackgroundTaskInfo[]; selectedModel?: string | null; codexReasoningEffort?: CodexReasoningEffort | null; codexSpeed?: CodexSpeed | null; permissionMode?: PermissionMode; queueDispatchMode?: 'server'; authHandoffRequired?: boolean | null; executionPolicy?: string; multiEngine?: boolean; claudeOptions?: ClaudeSessionOptions | null; activeModelConfiguration?: ActiveModelConfiguration | null; queueCheck?: { turnId: string; attempt: number; maxAttempts: number } | null; lastTurnFailure?: { turnId: string; endedAt: number; failure: TurnFailure } | null }
   | { type: 'engineHandoff'; seq: number; requestId: string | null; target: Engine | null; status: 'IDLE' | 'PREPARING' | 'ACTIVATING' | 'COMPLETED' | 'FAILED'; message: string | null }
   | { type: 'modeChanged'; seq: number; mode: PermissionMode }
   | { type: 'modelConfiguration'; seq: number; activeModelConfiguration: ActiveModelConfiguration | null }
-  | { type: 'assistantDelta'; seq: number; text: string }
-  | { type: 'assistantSnapshot'; seq: number; text: string }
+  | { type: 'assistantDelta'; seq: number; text: string; engine?: Engine | null }
+  | { type: 'assistantSnapshot'; seq: number; text: string; engine?: Engine | null }
   | { type: 'codexPrediction'; seq: number; sessionId: string; sdkSessionId: string; sourceTurnId: string; text: string }
   | { type: 'toolUse'; seq: number; toolCallId?: string | null; toolName: string; input: unknown }
   | { type: 'toolResult'; seq: number; toolCallId?: string | null; toolName: string; output: string; isError: boolean }
@@ -857,7 +858,7 @@ export type ChatItem =
   // displayText 是用户真正想说的那句话；渲染只显示 displayText ?? text，text 仍原样发送/参与分叉续跑。
   // 目前只有实时会话里由 send() 发起时才可能带；历史回放（loadMessages）尚未持久化该覆盖，刷新/切回后会看到完整 text。
   | { kind: 'user'; id: string; text: string; displayText?: string; sdkUuid?: string; ts?: number; attachments?: MsgAttachment[]; turnId?: string; reviewIntent?: ReviewIntentMetadata }
-  | { kind: 'assistant'; id: string; text: string; forkAnchor?: string; ts?: number }
+  | { kind: 'assistant'; id: string; text: string; forkAnchor?: string; ts?: number; engine?: Engine }
   | { kind: 'tool'; id: string; toolCallId?: string; toolName: string; input: unknown; output?: string; isError?: boolean; ts?: number; elapsedMs?: number }
   | { kind: 'result'; id: string; stopReason: string; traceId?: string | null; turnId?: string | null; ts?: number; usage?: Record<string, number>; latencyMs?: number; ttftMs?: number; failure?: TurnFailure | null }
   | { kind: 'warning'; id: string; code: string; message: string; ts?: number }

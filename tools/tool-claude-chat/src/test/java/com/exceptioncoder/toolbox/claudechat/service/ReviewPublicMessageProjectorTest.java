@@ -70,7 +70,7 @@ class ReviewPublicMessageProjectorTest {
                 new ServerMessage.ActiveModelConfiguration("claude", "secret-model", "high", null, false),
                 new ServerMessage.QueueCheckProgress("check-turn", 1, 3),
                 new com.exceptioncoder.toolbox.claudechat.api.dto.LastTurnFailure("failed", 100L,
-                    new com.exceptioncoder.toolbox.claudechat.api.dto.TurnFailure("unknown", "PRIVATE_ERROR")));
+                    new com.exceptioncoder.toolbox.claudechat.api.dto.TurnFailure("unknown", "PRIVATE_ERROR")), false);
 
         assertThat(((ServerMessage.Ready) ReviewPublicMessageProjector.projectRealtime(ready)).activeModelConfiguration()).isNull();
         assertThat(((ServerMessage.Ready) ReviewPublicMessageProjector.projectRealtime(ready)).queueCheck()).isNull();

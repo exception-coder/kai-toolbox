@@ -39,6 +39,9 @@ final class SessionCtx {
     final Set<WebSocketSession> viewers = ConcurrentHashMap.newKeySet();
     /** 会话权限模式，默认 default；切换后随下一轮 send 透传给 sidecar。 */
     volatile String mode = "default";
+    volatile Boolean multiEngine;
+    volatile String multiEngineSwitchId;
+    volatile String multiEngineTarget;
     /** 服务端执行能力边界；咨询只读策略优先于 mode，且会随持久化恢复。 */
     volatile String executionPolicy = SessionExecutionPolicy.STANDARD;
     volatile List<String> consultEvidenceSystems = List.of();

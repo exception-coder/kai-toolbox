@@ -145,6 +145,8 @@ public class ClaudeChatService {
     @org.springframework.beans.factory.annotation.Autowired
     private EngineHandoffService engineHandoffs;
     @org.springframework.beans.factory.annotation.Autowired
+    private MultiEngineSessionService multiEngineSessions;
+    @org.springframework.beans.factory.annotation.Autowired
     private LastTurnOutcomeRepository lastOutcomes;
     @org.springframework.beans.factory.annotation.Autowired
     private com.exceptioncoder.toolbox.claudechat.repository.ChatSubmissionRepository submissions;
@@ -325,6 +327,14 @@ public class ClaudeChatService {
         }
 
         String engine = normalizeEngine(open.engine());
+        boolean multiEngine = Boolean.TRUE.equals(open.multiEngine());
+        if (multiEngine && (multiEngineSessions == null || !SessionExecutionPolicy.STANDARD.equals(executionPolicy)
+                || !MultiEngineSessionService.ENGINES.contains(engine)
+                || blankToNull(open.apiBaseUrl()) != null || blankToNull(open.providerProfileId()) != null
+                || !MultiEngineSessionService.supportsMode(engine, normalizeMode(open.mode())))) {
+            events.sendError(ws, 0, "MULTI_ENGINE_UNSUPPORTED", "请在开发工作区选择多引擎模式支持的本机引擎。");
+            return;
+        }
         String engineIssue = engineCatalog.creationIssue(engine);
         if (engineIssue != null) {
             events.sendError(ws, 0, "ENGINE_UNAVAILABLE", engineIssue);
@@ -380,7 +390,12 @@ public class ClaudeChatService {
                 .status(SessionStatus.IDLE).startedAt(now).lastSeenAt(now).build();
         AssistantConversationBindingService.Resolution binding;
         try {
-            binding = assistantConversationBindings.resolveOrCreate(candidate);
+            if (multiEngine) {
+                multiEngineSessions.create(candidate);
+                binding = new AssistantConversationBindingService.Resolution(candidate, true);
+            } else {
+                binding = assistantConversationBindings.resolveOrCreate(candidate);
+            }
         } catch (IllegalArgumentException exception) {
             events.sendError(ws, 0, "BAD_ASSISTANT_PAGE", exception.getMessage());
             return;
@@ -395,6 +410,7 @@ public class ClaudeChatService {
         }
 
         SessionCtx ctx = new SessionCtx(sessionId, cwd);
+        ctx.multiEngine = multiEngine;
         ctx.executionPolicy = executionPolicy;
         ctx.engine = engine;
         ctx.apiBaseUrl = apiBaseUrl;
@@ -1052,10 +1068,25 @@ public class ClaudeChatService {
                 ? claudeOptions.configured(ctx.sessionId) : null;
         validateClaudeOptions(ctx.models, ctx.currentModel, requestedClaudeOptions);
         sessionAccessPolicy.requireProjectAllowed(ctx.cwd);
-        if (engineHandoffs != null && !ctx.demo && SessionExecutionPolicy.STANDARD.equals(ctx.executionPolicy)) {
+        boolean multiEngine = multiEngine(ctx);
+        if (multiEngine && ctx.multiEngineSwitchId != null) {
+            throw new IllegalStateException("正在确认目标引擎，本轮尚未发送");
+        }
+        if (engineHandoffs != null && !multiEngine && !ctx.demo && SessionExecutionPolicy.STANDARD.equals(ctx.executionPolicy)) {
             engineHandoffs.initialize(ctx.sessionId);
         }
         var images = loadMessageImages(ctx.sessionId, msg.attachments());
+        String userText = appendAttachmentHints(msg.text(), msg.attachments(), SessionExecutionPolicy.isReviewOnly(ctx.executionPolicy));
+        if (multiEngine) {
+            userText = multiEngineSessions.turnInput(ctx.sessionId, ctx.cwd, ctx.engine, ctx.sdkSessionId, userText);
+            if ("deepseekHarness".equals(ctx.engine)) {
+                if (ctx.sdkSessionId == null) {
+                    ctx.sdkSessionId = ctx.sessionId;
+                    repo.updateSdkSessionId(ctx.sessionId, ctx.sdkSessionId);
+                }
+                multiEngineSessions.remember(ctx.sessionId, ctx.engine, ctx.sdkSessionId, null);
+            }
+        }
         if (accountPlan != null) {
             if (blankToNull(msg.messageId()) == null) {
                 throw new ConsultRuntimeCoordinator.PreparationFailure("发送标识缺失，未发送问题，请刷新页面后重试", null);
@@ -1074,7 +1105,7 @@ public class ClaudeChatService {
         var existingDelivery = queueDelivery.delivery(ctx.sessionId);
         String turnId = queued != null && existingDelivery.isPresent()
                 ? existingDelivery.get().turnId() : UUID.randomUUID().toString();
-        if (engineHandoffs != null && !ctx.demo && SessionExecutionPolicy.STANDARD.equals(ctx.executionPolicy)) {
+        if (engineHandoffs != null && !multiEngine && !ctx.demo && SessionExecutionPolicy.STANDARD.equals(ctx.executionPolicy)) {
             engineHandoffs.record(ctx.sessionId, turnId + ":user", ctx.engine, "user",
                     appendAttachmentHints(msg.text(), msg.attachments(), false));
             synchronized (ctx.handoffReply) { ctx.handoffReply.setLength(0); ctx.handoffReplyBlock = 0; }
@@ -1140,15 +1171,18 @@ public class ClaudeChatService {
                         projectContext == null ? List.of() : projectContext.paths(), turnId, span.traceContext(),
                         metadata, images, turnPolicy, msg.voice() == null ? null : msg.voice().callId(), accountPlan.configuration(),
                         false, requestedClaudeOptions, accountPlan.browserInput(), msg.text());
+            } else if (multiEngine) {
+                sidecar.userMessage(ctx.sessionId, userText, developerInstructions, sessionContext,
+                        projectContext == null ? List.of() : projectContext.paths(), turnId, span.traceContext(),
+                        metadata, images, turnPolicy, msg.voice() == null ? null : msg.voice().callId(), null,
+                        false, requestedClaudeOptions, null, null, ctx.engine);
             } else if (msg.voice() != null) {
                 sidecar.userMessage(ctx.sessionId, msg.text(), developerInstructions,
                         sessionContext,
                         projectContext == null ? List.of() : projectContext.paths(),
                         turnId, span.traceContext(), metadata, images, turnPolicy, msg.voice().callId(), null, false, requestedClaudeOptions);
             } else {
-                sidecar.userMessage(ctx.sessionId,
-                        appendAttachmentHints(msg.text(), msg.attachments(),
-                                SessionExecutionPolicy.isReviewOnly(ctx.executionPolicy)),
+                sidecar.userMessage(ctx.sessionId, userText,
                         developerInstructions,
                         sessionContext,
                         projectContext == null ? List.of() : projectContext.paths(),
@@ -1271,6 +1305,10 @@ public class ClaudeChatService {
         }
         if (!isValidMode(msg.mode())) {
             events.sendError(ws, 0, "BAD_MODE", "非法权限模式：" + msg.mode());
+            return;
+        }
+        if (multiEngine(ctx) && !MultiEngineSessionService.supportsMode(ctx.engine, msg.mode())) {
+            events.sendError(ws, 0, "BAD_MODE", "当前引擎不支持所选权限模式。", false);
             return;
         }
         ctx.mode = msg.mode();
@@ -1431,6 +1469,10 @@ public class ClaudeChatService {
             return;
         }
         synchronized (ctx) {
+            if (multiEngine(ctx)) {
+                selectMultiEngine(ws, ctx, engine);
+                return;
+            }
             if (engine.equals(ctx.engine)) {
                 events.sendToBrowser(ctx, seq -> ready(ctx, seq));
                 publishEngineHandoff(ctx);
@@ -1480,11 +1522,13 @@ public class ClaudeChatService {
 
     /** 会话锁内再检查执行门禁；这里同时保护配置和队列命令，避免多端改变候选环境。 */
     public boolean rejectDuringEngineHandoff(WebSocketSession ws, ClientMessage message) {
-        if (engineHandoffs == null || message instanceof ClientMessage.Attach
+        if (message instanceof ClientMessage.Attach
                 || message instanceof ClientMessage.SwitchSession || message instanceof ClientMessage.Open
                 || message instanceof ClientMessage.SwitchEngine) { return false; }
         String id = wsToSession.get(ws.getId());
-        if (id == null || !engineHandoffs.busy(id)) { return false; }
+        SessionCtx ctx = id == null ? null : sessions.get(id);
+        if (id == null || !(ctx != null && ctx.multiEngineSwitchId != null)
+                && (engineHandoffs == null || !engineHandoffs.busy(id))) { return false; }
         events.writeTo(ws, new ServerMessage.Error(0, "ENGINE_HANDOFF_IN_PROGRESS",
                 "正在交接引擎，请等待结果后再操作；输入内容已保留。", false));
         return true;
@@ -1541,7 +1585,105 @@ public class ClaudeChatService {
         }
     }
 
+    private boolean multiEngine(SessionCtx ctx) {
+        if (ctx.multiEngine == null) {
+            ctx.multiEngine = multiEngineSessions != null && multiEngineSessions.enabled(ctx.sessionId);
+        }
+        return ctx.multiEngine;
+    }
+
+    private void selectMultiEngine(WebSocketSession ws, SessionCtx ctx, String engine) {
+        if (!MultiEngineSessionService.ENGINES.contains(engine)) {
+            events.sendError(ws, 0, "MULTI_ENGINE_UNSUPPORTED", "此引擎尚未接入多引擎会话", false);
+            return;
+        }
+        if (!MultiEngineSessionService.supportsMode(engine, ctx.mode)) {
+            events.sendError(ws, 0, "ENGINE_UNSUPPORTED", "目标引擎不支持当前权限模式。请先在会话设置中选择默认权限，再切换引擎。", false);
+            return;
+        }
+        if (ctx.multiEngineSwitchId != null || handoffHasPendingWork(ctx) || admissionGate.isDraining()
+                || !planStateService.writable(ctx.sessionId)) {
+            events.sendError(ws, 0, "ENGINE_HANDOFF_BUSY", "请等待当前任务和待发送消息处理完毕后切换引擎。", false);
+            return;
+        }
+        if (engine.equals(ctx.engine)) {
+            publishMultiEngineSelection(ctx, null, engine, "COMPLETED", "已选择当前引擎");
+            return;
+        }
+        if (!ensureSessionResumable(ctx)) return;
+        sessionAccessPolicy.requireProjectAllowed(ctx.cwd);
+        String requestId = UUID.randomUUID().toString();
+        String nativeId = "deepseekHarness".equals(engine) ? UUID.randomUUID().toString() : null;
+        ctx.multiEngineSwitchId = requestId;
+        ctx.multiEngineTarget = engine;
+        publishMultiEngineSelection(ctx, requestId, engine, "PREPARING", "正在切换引擎…");
+        if (!sidecar.selectMultiEngine(ctx.sessionId, requestId, engine, nativeId, ctx.cwd, ctx.codexHome,
+                ctx.mode, ctx.autoApprove, ctx.codexReasoningEffort, ctx.codexSpeed)) {
+            failMultiEngineSelection(ctx, requestId, "引擎连接暂不可用，请恢复连接后重试。", true);
+            return;
+        }
+        queueWorker.schedule(() -> {
+            synchronized (ctx) {
+                failMultiEngineSelection(ctx, requestId, "切换结果未确认，请检查连接后重试。", true);
+            }
+        }, 15, java.util.concurrent.TimeUnit.SECONDS);
+    }
+
+    private void publishMultiEngineSelection(SessionCtx ctx, String requestId, String engine, String status, String message) {
+        events.sendToBrowser(ctx, seq -> new ServerMessage.EngineHandoff(seq, requestId, engine, status, message));
+    }
+
+    private void failMultiEngineSelection(SessionCtx ctx, String requestId, String message, boolean restore) {
+        if (requestId == null || !requestId.equals(ctx.multiEngineSwitchId)) return;
+        String target = ctx.multiEngineTarget;
+        ctx.multiEngineSwitchId = null;
+        ctx.multiEngineTarget = null;
+        if (restore) {
+            try {
+                sidecar.resumeSession(ctx.sessionId, ctx.sdkSessionId, ctx.cwd, ctx.engine, ctx.apiBaseUrl, ctx.authToken, ctx.codexHome,
+                        ctx.mode, ctx.autoApprove, ctx.currentModel, ctx.codexReasoningEffort, ctx.codexSpeed, ctx.executionPolicy);
+            } catch (RuntimeException failure) {
+                log.warn("无法恢复之前的引擎配置 session={}", ctx.sessionId, failure);
+            }
+            reconnector.schedule();
+        }
+        publishMultiEngineSelection(ctx, requestId, target, "FAILED", message);
+    }
+
+    private boolean acceptMultiEngineSelection(SessionCtx ctx, JsonNode node) {
+        String requestId = node.path("selectionRequestId").asText(null);
+        String target = node.path("engine").asText(null);
+        if (requestId == null || !requestId.equals(ctx.multiEngineSwitchId) || !Objects.equals(target, ctx.multiEngineTarget)) {
+            return false;
+        }
+        String nativeId = node.path("sdkSessionId").asText(null);
+        try {
+            multiEngineSessions.select(repo.findById(ctx.sessionId).orElseThrow(), target, nativeId);
+        } catch (RuntimeException failure) {
+            log.warn("多引擎选择保存失败 session={}", ctx.sessionId, failure);
+            failMultiEngineSelection(ctx, requestId, "未保存目标引擎，请重试切换。", true);
+            return false;
+        }
+        ctx.engine = target;
+        ctx.sdkSessionId = nativeId;
+        ctx.currentModel = null;
+        ctx.models = List.of();
+        ctx.engineSessions.clear();
+        ctx.multiEngineSwitchId = null;
+        ctx.multiEngineTarget = null;
+        events.sendToBrowser(ctx, seq -> new ServerMessage.Models(seq, List.of(), null));
+        return true;
+    }
+
     private void publishEngineHandoff(SessionCtx ctx) {
+        if (multiEngine(ctx)) {
+            synchronized (ctx) {
+                if (ctx.multiEngineSwitchId != null) {
+                    publishMultiEngineSelection(ctx, ctx.multiEngineSwitchId, ctx.multiEngineTarget, "PREPARING", "正在切换引擎…");
+                }
+            }
+            return;
+        }
         if (engineHandoffs == null) { return; }
         var state = engineHandoffs.state(ctx.sessionId);
         events.sendToBrowser(ctx, seq -> new ServerMessage.EngineHandoff(seq, state.requestId, state.target, state.status, state.message));
@@ -1598,6 +1740,10 @@ public class ClaudeChatService {
         SessionCtx ctx = ctxOf(ws);
         if (ctx == null) {
             events.sendError(ws, 0, "SESSION_NOT_FOUND", "请先 open 或 attach 会话");
+            return;
+        }
+        if (multiEngine(ctx)) {
+            events.sendError(ws, 0, "PROVIDER_UNSUPPORTED", "多引擎会话使用各引擎的本机配置。", false);
             return;
         }
         if (accessGuard.rejectReviewMutation(ws, ctx)) return;
@@ -1680,7 +1826,7 @@ public class ClaudeChatService {
                 pendingAuthHandoff.remove(ctx.sessionId), ctx.executionPolicy,
                 "claude".equals(ctx.engine) ? claudeOptions.get(ctx.sessionId) : ClaudeSessionOptions.DEFAULT,
                 ctx.status == SessionStatus.RUNNING ? ctx.activeModelConfiguration : null,
-                currentQueueCheck(ctx), lastFailure(ctx));
+                currentQueueCheck(ctx), lastFailure(ctx), multiEngine(ctx));
     }
 
     private LastTurnFailure lastFailure(SessionCtx ctx) {
@@ -1931,6 +2077,13 @@ public class ClaudeChatService {
         SessionCtx ctx = sessions.get(sessionId);
         if (ctx == null) return;
         String type = node.path("type").asText("");
+        if ("multiEngineSelectionFailed".equals(type)) {
+            synchronized (ctx) {
+                failMultiEngineSelection(ctx, node.path("requestId").asText(null),
+                        node.path("message").asText("暂无法切换引擎，请重试。"), false);
+            }
+            return;
+        }
         String eventTurnId = node.path("turnId").asText(null);
         if ("engineHandoffPrepared".equals(type) || "engineHandoffFailed".equals(type)) {
             finishEngineHandoff(ctx, node);
@@ -1966,6 +2119,13 @@ public class ClaudeChatService {
         }
         switch (type) {
             case "init" -> {
+                String selectionRequestId = node.path("selectionRequestId").asText(null);
+                if (multiEngine(ctx)) {
+                    synchronized (ctx) {
+                        if (selectionRequestId != null && !acceptMultiEngineSelection(ctx, node)) return;
+                        if (node.hasNonNull("engine") && !ctx.engine.equals(node.path("engine").asText())) return;
+                    }
+                }
                 if (engineHandoffs != null && "ACTIVATING".equals(engineHandoffs.state(sessionId).status)
                         && !Objects.equals(ctx.sdkSessionId, node.path("sdkSessionId").asText(null))) { return; }
                 ctx.queueResumeRequested = false;
@@ -2002,7 +2162,13 @@ public class ClaudeChatService {
                     }
                     ctx.sdkSessionId = sdkSessionId;
                     // 记录当前引擎拿到的句柄，持久化各引擎句柄映射（跨重启精准切回 + 增量）
-                    ctx.engineSessions.put(ctx.engine, sdkSessionId);
+                    if (multiEngine(ctx)) {
+                        if (ctx.status == SessionStatus.RUNNING) {
+                            multiEngineSessions.remember(sessionId, ctx.engine, sdkSessionId, ctx.codexHome);
+                        }
+                    } else {
+                        ctx.engineSessions.put(ctx.engine, sdkSessionId);
+                    }
                     if (ctx.consultAccountPlan == null || ctx.consultAccountCommitted) {
                         repo.updateSdkSessionId(sessionId, sdkSessionId);
                         repo.updateEngineSessions(sessionId, writeEngineSessions(ctx.engineSessions));
@@ -2025,29 +2191,31 @@ public class ClaudeChatService {
                 ctx.capabilityRefreshedAt = node.path("capabilityRefreshedAt").asLong(System.currentTimeMillis());
                 ctx.capabilityErrors = parseStringList(node.get("capabilityErrors"));
                 events.sendToBrowser(ctx, seq -> ready(ctx, seq));
-                if (engineHandoffs != null) {
+                if (selectionRequestId != null) {
+                    publishMultiEngineSelection(ctx, selectionRequestId, ctx.engine, "COMPLETED", "已切换，可继续发送消息");
+                } else if (engineHandoffs != null && !multiEngine(ctx)) {
                     engineHandoffs.activated(sessionId, ctx.engine, ctx.sdkSessionId);
                     publishEngineHandoff(ctx);
                 }
             }
             case "assistantDelta" -> {
                 String delta = node.path("text").asText("");
-                synchronized (ctx.handoffReply) { ctx.handoffReply.append(delta); }
+                if (!multiEngine(ctx)) synchronized (ctx.handoffReply) { ctx.handoffReply.append(delta); }
                 if (ctx.consultAccountPlan != null) consultRuntime.delta(sessionId, eventTurnId, ctx.consultAssistantBlock, delta, false);
                 ActiveReviewReply reviewReply = activeReviewReplies.get(ctx.sessionId);
                 if (reviewReply != null) reviewReply.text().append(delta);
-                events.sendToBrowser(ctx, seq -> new ServerMessage.AssistantDelta(seq, delta));
+                events.sendToBrowser(ctx, seq -> new ServerMessage.AssistantDelta(seq, delta, multiEngine(ctx) ? ctx.engine : null));
             }
             case "assistantSnapshot" -> {
                 String text = node.path("text").asText("");
-                synchronized (ctx.handoffReply) { ctx.handoffReply.setLength(0); ctx.handoffReply.append(text); }
+                if (!multiEngine(ctx)) synchronized (ctx.handoffReply) { ctx.handoffReply.setLength(0); ctx.handoffReply.append(text); }
                 if (ctx.consultAccountPlan != null) consultRuntime.delta(sessionId, eventTurnId, ctx.consultAssistantBlock, text, true);
                 ActiveReviewReply reviewReply = activeReviewReplies.get(ctx.sessionId);
                 if (reviewReply != null) {
                     reviewReply.text().setLength(0);
                     reviewReply.text().append(text);
                 }
-                events.sendToBrowser(ctx, seq -> new ServerMessage.AssistantSnapshot(seq, text));
+                events.sendToBrowser(ctx, seq -> new ServerMessage.AssistantSnapshot(seq, text, multiEngine(ctx) ? ctx.engine : null));
             }
             case "toolUse" -> {
                 recordHandoffReply(ctx, eventTurnId, true);
@@ -2253,7 +2421,7 @@ public class ClaudeChatService {
 
     private void completeTurn(SessionCtx ctx, String turnId, Map<String, Object> usage, String stopReason, String traceId,
                               boolean queueReleaseSafe, TurnFailure failure) {
-        if (engineHandoffs != null && !ctx.demo && SessionExecutionPolicy.STANDARD.equals(ctx.executionPolicy)) {
+        if (engineHandoffs != null && !multiEngine(ctx) && !ctx.demo && SessionExecutionPolicy.STANDARD.equals(ctx.executionPolicy)) {
             recordHandoffReply(ctx, turnId, true);
             engineHandoffs.record(ctx.sessionId, turnId + ":outcome", ctx.engine, "outcome",
                     "轮次终态：" + stopReason + "。这是运行结果，不代表目标或验收已经完成。");
@@ -2727,6 +2895,7 @@ public class ClaudeChatService {
 
     private void dispatchNextQueuedMessage(SessionCtx ctx, boolean initialAutopilotRelease) {
         synchronized (ctx) {
+            if (ctx.multiEngineSwitchId != null) return;
             if (engineHandoffs != null && engineHandoffs.busy(ctx.sessionId)) { return; }
             if (queueDelivery.runtime(ctx.sessionId).filter(r -> !r.ready()
                     && ("user_cancelled".equals(r.stopReason()) || "user_paused".equals(r.stopReason()))).isPresent()) return;
@@ -3009,6 +3178,9 @@ public class ClaudeChatService {
         if (shuttingDown) return;
         finishAllActiveSpans("sidecar disconnected");
         sessions.values().forEach(ctx -> {
+            synchronized (ctx) {
+                failMultiEngineSelection(ctx, ctx.multiEngineSwitchId, "连接已中断，恢复后可重新选择引擎。", false);
+            }
             recordHandoffReply(ctx, turnLifecycle.currentTurnId(ctx.sessionId).orElse(null), false);
             if (engineHandoffs != null && engineHandoffs.busy(ctx.sessionId)) {
                 var state = engineHandoffs.state(ctx.sessionId);
@@ -3026,7 +3198,7 @@ public class ClaudeChatService {
     }
 
     private void recordHandoffReply(SessionCtx ctx, String turnId, boolean advance) {
-        if (engineHandoffs == null || turnId == null || ctx.demo || !SessionExecutionPolicy.STANDARD.equals(ctx.executionPolicy)) { return; }
+        if (engineHandoffs == null || turnId == null || ctx.demo || multiEngine(ctx) || !SessionExecutionPolicy.STANDARD.equals(ctx.executionPolicy)) { return; }
         synchronized (ctx.handoffReply) {
             engineHandoffs.record(ctx.sessionId, turnId + ":assistant:" + ctx.handoffReplyBlock, ctx.engine,
                     "assistant", ctx.handoffReply.toString());

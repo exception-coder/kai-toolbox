@@ -19,6 +19,8 @@ import type {
 import type { AutopilotChangeOption, AutopilotDashboard, ChatItem, ClaudeChatSessionView, CloneResult, EngineCatalogView, FileContent, FileEntry, HistorySessionView, KnowledgeEnsureResult, ModelInfo, ModuleResolve, ModuleSyncPreview, ModuleSyncResult, NotifyConfig, OnboardView, PluginStatus, ProjectDependency, ProjectDependencyInput, ServerMessage, SessionAutopilotRun, SessionRuntimeState, SessionSiteConfiguration, SidecarVersion, SuiteStatus, ProjectModules, SelfRepo, TaskspaceView, WorkspaceList } from './types'
 import { normalizeUserMessageForDisplay } from './messageDisplay'
 import type { AutopilotBindingCandidate, AutopilotTask } from './types'
+import type { Engine } from './types'
+import { engineName } from './components/chatStatus'
 import { SESSION_HISTORY_PAGE_TIMEOUT_MS, type HistoryCursor } from './lib/sessionHistoryRequest'
 import { applyPendingSessionTitles } from './lib/optimisticSessionRename'
 
@@ -1210,6 +1212,7 @@ export interface RawHistoryMessage {
   id: string
   kind: string
   text?: string
+  engine?: Engine | null
   forkAnchor?: string
   toolName?: string
   input?: unknown
@@ -1331,7 +1334,10 @@ function toChatItem(m: RawHistoryMessage): ChatItem {
   const ts = m.ts ?? undefined
   switch (m.kind) {
     case 'assistant':
-      return { kind: 'assistant', id: m.id, text: m.text ?? '', forkAnchor: m.forkAnchor, ts }
+      return { kind: 'assistant', id: m.id, text: m.text ?? '', forkAnchor: m.forkAnchor, ts, engine: m.engine ?? undefined }
+    case 'warning':
+      return { kind: 'warning', id: m.id, code: 'NATIVE_HISTORY_UNAVAILABLE',
+        message: m.engine ? `${engineName(m.engine)} · ${m.text ?? ''}` : m.text ?? '', ts }
     case 'tool':
       return { kind: 'tool', id: m.id, toolName: m.toolName ?? '', input: m.input ?? null, output: m.output ?? undefined, isError: m.isError ?? undefined, ts, elapsedMs: m.elapsedMs ?? undefined }
     case 'result':

@@ -1,13 +1,13 @@
-import type { ChatItem } from '../types'
+import type { ChatItem, Engine } from '../types'
 import { isVoiceTranscriptItem } from './voiceTranscript'
 
 /** 流式文本追加到最后一条助手回复；最后一条不是助手回复（或是语音转写）时新建一条。 */
-export function appendAssistantDelta(items: ChatItem[], text: string, newId: () => string, now = Date.now()): ChatItem[] {
+export function appendAssistantDelta(items: ChatItem[], text: string, newId: () => string, now = Date.now(), engine?: Engine): ChatItem[] {
   const last = items[items.length - 1]
-  if (last && last.kind === 'assistant' && !isVoiceTranscriptItem(last)) {
+  if (last && last.kind === 'assistant' && !isVoiceTranscriptItem(last) && last.engine === engine) {
     return [...items.slice(0, -1), { ...last, text: last.text + text }]
   }
-  return [...items, { kind: 'assistant', id: newId(), text, ts: now }]
+  return [...items, { kind: 'assistant', id: newId(), text, ts: now, ...(engine ? { engine } : {}) }]
 }
 
 /** 工具调用开始：有稳定调用 ID 时按 ID 原位更新，否则追加。 */
