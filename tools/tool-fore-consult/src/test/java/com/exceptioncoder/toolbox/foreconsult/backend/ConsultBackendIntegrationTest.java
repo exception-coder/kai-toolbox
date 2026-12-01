@@ -524,8 +524,8 @@ class ConsultBackendIntegrationTest {
             assertThatThrownBy(() -> sourceScope.resolve(source.runtimeId(), "erp", "README.md"))
                     .isInstanceOfSatisfying(org.springframework.web.server.ResponseStatusException.class, error ->
                             assertThat(error.getStatusCode().value()).isEqualTo(404));
-            assertThat(request.systemPrompt()).contains("直接定向 source_search/source_read", "文档和图谱都不是前置");
-            assertThat(request.systemPrompt()).contains("不要再让用户确认系统", "取值优先级和回退条件", "限定各自适用场景");
+            assertThat(request.systemPrompt()).contains("自主用授权工具查清", "文档未命中时可直接查源码");
+            assertThat(request.systemPrompt()).contains("说明影响结果的关键条件和取值顺序");
             return VALID_RESULT;
         });
         var text = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(input("text-source"));
@@ -1010,7 +1010,7 @@ class ConsultBackendIntegrationTest {
         when(runner.runConversation(any(), anyString(), any(), anyList(), any())).thenAnswer(call -> {
             var request = (AgentOneShotRunner.ExecutionRequest) call.getArgument(0);
             assertThat(request.systemPrompt()).containsOnlyOnce(ConsultPlainWritingSkill.instructions())
-                    .contains("REPLY 最多一条回复", "imageObservations 必须是顶层字段")
+                    .contains("REPLY 最多一条回复", "imageObservations 必须是顶层字段", "已能给出办理方法时就收尾", "个案待核查项留在内部")
                     .doesNotContain("0–8 条", "对外回复第一句给出已核实的结论");
             var observationSchema = request.outputSchema().at("/properties/imageObservations/items");
             assertThat(observationSchema.path("required")).extracting(JsonNode::asText)
