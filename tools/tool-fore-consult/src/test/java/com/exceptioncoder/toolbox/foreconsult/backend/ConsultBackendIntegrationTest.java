@@ -524,8 +524,8 @@ class ConsultBackendIntegrationTest {
             assertThatThrownBy(() -> sourceScope.resolve(source.runtimeId(), "erp", "README.md"))
                     .isInstanceOfSatisfying(org.springframework.web.server.ResponseStatusException.class, error ->
                             assertThat(error.getStatusCode().value()).isEqualTo(404));
-            assertThat(request.systemPrompt()).contains("直接定向 source_search/source_read", "文档和图谱都不是前置");
-            assertThat(request.systemPrompt()).contains("不要再让用户确认系统", "取值优先级和回退条件", "限定各自适用场景");
+            assertThat(request.systemPrompt()).contains("自主用授权工具查清", "文档未命中时可直接查源码");
+            assertThat(request.systemPrompt()).contains("说明影响结果的关键条件和取值顺序");
             return VALID_RESULT;
         });
         var text = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(input("text-source"));
@@ -1003,22 +1003,19 @@ class ConsultBackendIntegrationTest {
         verify(runner, times(2)).runManaged(any(AgentOneShotRunner.ExecutionRequest.class), anyString(), anyList());
 
         var continuousOutput = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(externalResult("REPLY"));
-        continuousOutput.set("imageObservations", output.path("imageObservations").deepCopy());
-        var legacyObservation = (com.fasterxml.jackson.databind.node.ObjectNode) continuousOutput.path("imageObservations").get(0);
-        legacyObservation.set("id", legacyObservation.remove("attachmentId"));
+        continuousOutput.putArray("imageObservations").addObject()
+                .put("evidenceId", "external-itcs-picture").put("text", "图中可见毛重和净重选项");
         continuousOutput.set("facts", output.path("facts").deepCopy());
         when(runner.runConversation(any(), anyString(), any(), anyList(), any())).thenAnswer(call -> {
             var request = (AgentOneShotRunner.ExecutionRequest) call.getArgument(0);
             assertThat(request.systemPrompt()).containsOnlyOnce(ConsultPlainWritingSkill.instructions())
-                    .contains("REPLY 最多一条回复", "imageObservations 必须是顶层字段")
+                    .contains("REPLY 最多一条回复", "imageObservations 可省略或为空", "已能给出办理方法时就收尾", "个案待核查项留在内部")
                     .doesNotContain("0–8 条", "对外回复第一句给出已核实的结论");
             var observationSchema = request.outputSchema().at("/properties/imageObservations/items");
             assertThat(observationSchema.path("required")).extracting(JsonNode::asText)
                     .containsExactlyInAnyOrder("attachmentId", "readable", "observation");
             assertThat(observationSchema.at("/properties/attachmentId/enum/0").asText()).isEqualTo("external-itcs-picture");
-            var contract = mapper.readTree(request.userPrompt()).path("forgeOutputContract");
-            assertThat(contract.path("requiredField").asText()).isEqualTo("imageObservations");
-            assertThat(contract.path("requiredImageObservationIds").get(0).asText()).isEqualTo("external-itcs-picture");
+            assertThat(mapper.readTree(request.userPrompt()).has("forgeOutputContract")).isFalse();
             assertThat(request.userPrompt()).contains("orderStatus", "screenshot-source-1")
                     .doesNotContain("FORBIDDEN_PROJECT_MARKER");
             ((java.util.function.Consumer<String>) call.getArgument(4)).accept("native-screenshot");
@@ -1032,6 +1029,9 @@ class ConsultBackendIntegrationTest {
         var continuous = service.get(principal, task.taskId());
         assertThat(continuous.status()).isEqualTo("SUCCEEDED");
         assertThat(continuous.problemId()).isNull();
+        assertThat(continuous.result().path("imageInputs")).hasSize(1);
+        assertThat(continuous.result().path("imageObservations")).isEmpty();
+        assertThat(continuous.result().path("evidenceLimitations").asText()).contains("缺少有效观察");
         assertThat(continuous.result().path("session").path("source").asText()).isEqualTo("CONSULT_SDK");
         assertThat(continuous.result().path("evidence").toString()).contains("screenshot-source-1")
                 .doesNotContain("Shipment.jsp", "orderStatus");
@@ -1044,7 +1044,7 @@ class ConsultBackendIntegrationTest {
     @Test void taskActuallyPassesOriginalBytesAndPersistsThreeStableCandidates() throws Exception {
         var image = images.upload(principal, "upload-model-01", "image/png", png());
         var output = replies();
-        output.putArray("imageObservations").addObject().put("readable", true).put("observation", "图中有一个黑色矩形，未显示打印错误文字");
+        output.putArray("imageObservations").addObject().put("readable", true);
         when(runner.supportsManagedImages(any())).thenReturn(true);
         when(runner.runManaged(any(), anyString(), anyList())).thenAnswer(call -> {
             AgentOneShotRunner.ExecutionRequest request = call.getArgument(0);
@@ -1070,6 +1070,8 @@ class ConsultBackendIntegrationTest {
         assertThat(complete.result().path("replyCandidates").get(2).path("id").asText()).isEqualTo("reply-3");
         assertThat(complete.result().path("imageInputs").get(0).path("sha256").asText()).isEqualTo(image.sha256());
         assertThat(complete.result().at("/imageObservations/0/attachmentId").asText()).isEqualTo(image.attachmentId());
+        assertThat(complete.result().at("/imageObservations/0/observation").asText()).isEqualTo("模型未提供图片观察正文。");
+        assertThat(complete.result().path("evidenceLimitations").asText()).contains("缺少模型观察正文");
         assertThat(complete.result().path("evidence").toString()).contains("CALLER_IMAGE");
         jdbc.update("UPDATE consult_analysis_attachment SET expires_at = 1"); images.clean();
         assertThat(service.submit(principal, json).result()).isEqualTo(complete.result());
@@ -1115,7 +1117,7 @@ class ConsultBackendIntegrationTest {
         assertThatThrownBy(() -> model.validate(raw.toString(), List.of(), false, List.of(image)))
                 .isInstanceOfSatisfying(ConsultBackendException.class, error ->
                         assertThat(error.details()).containsEntry("validationReason", "MISSING_IMAGE_OBSERVATIONS"));
-        raw.putArray("imageObservations").addObject().put("attachmentId", image.attachmentId()).put("readable", false).put("observation", "图像模糊无法读取");
+        raw.putArray("imageObservations").addObject().put("attachmentId", image.attachmentId()).put("readable", false);
         assertThatThrownBy(() -> model.validate(raw.toString(), evidence.collect(service.parse(input("no-model-read"))), false, List.of(image)))
                 .hasMessageContaining("无法读取");
         raw.putArray("imageObservations");

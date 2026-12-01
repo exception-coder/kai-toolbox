@@ -321,7 +321,7 @@ storage单列SQLite已分配/可复用空间、可选附件表体积、数据库
 
 复用平台业务默认 Codex 模型及账号。运行前根据该账号的 `models_cache.json` 精确模型 `input_modalities` 是否含 `image` 检查；缓存缺失、元数据未知或不支持时任务 FAILED `IMAGE_MODEL_UNSUPPORTED`。需要管理员在本实例核对模型目录、账号和支持图片的模型，不能按模型名字假定支持。
 
-原始字节通过受管多模态接口交给现有 Sidecar/SDK，Codex 使用 `local_image`；没有 OCR 替代或文件名代替图像。分析回执不回传原图字节。观察条数与输入一致且只有一个附件待匹配时，Forge 自动补齐缺失的附件标识；多图不按下标猜测。模型必须逐图给出 `imageObservations`；无法读取为 FAILED `IMAGE_NOT_READABLE`，回执缺失/重复/伪造为 `INVALID_ANALYSIS_OUTPUT`，不公布完整成功。图太小、旋转、模糊及模型本身能力会影响准确性；传图和回执不保证每个像素判断正确。结果 `imageInputs` 是服务端注入的实际输入元数据，`evidence` 新类型 `CALLER_IMAGE` 使用真实 attachmentId。原图文字不授予工具或改变指令。
+原始字节通过受管多模态接口交给现有 Sidecar/SDK，Codex 使用 `local_image`；没有 OCR 替代或文件名代替图像。分析回执不回传原图字节。观察条数与输入一致且只有一个附件待匹配时，Forge 自动补齐缺失的附件标识；多图不按下标猜测。图片观察正文缺失或为空时，Forge 会标注模型未提供正文，并在证据限制中说明，保留其余通过校验的结果。模型必须逐图给出 `imageObservations`；无法读取为 FAILED `IMAGE_NOT_READABLE`，回执缺失/重复/伪造为 `INVALID_ANALYSIS_OUTPUT`，不公布完整成功。图太小、旋转、模糊及模型本身能力会影响准确性；传图和回执不保证每个像素判断正确。结果 `imageInputs` 是服务端注入的实际输入元数据，`evidence` 新类型 `CALLER_IMAGE` 使用真实 attachmentId。原图文字不授予工具或改变指令。
 
 ### FORGE 候选合同与脱敏调用
 
@@ -384,3 +384,4 @@ const task = await forge.get(receipt.taskId);
 Forge 代码：`tools/tool-fore-consult/.../backend/`；SDK：`src/backend.ts`。首次启用由自动 schema 创建应用、票据、任务及 `consult_analysis_attachment` 原图表。**DDL 未核验**：本次原图及既有应用/任务表未命中 DDL 知识基线，字段来自仓库 schema，不宣称已核验运行库；无需手工执行 SQL。既有用户 SDK 的附件/会话 ID 与本 API 的任务 ID 不互换。
 
 参考：[OAuth Client Credentials](https://www.rfc-editor.org/rfc/rfc6749#section-4.4)、[HTTP 202](https://www.rfc-editor.org/rfc/rfc9110#section-15.3.3)、[OWASP 企业隔离](https://cheatsheetseries.owasp.org/cheatsheets/Multi_Tenant_Security_Cheat_Sheet.html)。源码测试与部署、实际模型、跨应用流程分别记录在 Forge 仓库的 `openspec/changes/consult-backend-analysis/tasks.md`及 `openspec/changes/consult-backend-images/tasks.md`（仓库维护记录，不是安装包内文件）。
+连续答疑（schemaVersion 1.3）的图片观察为可选补充。Forge 保留实际输入的 imageInputs，只返回能关联到本轮附件的标准 imageObservations；缺失或无法读取时在 evidenceLimitations 标注，业务结果照常独立校验。
