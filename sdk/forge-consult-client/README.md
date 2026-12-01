@@ -4,7 +4,7 @@
 
 0.6.2 补齐截图查证证据类型；连续实施答疑仍只需 `tenantId`、`externalUserId`、`requestId`、`description` 四个必填字段：[身份、消息处理及日终归并图解](EXTERNAL-USER-SESSIONS.md)。WSS 用户登录协议保持不变。
 
-已授权项目的流程、公式和规则可以直接用文字提问。Forge 会按需使用业务咨询共用的源码工具。可用 `systemIds` 缩小范围，省略时可从应用的授权项目中定位。截图和 `evidenceRefs` 可补充线索，无需为查证源码专门提供。
+系统的流程、公式和规则可以直接用文字提问。有效应用凭据可使用页面业务咨询的可见系统、源码和已绑定的只读资源。可选传 `systemIds` 指定要查的系统，省略时 Forge 会按页面的排序自行定位。截图和 `evidenceRefs` 可补充线索，无需为查证源码专门提供。
 
 **应用后端（例如 yoooni-agent 的 IT 客服伙伴）请使用 [后端分析 API](BACKEND.md)**，从 `@kai/forge-consult-client/backend` 导入。该入口使用独立应用凭据和 HTTP 异步任务；下文的实际用户登录、WSS 咨询及附件上传属于原有聊天客户端，不能混用凭据、会话或合同。两种能力都须分别确认部署与实际账号联调。
 

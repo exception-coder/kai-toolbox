@@ -5,6 +5,7 @@ export interface BackendGrant {
   appId: string
   tenantId: string
   projectIds: string[]
+  inheritsConsultProjects?: boolean
   version: number
   status: 'ACTIVE' | 'EXPIRED' | 'REVOKED'
   expiresAt: number

@@ -43,7 +43,18 @@ public class ConsultResourceService {
         if (request.bindingId() != null && request.bindingId().startsWith("personal-")) {
             return personalWeb.read(sessions.findByDevSessionId(runtimeId).orElseThrow(), request);
         }
-        var resources = boundWeb(session(runtimeId));
+        return readPage(runtimeId, boundWeb(session(runtimeId)), request);
+    }
+
+    public List<ReadonlyResourceGateway.Entry> webResources(ConsultSourceRouting scope) {
+        return bound(candidatePaths(scope), webResources::discoverBound).stream().map(Bound::entry).toList();
+    }
+
+    public Object webPage(String runtimeId, ConsultSourceRouting scope, com.exceptioncoder.toolbox.common.resource.WebResourceGateway.Request request) {
+        return readPage(runtimeId, bound(candidatePaths(scope), webResources::discoverBound), request);
+    }
+
+    private Object readPage(String runtimeId, List<Bound> resources, com.exceptioncoder.toolbox.common.resource.WebResourceGateway.Request request) {
         var selected = requireBound(resources, request.bindingId());
         // Keep same-system candidates for the existing URL/environment ambiguity check.
         var bindings = resources.stream().filter(resource -> resource.path().equals(selected.path()))
@@ -64,7 +75,7 @@ public class ConsultResourceService {
         var session = session(runtimeId);
         var routing = routing(session);
         if (routing != null) {
-            return bound(candidatePaths(routing), gateway::discoverBound).stream().map(Bound::entry).toList();
+            return discover(routing);
         }
         var scope = scope(session, "consult_resources");
         return gateway.discover(scope.sourcePath(), scope.bindings());
@@ -74,14 +85,22 @@ public class ConsultResourceService {
         var session = session(runtimeId);
         var routing = routing(session);
         if (routing != null) {
-            var selected = requireBound(bound(candidatePaths(routing), gateway::discoverBound), bindingId);
-            return gateway.query(selected.path(), List.of(bindingId), bindingId, sql);
+            return query(routing, bindingId, sql);
         }
         var scope = scope(session, "consult_resource_query");
         if (!scope.bindings().contains(bindingId)) {
             throw new IllegalArgumentException("本咨询未选择该数据库；请到Agent管理的业务咨询流程节点配置资源后发布，新建咨询使用新选择");
         }
         return gateway.query(scope.sourcePath(), scope.bindings(), bindingId, sql);
+    }
+
+    public List<ReadonlyResourceGateway.Entry> discover(ConsultSourceRouting scope) {
+        return bound(candidatePaths(scope), gateway::discoverBound).stream().map(Bound::entry).toList();
+    }
+
+    public Object query(ConsultSourceRouting scope, String bindingId, String sql) {
+        var selected = requireBound(bound(candidatePaths(scope), gateway::discoverBound), bindingId);
+        return gateway.query(selected.path(), List.of(bindingId), bindingId, sql);
     }
 
     private ConsultSession session(String runtimeId) {

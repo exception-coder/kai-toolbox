@@ -7,17 +7,16 @@ import {
   backendEnvironment, createBackendGrant, defaultGrantDate, grantExpiry, isBackendBaseUrl,
   forgetGrantIntent, pendingGrantIntent, rememberGrantIntent,
   revokeBackendGrant, rotateBackendGrant,
-  type BackendCredential, type BackendGrant, type BackendManagement,
+  type BackendCredential, type BackendGrant,
 } from '../consultBackendAdmin'
 
 export type GrantAction = { type: 'create' } | { type: 'rotate' | 'revoke'; grant: BackendGrant }
 const control = 'min-h-11 w-full rounded-md border bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
 
 /** A single modal owns both the request and its one-time result. No secret survives unmount. */
-export function ConsultBackendGrantSheet({ owner, action, projects, trigger, onClose, onChanged }: {
+export function ConsultBackendGrantSheet({ owner, action, trigger, onClose, onChanged }: {
   owner: number
   action: GrantAction
-  projects: BackendManagement['projects']
   trigger: HTMLElement | null
   onClose: () => void
   onChanged: () => void
@@ -27,7 +26,6 @@ export function ConsultBackendGrantSheet({ owner, action, projects, trigger, onC
   const intentKey = useRef<string | null>(null)
   const [appId, setAppId] = useState(grant?.appId ?? pending?.input.appId ?? '')
   const [tenantId, setTenantId] = useState(grant?.tenantId ?? pending?.input.tenantId ?? '')
-  const [selected, setSelected] = useState<string[]>(pending?.input.projectIds ?? [])
   const [date, setDate] = useState(() => pending ? new Date(pending.input.expiresAt - new Date(pending.input.expiresAt).getTimezoneOffset() * 60000).toISOString().slice(0, 10) : defaultGrantDate())
   const [baseUrl, setBaseUrl] = useState(() => window.location.origin)
   const [busy, setBusy] = useState(false)
@@ -43,7 +41,7 @@ export function ConsultBackendGrantSheet({ owner, action, projects, trigger, onC
   const expiresAt = grantExpiry(date)
   const valid = /^[A-Za-z0-9_.:-]{1,100}$/.test(appId) && /^[A-Za-z0-9_.:-]{1,100}$/.test(tenantId)
     && Number.isFinite(expiresAt) && expiresAt > Date.now() && expiresAt < Date.now() + 366 * 86400000
-    && selected.length <= 8 && isBackendBaseUrl(baseUrl)
+    && isBackendBaseUrl(baseUrl)
 
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
 
@@ -74,7 +72,7 @@ export function ConsultBackendGrantSheet({ owner, action, projects, trigger, onC
       } else {
         let result: BackendCredential
         if (action.type === 'create') {
-          const input = { appId, tenantId, projectIds: selected, expiresAt }
+          const input = { appId, tenantId, projectIds: pending?.input.projectIds ?? [], expiresAt }
           try { intentKey.current = rememberGrantIntent(owner, input) }
           catch { setError('浏览器无法保存颁发请求标识，尚未提交授权。请检查浏览器存储设置。'); return }
           result = await createBackendGrant(input, intentKey.current)
@@ -132,15 +130,8 @@ export function ConsultBackendGrantSheet({ owner, action, projects, trigger, onC
           <label className="block space-y-2 text-sm">凭据到期日<input type="date" className={control} aria-label="凭据到期日" value={date} disabled={busy} onChange={event => setDate(event.target.value)} required /></label>
           <label className="block space-y-2 text-sm">交付给应用的 Forge 地址<input type="url" className={control} aria-label="Forge 地址" value={baseUrl} disabled={busy} onChange={event => setBaseUrl(event.target.value)} required />
             <span className="block text-xs leading-5 text-muted-foreground">填写可访问的站点根地址。同机可用实际后端回环地址，跨机器须用可信 HTTPS；本项只生成交付配置，不改变服务地址。</span></label>
-          {grant ? <p className="text-xs leading-5 text-muted-foreground">保留原企业、项目范围和任务归属。确认轮换后，旧密钥和旧票据立即失效，请同步更新接入应用。</p>
-            : <fieldset disabled={busy} className="space-y-2"><legend className="mb-2 text-sm">允许引用源码的项目（最多 8 个）</legend>
-              <p className="text-xs leading-5 text-muted-foreground">不选项目可先分析调用方资料；不会自动授权 ERP、数据库或 Web 账号。</p>
-              <div className="max-h-56 overflow-y-auto">{projects.map(project => <label key={project.id} className="flex min-h-11 items-center gap-3 border-b py-2 text-sm">
-                <input type="checkbox" checked={selected.includes(project.id)} disabled={!selected.includes(project.id) && selected.length >= 8}
-                  onChange={event => setSelected(values => event.target.checked ? [...values, project.id] : values.filter(id => id !== project.id))} />
-                <span className="min-w-0 break-all">{project.name}<span className="block text-xs text-muted-foreground">{project.id}</span></span></label>)}
-                {!projects.length && <p className="py-3 text-xs text-muted-foreground">暂无可授权项目，可以先不授权源码。</p>}</div>
-            </fieldset>}
+          {grant ? <p className="text-xs leading-5 text-muted-foreground">保留原企业和任务归属。确认轮换后，旧密钥和旧票据立即失效，请同步更新接入应用。</p>
+            : <p className="text-xs leading-5 text-muted-foreground">凭据生效后，应用可直接使用业务咨询的可见系统和已绑定的只读资源。</p>}
           {!valid && <p className="text-xs leading-5 text-muted-foreground">标识限字母、数字及 _ . : -；有效期须在未来一年内；地址应为 HTTPS 或本机回环 HTTP。</p>}
         </form>}
         {busy && <p role="status" className="text-sm">正在提交，请等待本次结果，避免重复颁发。</p>}

@@ -46,11 +46,11 @@ it('does not query management data for ordinary users', () => {
 
 it('issues once, copies private configuration and clears the only secret without caching it', async () => {
   mount(); const dialog = await createForm()
-  fireEvent.click(within(dialog).getByRole('checkbox', { name: /ERP/ }))
+  expect(within(dialog).queryByRole('checkbox', { name: /ERP/ })).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: '确认颁发' }))
   const result = await screen.findByLabelText('本次私有配置')
   expect((result as HTMLTextAreaElement).value).toContain('FORGE_CLIENT_SECRET=private-one-time-secret')
-  expect(createBackendGrant).toHaveBeenCalledWith(expect.objectContaining({ projectIds: ['erp'], appId: 'yoooni-agent', tenantId: 'tenant-test' }), expect.any(String))
+  expect(createBackendGrant).toHaveBeenCalledWith(expect.objectContaining({ projectIds: [], appId: 'yoooni-agent', tenantId: 'tenant-test' }), expect.any(String))
   expect(client.getMutationCache().getAll()).toHaveLength(0)
   expect(JSON.stringify(client.getQueryCache().getAll().map(q => q.state.data))).not.toContain(issued.clientSecret)
   expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain(issued.clientSecret)

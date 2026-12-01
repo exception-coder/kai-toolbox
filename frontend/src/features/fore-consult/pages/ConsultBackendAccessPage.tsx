@@ -43,7 +43,9 @@ function AccessManagement({ owner }: { owner: number }) {
         <ul aria-label="应用授权列表" className="divide-y border-t">{management.data.clients.map(grant => <li key={grant.clientId} className="space-y-3 py-5">
           <div className="flex flex-wrap items-start justify-between gap-4"><div className="min-w-0 space-y-1"><h2 className="break-all text-sm font-semibold">{grant.appId}</h2><p className="break-all text-xs text-muted-foreground">企业 {grant.tenantId}</p></div><span className={`text-xs ${grant.status === 'ACTIVE' ? 'text-foreground' : 'text-muted-foreground'}`}>{({ ACTIVE: '有效', EXPIRED: '已过期', REVOKED: '已撤销' })[grant.status]} · v{grant.version}</span></div>
           <p className="break-all font-mono text-xs text-muted-foreground">{grant.clientId}</p>
-          <p className="break-words text-xs leading-6 text-muted-foreground">项目范围：{grant.projectIds.length ? grant.projectIds.map(id => management.data!.projects.find(project => project.id === id)?.name ?? id).join('、') : '仅调用方资料，无源码授权'}</p>
+          <p className="break-words text-xs leading-6 text-muted-foreground">项目范围：{grant.inheritsConsultProjects
+            ? '沿用业务咨询的可见系统及只读资源绑定'
+            : grant.projectIds.length ? grant.projectIds.map(id => management.data!.projects.find(project => project.id === id)?.name ?? id).join('、') : '仅调用方资料，无源码授权'}</p>
           <p className="text-xs leading-6 text-muted-foreground">到期 {new Date(grant.expiresAt).toLocaleString()}<br />最近变更 {new Date(grant.changedAt).toLocaleString()} · 操作人 ID {grant.changedBy}</p>
           {grant.status !== 'REVOKED' && <div className="flex flex-wrap gap-3"><Button className="min-h-11" variant="outline" onClick={event => begin({ type: 'rotate', grant }, event.currentTarget)}><KeyRound />轮换 / 续期</Button><Button className="min-h-11" variant="ghost" onClick={event => begin({ type: 'revoke', grant }, event.currentTarget)}>撤销授权</Button></div>}
         </li>)}</ul>
@@ -51,6 +53,6 @@ function AccessManagement({ owner }: { owner: number }) {
         <p className="pb-4 text-xs leading-6 text-muted-foreground">密钥只在颁发或轮换成功后展示一次，列表无法找回明文。轮换保留原任务归属；撤销后重新创建的凭据不会继承旧任务。</p>
       </>}
     </div>
-    {action && management.data && <ConsultBackendGrantSheet owner={owner} action={action} projects={management.data.projects} trigger={trigger.current} onClose={() => setAction(null)} onChanged={() => { void management.refetch() }} />}
+    {action && management.data && <ConsultBackendGrantSheet owner={owner} action={action} trigger={trigger.current} onClose={() => setAction(null)} onChanged={() => { void management.refetch() }} />}
   </main>
 }

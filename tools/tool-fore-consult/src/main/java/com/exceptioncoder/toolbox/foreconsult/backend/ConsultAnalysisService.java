@@ -223,7 +223,7 @@ public class ConsultAnalysisService {
 
     private void authorize(ConsultBackendStore.Client client, ConsultAnalysisInput input) {
         if (!client.tenantId().equals(input.tenantId())) throw new ConsultBackendException(403, "TENANT_NOT_ALLOWED", "企业不在应用授权范围", false);
-        if (!auth.projectIds(client).containsAll(input.systemIds())) throw new ConsultBackendException(403, "PROJECT_NOT_ALLOWED", "项目不在应用授权范围", false);
+        if (!auth.effectiveProjectIds().containsAll(input.systemIds())) throw new ConsultBackendException(403, "PROJECT_NOT_ALLOWED", "项目不在业务咨询可见范围", false);
         auth.validateProjects(input.systemIds());
     }
 
@@ -232,7 +232,8 @@ public class ConsultAnalysisService {
         if (images.images().isEmpty() || !input.evidenceRefs().isEmpty() || !model.screenshotLookupEnabled(client.id())) {
             return List.of();
         }
-        var granted = auth.projectIds(auth.active(client.id()));
+        auth.active(client.id());
+        var granted = auth.effectiveProjectIds();
         return input.systemIds().isEmpty() ? granted
                 : input.systemIds().stream().filter(granted::contains).toList();
     }

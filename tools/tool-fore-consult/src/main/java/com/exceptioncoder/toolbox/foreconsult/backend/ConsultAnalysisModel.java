@@ -88,11 +88,13 @@ public class ConsultAnalysisModel {
         if (runner == null || !runner.supportedEngines().contains("codex") || selected.model() == null || selected.model().isBlank() || selected.codexHome() == null || selected.codexHome().isBlank())
             throw new ConsultBackendException(503, "ANALYSIS_NOT_CONFIGURED", "咨询分析引擎或默认账号尚未配置", true);
         if (persistPolicyVersion) { store.policyVersion(taskId, selected.version()); }
+        var owner = client != null || input.externalUserId() == null ? client
+                : store.client(store.task(taskId).orElseThrow().clientId()).orElseThrow();
+        var granted = owner == null ? List.<String>of() : sourceScope.projectsFor();
         ConsultBackendStore.ExternalSession conversation = null;
         if (input.externalUserId() != null) {
-            var task = store.task(taskId).orElseThrow();
-            var owner = client == null ? store.client(task.clientId()).orElseThrow() : client;
-            conversation = store.externalSession(owner, input, selected.codexHome(), selected.model());
+            conversation = store.externalSession(owner, input, selected.codexHome(), selected.model(),
+                    sourceScope.conversationScope(granted), sourceScope.canUpgradeLegacyScope(owner, granted));
             if (!conversation.codexHome().equals(selected.codexHome())) {
                 throw new ConsultBackendException(409, "EXTERNAL_SESSION_ACCOUNT_CHANGED", "咨询账号已变更，不能用其他账号接续原生线程", false);
             }
@@ -193,8 +195,14 @@ public class ConsultAnalysisModel {
                         """;
             }
         }
-        try (var lease = client == null ? null : sourceScope.open(taskId, client, input)) {
+        try (var lease = owner == null ? null : sourceScope.open(taskId, owner, input, granted)) {
             var source = lease == null ? null : lease.source();
+            if (lease != null) {
+                lease.verifyCurrent();
+            }
+            if (source != null) {
+                instruction += "\n需要核对实际单据或页面时，按需使用 consult_resources、consult_resource_query 或 consult_web 查范围内已绑定的资源。先自行核对系统、环境和业务标识，直接用业务语言回答。";
+            }
             var request = new AgentOneShotRunner.ExecutionRequest(instruction, data, null,
                     conversation == null ? selected.model() : conversation.model(), "codex",
                     null, null, null, null, selected.codexHome(), source == null ? AgentOneShotRunner.TOOL_POLICY_DISABLED

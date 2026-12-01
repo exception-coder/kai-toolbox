@@ -30,9 +30,15 @@ public class ConsultAnalysisSourceScope {
         this.signatures = signatures;
     }
 
-    Lease open(String taskId, ConsultBackendStore.Client client, ConsultAnalysisInput input) {
-        var granted = auth.projectIds(client);
+    List<String> projectsFor() {
+        return auth.effectiveProjectIds();
+    }
+
+    Lease open(String taskId, ConsultBackendStore.Client client, ConsultAnalysisInput input, List<String> granted) {
         var ids = input.systemIds().isEmpty() ? granted : input.systemIds();
+        if (!granted.containsAll(ids)) {
+            throw new ConsultBackendException(403, "PROJECT_NOT_ALLOWED", "项目不在当前咨询范围", false);
+        }
         if (input.externalUserId() != null) {
             auth.validateProjects(granted);
         }
@@ -40,7 +46,9 @@ public class ConsultAnalysisSourceScope {
             return new Lease(null);
         }
         String runtimeId = "external-" + taskId;
-        if (active.putIfAbsent(runtimeId, new Grant(client.id(), client.version(), List.copyOf(ids))) != null) {
+        var historyProjects = input.externalUserId() == null ? ids : granted;
+        if (active.putIfAbsent(runtimeId, new Grant(client.id(), client.version(), List.copyOf(ids),
+                List.copyOf(historyProjects))) != null) {
             throw new IllegalStateException("咨询分析源码范围已激活");
         }
         return new Lease(new AgentOneShotRunner.ConsultSource(runtimeId, signatures.issue(runtimeId)));
@@ -48,15 +56,18 @@ public class ConsultAnalysisSourceScope {
 
     public ConsultSourceRouting resolve(String runtimeId, String projectId, String requestedPath) {
         var grant = active.get(runtimeId);
-        if (grant == null || auth.active(grant.clientId()).version() != grant.version()) {
+        var client = grant == null ? null : auth.active(grant.clientId());
+        if (client == null || client.version() != grant.version()
+                || !auth.effectiveProjectIds().containsAll(grant.historyProjects())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "咨询分析源码授权已失效");
         }
-        auth.validateProjects(grant.projects());
-        var projects = catalog.list(false).stream()
+        auth.validateProjects(grant.historyProjects());
+        var eligible = catalog.list(false).stream()
                 .filter(project -> grant.projects().contains(project.id()) && project.available() && !project.excluded())
                 .filter(project -> projectAccess.allowed(Path.of(project.path())))
                 .map(project -> new ConsultSourceRouting.Project(project.id(), project.name(), project.name(), project.path()))
                 .toList();
+        var projects = grant.projects().stream().flatMap(id -> eligible.stream().filter(project -> project.id().equals(id))).toList();
         String focus = projects.size() == 1 ? projects.getFirst().id() : null;
         if (projectId != null || requestedPath != null) {
             var selected = projects.stream().filter(project -> project.id().equals(projectId == null ? focus : projectId))
@@ -68,7 +79,15 @@ public class ConsultAnalysisSourceScope {
         return new ConsultSourceRouting(true, focus, projects, null, null, null);
     }
 
-    private record Grant(String clientId, long version, List<String> projects) {}
+    String conversationScope(List<String> projects) {
+        return "consult:" + String.join(",", projects.stream().sorted().toList());
+    }
+
+    boolean canUpgradeLegacyScope(ConsultBackendStore.Client client, List<String> projects) {
+        return projects.containsAll(auth.projectIds(client));
+    }
+
+    private record Grant(String clientId, long version, List<String> projects, List<String> historyProjects) {}
 
     final class Lease implements AutoCloseable {
         private final AgentOneShotRunner.ConsultSource source;

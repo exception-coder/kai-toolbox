@@ -37,14 +37,17 @@ public class ConsultResourceController {
     public List<ReadonlyResourceGateway.Entry> discover(@PathVariable String runtimeId,
             @RequestHeader(value = "X-Consult-Resource-Token", required = false) String token) {
         access.require(runtimeId, token);
-        return service.discover(runtimeId);
+        return runtimeId.startsWith("external-") ? service.discover(analysisSource.resolve(runtimeId, null, null))
+                : service.discover(runtimeId);
     }
 
     @PostMapping("/sessions/{runtimeId}/query")
     public Object query(@PathVariable String runtimeId, @RequestBody Query request,
                         @RequestHeader(value = "X-Consult-Resource-Token", required = false) String token) {
         access.require(runtimeId, token);
-        return service.query(runtimeId, request.bindingId(), request.sql());
+        return runtimeId.startsWith("external-")
+                ? service.query(analysisSource.resolve(runtimeId, null, null), request.bindingId(), request.sql())
+                : service.query(runtimeId, request.bindingId(), request.sql());
     }
     public record Query(String bindingId, String sql) { }
 
@@ -52,7 +55,8 @@ public class ConsultResourceController {
     public Object webResources(@PathVariable String runtimeId,
             @RequestHeader(value = "X-Consult-Resource-Token", required = false) String token) {
         access.require(runtimeId, token);
-        return service.webResources(runtimeId);
+        return runtimeId.startsWith("external-") ? service.webResources(analysisSource.resolve(runtimeId, null, null))
+                : service.webResources(runtimeId);
     }
 
     @PostMapping("/sessions/{runtimeId}/web")
@@ -60,7 +64,8 @@ public class ConsultResourceController {
             @jakarta.validation.Valid @RequestBody com.exceptioncoder.toolbox.common.resource.WebResourceGateway.Request request,
             @RequestHeader(value = "X-Consult-Resource-Token", required = false) String token) {
         access.require(runtimeId, token);
-        return service.webPage(runtimeId, request);
+        return runtimeId.startsWith("external-") ? service.webPage(runtimeId, analysisSource.resolve(runtimeId, null, null), request)
+                : service.webPage(runtimeId, request);
     }
 
     @GetMapping("/sessions/{runtimeId}/source-routing")

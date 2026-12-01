@@ -119,7 +119,8 @@ test('consultation inherits native site capabilities without bypassing read-only
   assert.match(CONSULT_READONLY_PROMPT, /不要求先填写“我的系统账号”/)
   assert.match(CONSULT_READONLY_PROMPT, /不自动持久保存密码或Cookie/)
   assert.match(CONSULT_READONLY_PROMPT, /修改业务数据仍禁止/)
-  assert.match(CONSULT_READONLY_PROMPT, /数据库只通过consult_resources/)
+  assert.match(CONSULT_READONLY_PROMPT, /consult_resources[^。]+consult_resource_query只读查询/)
+  assert.match(CONSULT_READONLY_PROMPT, /禁止回退旧独立连接/)
 })
 
 test('exposes resource tools and static schema tools without any legacy database', () => {

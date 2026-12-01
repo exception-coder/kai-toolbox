@@ -3,6 +3,8 @@ package com.exceptioncoder.toolbox.foreconsult.backend;
 import com.exceptioncoder.toolbox.common.auth.web.AuthContext;
 import com.exceptioncoder.toolbox.common.project.ProjectAccess;
 import com.exceptioncoder.toolbox.common.project.ProjectCatalog;
+import com.exceptioncoder.toolbox.foreconsult.domain.ConsultSourceRouting;
+import com.exceptioncoder.toolbox.foreconsult.service.ConsultSourceRoutingService;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
@@ -20,6 +22,7 @@ import org.springframework.stereotype.Service;
 /** Separate application authority: never mints a platform user or accepts a caller-selected owner. */
 @Service
 public class ConsultBackendAuth {
+    private final ConsultSourceRoutingService consultRouting;
     private final ConsultBackendStore store;
     private final ProjectCatalog projects;
     private final ProjectAccess access;
@@ -32,9 +35,11 @@ public class ConsultBackendAuth {
     private final java.util.Map<String, long[]> requestWindows = new java.util.HashMap<>();
 
     public ConsultBackendAuth(ConsultBackendStore store, ProjectCatalog projects, ProjectAccess access, ObjectMapper mapper,
+            ConsultSourceRoutingService consultRouting,
             @Value("${toolbox.fore-consult.backend.enabled:false}") boolean enabled,
             @Value("${toolbox.auth.enabled:false}") boolean authEnabled) {
         this.store = store; this.projects = projects; this.access = access; this.mapper = mapper;
+        this.consultRouting = consultRouting;
         this.enabled = enabled; this.authEnabled = authEnabled;
     }
 
@@ -57,7 +62,8 @@ public class ConsultBackendAuth {
     }
 
     public record ClientView(String clientId, String appId, String tenantId, List<String> projectIds,
-                             long version, String status, long expiresAt, String changedBy, long changedAt) {}
+                             long version, String status, long expiresAt, String changedBy, long changedAt,
+                             boolean inheritsConsultProjects) {}
     public record ProjectOption(String id, String name) {}
     public record ManagementView(boolean enabled, List<ClientView> clients, List<ProjectOption> projects, boolean truncated) {}
 
@@ -67,10 +73,12 @@ public class ConsultBackendAuth {
         if (search.length() > 100) throw ConsultBackendException.invalid("搜索内容最多 100 字符");
         var rows = store.clients(search);
         long now = System.currentTimeMillis();
+        var effectiveIds = effectiveProjectIds();
         var clients = rows.stream().limit(200).map(c -> new ClientView(c.id(), c.appId(), c.tenantId(),
-                readProjectIds(c.projects()), c.version(), !c.enabled() ? "REVOKED" : c.expiresAt() <= now ? "EXPIRED" : "ACTIVE",
-                c.expiresAt(), c.changedBy(), c.changedAt())).toList();
-        var options = projects.list(false).stream().filter(p -> p.available() && !p.excluded() && access.allowed(Path.of(p.path())))
+                effectiveIds, c.version(), !c.enabled() ? "REVOKED" : c.expiresAt() <= now ? "EXPIRED" : "ACTIVE",
+                c.expiresAt(), c.changedBy(), c.changedAt(),
+                true)).toList();
+        var options = consultRouting.candidates().stream()
                 .map(p -> new ProjectOption(p.id(), p.name())).toList();
         return new ManagementView(enabled, clients, options, rows.size() > 200);
     }
@@ -85,10 +93,6 @@ public class ConsultBackendAuth {
         if (request == null) throw ConsultBackendException.invalid("缺少授权内容");
         identifier(request.appId(), "appId"); identifier(request.tenantId(), "tenantId");
         validateExpiry(request.expiresAt());
-        if (request.projectIds() != null && request.projectIds().stream().anyMatch(java.util.Objects::isNull)) throw ConsultBackendException.invalid("项目列表不得含空项");
-        var ids = request.projectIds() == null ? List.<String>of() : List.copyOf(request.projectIds());
-        if (ids.size() > 8 || ids.stream().distinct().count() != ids.size()) throw ConsultBackendException.invalid("最多授权 8 个不重复项目");
-        validateProjects(ids);
         if (intentKey != null && !intentKey.matches("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"))
             throw ConsultBackendException.invalid("Idempotency-Key 必须为 UUID");
         String clientId = "fca_" + (intentKey == null ? UUID.randomUUID()
@@ -96,13 +100,11 @@ public class ConsultBackendAuth {
                 .toString().replace("-", "");
         if (store.client(clientId).isPresent())
             throw new ConsultBackendException(409, "CREDENTIAL_ALREADY_ISSUED", "本次颁发已完成，密钥不能再次读取。请刷新列表核对应用，遗失密钥请显式轮换", false);
-        try {
-            String secret = randomValue();
-            var client = new ConsultBackendStore.Client(clientId, request.appId(), request.tenantId(),
-                    hash(secret), mapper.writeValueAsString(ids), 1, true, request.expiresAt());
-            store.insertClient(client, actor);
-            return credential(client, secret, 1);
-        } catch (com.fasterxml.jackson.core.JsonProcessingException error) { throw new IllegalStateException("无法保存应用授权", error); }
+        String secret = randomValue();
+        var client = new ConsultBackendStore.Client(clientId, request.appId(), request.tenantId(),
+                hash(secret), "[]", 1, true, request.expiresAt());
+        store.insertClient(client, actor);
+        return credential(client, secret, 1);
     }
 
     public Credential rotate(String id) { return rotate(id, null); }
@@ -163,6 +165,10 @@ public class ConsultBackendAuth {
 
     public List<String> projectIds(ConsultBackendStore.Client client) {
         return readProjectIds(client.projects());
+    }
+
+    public List<String> effectiveProjectIds() {
+        return consultRouting.candidates().stream().map(ConsultSourceRouting.Project::id).toList();
     }
 
     private List<String> readProjectIds(String projects) {

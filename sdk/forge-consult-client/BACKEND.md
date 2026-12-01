@@ -62,7 +62,7 @@ images 可省略，本地路径相对案例文件，图片按数组顺序传入�
 
 提交响应未知后再次执行会先按原 requestId 查回，只有明确 TASK_NOT_FOUND 才用原输入原键提交；上传同样复用原检查点。不会自动更换键或重试失败终态。截止后保留在途任务，CLI 退出 2，成功结果及合同检查通过退出 0，失败或合同问题退出 1；人工效果尚未评审不影响通信结果退出码。终态回放直接读回本轮检查点，不重新调用模型。输出目录有独占 `replay.lock`，并发执行会拒绝；若进程被强制终止留下锁，确认其中 PID 已结束且无回放运行后再移除该锁并恢复，不能只按锁年龄判断。
 
-分析上下文以本次请求为准。`conversationId` 关联问题，历史问答由调用方通过 `recentContext` 提供；`systemIds` 限定授权项目，源码和文档片段由 `evidenceRefs` 明确引用。当前分析执行禁用工具。回答规则要求结合当前描述、上下文、报错、业务资料和原图理解诉求，采用有明确先后关系的最新纠正，避免重复索取已提供的信息或无新依据地重复失败操作。业务经验按系统和条件适用，无法消解的证据冲突保留为未知项，必要建议说明具体对象与动作。规则装配及合同测试不证明真实模型回答已达标，仍需用 ITCS 实际请求、原始响应和业务认可答案回放验收。
+未提供 `externalUserId` 时以本次请求和 `recentContext` 为上下文；`conversationId` 用于调用方关联问题。Forge 可按需使用业务咨询的源码、只读数据库和站点资源。`systemIds` 和 `evidenceRefs` 都可用于提供定向线索。回答规则要求结合当前描述、上下文、报错、业务资料和原图理解诉求，采用有明确先后关系的最新纠正，避免重复索取已提供的信息或无新依据地重复失败操作。业务经验按系统和条件适用，无法消解的证据冲突保留为未知项，必要建议说明具体对象与动作。规则装配及合同测试不证明真实模型回答已达标，仍需用 ITCS 实际请求、原始响应和业务认可答案回放验收。
 
 适用：`yoooni-agent` 的 IT 客服伙伴，及管理员明确授权的其他应用。SDK 版本 `@kai/forge-consult-client@0.5.0`，Node.js 22+；任何后端语言也可按 HTTP 合同调用。机器合同见 [OpenAPI](openapi-backend.yaml)。
 
@@ -83,7 +83,7 @@ yoooni-agent：飞书消息入库 → DeepSeek 判断 → 建问题并保存 req
 
 Forge 不发送飞书消息，不修改业务数据。目标引擎复用 `AgentOneShotRunner`，默认模型和账号来自现有业务咨询 `/api/fore-consult/model-policy`，每个任务实际执行前读取并记录配置版本，运行期间固定。
 
-每个任务独立分析，`conversationId` 是调用方关联标识，**不自动接续完整聊天或复用他人的原生线程**。传入必要近期上下文即可。依据来自：调用方描述、错误文字、附件提取文字、应用身份上传的原图，以及显式提供的获准源码引用；经管理员按应用启用后可在授权项目定向检索截图线索，没有自主全库检索、数据库查询、Web 登录或回调。没有独立源码证据时结果明确提示缺口，不能宣称已核验现场或数据库。
+提供 `externalUserId` 时可接续同一应用和企业下的业务用户线程。`conversationId` 仅用于调用方关联。Forge 可结合输入、原图及业务咨询可见系统的只读工具主动查证。平台已绑定站点可用，个人登录与原生桌面权限仍随各自会话。查不到的事实会说明缺口。
 
 ## 管理员申请与安全交付
 
@@ -93,23 +93,23 @@ Forge 不发送飞书消息，不修改业务数据。目标引擎复用 `AgentO
 
 页面支持搜索应用/企业/clientId，查看授权范围、状态、到期和最近变更，颁发、轮换/续期及撤销。颁发或轮换后，密钥仅当次显示，可复制/下载包含四个 `FORGE_*` 变量的服务端私有配置；请按接入方实际可访问地址填写 Base URL。遗失密钥需显式轮换，列表不能找回明文。页面颁发使用 UUID `Idempotency-Key` 并保留非敏感草稿及请求标识，刷新后相同申请不重复颁发；已完成的键返回 `409 CREDENTIAL_ALREADY_ISSUED`，应查看现有记录并按需轮换。此请求头为可选扩展，原 API 仍允许为同一应用/企业显式颁发多组独立凭据。
 
-授权管理可在分析开关关闭时先行准备，仍要求现有管理员身份和平台认证开启。分析换票/执行继续受 `FORGE_CONSULT_BACKEND_ENABLED` 控制，页面不写部署开关、不自动重启服务。需要改变项目或企业范围时，撤销后重新颁发；新 clientId 不继承旧任务。首次开通和后续轮换仍可沿用下述 API。
+授权管理可在分析开关关闭时先行准备，仍要求现有管理员身份和平台认证开启。分析换票/执行继续受 `FORGE_CONSULT_BACKEND_ENABLED` 控制，页面不写部署开关、不自动重启服务。需要改变企业范围时，撤销后重新颁发；新 clientId 不继承旧任务。首次开通和后续轮换仍可沿用下述 API。
 
 1. 管理员通过现有 Forge 登录取得自己的管理员 Token；应用无需该 Token，更不需要管理员密码。部署设置 `FORGE_CONSULT_BACKEND_ENABLED=true`，保持 `toolbox.auth.enabled=true`；后端加载须按项目规则单独确认重启。
-2. 管理员从现有 ProjectCatalog 确定可授权的稳定项目 ID。`ERP/SRM/PLM` 等名称不能直接当作授权 ID。`projectIds: []` 可只分析调用方资料。
+2. 凭据直接使用 Forge 业务咨询可见系统。首次申请可省略 `projectIds`，旧签发请求保留该字段亦可。
 3. 管理员 `POST /api/fore-consult/backend-clients`，使用 `Authorization: Bearer <管理员Token>`，JSON 示例：
 
    ```json
-   {"appId":"yoooni-agent","tenantId":"company-test","projectIds":[],"expiresAt":1800000000000}
+   {"appId":"yoooni-agent","tenantId":"company-test","expiresAt":1800000000000}
    ```
 
    `expiresAt` 是毫秒时间戳，必须在未来且不超过一年；示例日期需要按实际申请时间替换。返回 `clientId/clientSecret/appId/tenantId/expiresAt/version`；256 位随机 `clientSecret` 只在本次响应提供，数据库只保存摘要。响应 `Cache-Control: no-store`。保存管理员申请单和 clientId，凭据走密码管理器或现有 Secret 管理，不发到群、飞书正文、源码或日志。
 4. 应用后端配置 `FORGE_BASE_URL`、`FORGE_CLIENT_ID`、`FORGE_CLIENT_SECRET`、`FORGE_TENANT_ID`；密钥由 Secret 管理注入，不需凭据文件。身份与中台目录服务的凭据不同。
-5. 轮换：管理员 `POST /api/fore-consult/backend-clients/{clientId}/rotate`，仅返回一次新 secret；可附 JSON `{"expiresAt":新的毫秒时间戳}` 续期未撤销的授权（包括已到期授权，仍限未来一年以内），不改变企业或项目范围。旧 secret 和旧短期票据立即失效；更新应用 Secret，SDK 调用 `resetAuthentication()` 后重新换票。原任务仍属于相同 clientId。撤销使用 `POST .../{clientId}/revoke`，不可用旧凭据重新启用；重新授权需另建凭据。
+5. 轮换：管理员 `POST /api/fore-consult/backend-clients/{clientId}/rotate`，仅返回一次新 secret；可附 JSON `{"expiresAt":新的毫秒时间戳}` 续期未撤销的授权（包括已到期授权，仍限未来一年以内），保留企业和任务归属。旧 secret 和旧短期票据立即失效；更新应用 Secret，SDK 调用 `resetAuthentication()` 后重新换票。原任务仍属于相同 clientId。撤销使用 `POST .../{clientId}/revoke`，不可用旧凭据重新启用；重新授权需另建凭据。
 
 Base URL 须为站点根，例如 `https://forge-test.example.com`（占位，非真实地址）。反向代理必须使用 TLS 并保留 Authorization。此 HTTP 后端调用不需要浏览器 CORS/WSS 配置。宿主默认 JWT whitelist 已精确包含 `/api/fore-consult/v1/token`、`/api/fore-consult/v1/analysis-tasks` 及其子路由，以及 `/api/fore-consult/v1/attachments` 及子路由；这些接口始终独立验证应用凭据，不是匿名开放。部署如覆盖 whitelist 或给整个咨询路径配置 ADMIN-only，须精确恢复专用路由的应用认证，不得放开其余接口。
 
-管理员元数据接口：`GET /api/fore-consult/backend-clients?q=...`，返回 `{enabled,clients,projects,truncated}`，最多 200 条并支持按应用、企业或 clientId 搜索（最多 100 字符）。clients 只含 clientId、appId、tenantId、projectIds、version、status（ACTIVE/EXPIRED/REVOKED）、expiresAt、changedBy、changedAt；projects 为可授权的 `{id,name}`，不返回路径。无 secret、摘要或票据。响应 no-store，普通用户和应用票据均拒绝，最近变更不是完整审计历史。管理与分析开关分别反映实际启动配置，页面入口准备不代表已部署或真实模型联调完成。
+管理员元数据接口：`GET /api/fore-consult/backend-clients?q=...`，返回 `{enabled,clients,projects,truncated}`，最多 200 条并支持按应用、企业或 clientId 搜索（最多 100 字符）。clients 只含 clientId、appId、tenantId、projectIds、version、status（ACTIVE/EXPIRED/REVOKED）、expiresAt、changedBy、changedAt、inheritsConsultProjects；projects 为业务咨询可见的 `{id,name}`，不返回路径。无 secret、摘要或票据。响应 no-store，普通用户和应用票据均拒绝，最近变更不是完整审计历史。管理与分析开关分别反映实际启动配置，页面入口准备不代表已部署或真实模型联调完成。
 
 ## 认证
 
@@ -151,7 +151,7 @@ JSON 不接受未知字段。请求体最多 192KiB，解析后最多 100000 字
 | `description` | 必填，非空，最多 12000 字符 |
 | `recentContext` | 可选，最多 10 条，每条非空、最多 2000 字符 |
 | `classification` | 可选 `{decision,reason}`，decision 为 `IT/NOT_IT/UNKNOWN`，reason 非空、最多 2000 字符；仅作为待核实输入 |
-| `systemIds` | 可选，最多 8 个不重复、已授权且可用的 ProjectCatalog 稳定 ID；单 ID 同 tenantId 格式 |
+| `systemIds` | 可选，最多 8 个不重复且业务咨询可见的 ProjectCatalog 稳定 ID；单 ID 同 tenantId 格式 |
 | `errorText` | 可选，最多 12000 字符 |
 | `attachmentIds` | 可选，最多 5 个不重复的不透明上传图片 ID，合计 20MiB；不能混用员工 SDK 附件 ID |
 | `replyMode` | 可选 `CALLER/FORGE`；省略为旧 CALLER 行为，FORGE 要求直接返回恰好三条候选 |
@@ -272,7 +272,7 @@ URL 仍为 `/api/fore-consult/v1`。纯文字旧请求不改字段，仍返回 `
 
 ### 外部截图查证（待部署和真实回放）
 
-Forge 服务端配置 `toolbox.fore-consult.backend.screenshot-source-client-ids`，填写允许自动查证的 Client ID，多个用逗号分隔，默认空。授权仍取自现有应用项目授权。同步和异步原图分析均支持，现有请求和结果格式保持兼容。ITCS 可提供已知控件（`fieldLabel` 或 `controlLabel`）、页面标题（`pageTitle`）、菜单（`menuName`）或 `errorText`。提供 `systemIds` 可缩小查找范围，未提供时仅在应用授权项目内查找。无需提交源码引用或仓库凭据。
+Forge 服务端配置 `toolbox.fore-consult.backend.screenshot-source-client-ids`，填写允许自动查证的 Client ID，多个用逗号分隔，默认空。该配置只控制图片的额外预定位步骤，常规模型查证直接使用业务咨询工具。同步和异步原图分析均支持，现有请求和结果格式保持兼容。ITCS 可提供已知控件（`fieldLabel` 或 `controlLabel`）、页面标题（`pageTitle`）、菜单（`menuName`）或 `errorText`。提供 `systemIds` 可缩小查找范围，未提供时按业务咨询可见系统排序查找。无需提交源码引用或仓库凭据。
 
 仅询问截图可见状态时，直接进入原图分析。规则类问题先使用已有页面名称、报错或问题中引用的控件原文。两条独立线索在同一源码片段命中时可省去额外的图片识别。自动检索优先按 UTF-8 读取，校验失败时仅接受含精确汉字线索匹配的 GBK/GB18030 源码。候选源码原文及路径保留在 Forge，结果只提供 `SERVER_SCREENSHOT_SOURCE` 证据标记。未找到或超过预算时，按已有证据返回。图片状态和源码规则可以支持不同层次的结论，当前单据状态与权限仍需其他可核验证据。真实 ITCS 质量与耗时待回放。
 

@@ -197,7 +197,7 @@ paths:
         default: { $ref: '#/components/responses/Failure' }
     post:
       operationId: provisionConsultBackendClient
-      description: Requires administrator authentication, including when analysis is disabled. A completed administrator/Idempotency-Key intent returns CREDENTIAL_ALREADY_ISSUED without returning the old secret. Independent grants for the same application remain supported.
+      description: Requires administrator authentication, including when analysis is disabled. A completed administrator/Idempotency-Key intent returns CREDENTIAL_ALREADY_ISSUED without returning the old secret. Independent grants for the same application remain supported. Scope follows the systems visible in Forge consultation.
       security: [{ AdministratorBearer: [] }]
       parameters:
         - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid }, description: Stable issuance intent per administrator. Persist before sending and reuse after an unknown response. }
@@ -214,8 +214,8 @@ paths:
                 tenantId: { $ref: '#/components/schemas/Identifier' }
                 projectIds:
                   type: array
-                  maxItems: 8
-                  uniqueItems: true
+                  deprecated: true
+                  description: Accepted from older clients. Project scope comes from Forge consultation.
                   items: { $ref: '#/components/schemas/Identifier' }
                 expiresAt: { type: integer, format: int64, description: Future epoch milliseconds, no more than one year. }
       responses:
@@ -330,7 +330,8 @@ components:
               clientId: { type: string }
               appId: { type: string }
               tenantId: { type: string }
-              projectIds: { type: array, items: { type: string } }
+              projectIds: { type: array, items: { type: string }, description: Project IDs currently visible in Forge consultation. }
+              inheritsConsultProjects: { type: boolean, description: Whether this credential uses the shared consultation system scope. }
               version: { type: integer, format: int64 }
               status: { type: string, enum: [ACTIVE, EXPIRED, REVOKED] }
               expiresAt: { type: integer, format: int64 }
@@ -372,6 +373,7 @@ components:
             reason: { type: string, minLength: 1, maxLength: 2000 }
         systemIds:
           type: array
+          description: Optionally narrow this request to systems visible in Forge consultation.
           maxItems: 8
           uniqueItems: true
           items: { $ref: '#/components/schemas/Identifier' }

@@ -66,7 +66,10 @@ class ConsultBackendIntegrationTest {
         Files.writeString(root.resolve("Print.java"), "class Print {\n  void print() {}\n}\n");
         ProjectCatalog catalog = excluded -> List.of(new ProjectCatalog.Entry("erp", "system", "ERP", root.toString(), directory.toString(), true, false, "registry"));
         ProjectAccess access = path -> !path.getFileName().toString().equals("excluded.java");
-        auth = new ConsultBackendAuth(store, catalog, access, mapper, true, true);
+        var routing = mock(com.exceptioncoder.toolbox.foreconsult.service.ConsultSourceRoutingService.class);
+        when(routing.candidates()).thenReturn(List.of(new com.exceptioncoder.toolbox.foreconsult.domain.ConsultSourceRouting.Project(
+                "erp", "ERP", "ERP", root.toString())));
+        auth = new ConsultBackendAuth(store, catalog, access, mapper, routing, true, true);
         sourceSignatures = new com.exceptioncoder.toolbox.foreconsult.service.ConsultResourceAccess();
         sourceScope = new ConsultAnalysisSourceScope(auth, catalog, access, sourceSignatures);
         evidence = new ConsultAnalysisEvidence(catalog, access);
@@ -262,7 +265,7 @@ class ConsultBackendIntegrationTest {
     }
 
     @Test void disabledAnalysisAllowsAdministratorPreparationButStillRejectsApplicationTokens() {
-        var prepared = new ConsultBackendAuth(store, excluded -> List.of(), path -> true, mapper, false, true);
+        var prepared = new ConsultBackendAuth(store, excluded -> List.of(), path -> true, mapper, mock(com.exceptioncoder.toolbox.foreconsult.service.ConsultSourceRoutingService.class), false, true);
         admin();
         assertThat(prepared.management("").enabled()).isFalse();
         var next = prepared.create(new ConsultBackendAuth.GrantRequest("prepared-app", "tenant-a", List.of(), System.currentTimeMillis() + 86400000));
@@ -360,6 +363,46 @@ class ConsultBackendIntegrationTest {
         assertThat(capture.getValue().systemPrompt()).doesNotContain("点击打印没有反应");
     }
 
+    @Test void allCredentialsUseCurrentConsultationScopeAndContinueExistingUserThread() throws Exception {
+        admin();
+        long expires = System.currentTimeMillis() + 86400000;
+        var enrolled = auth.create(new ConsultBackendAuth.GrantRequest("it-consult-service", "tenant-a", List.of(), expires));
+        var other = auth.create(new ConsultBackendAuth.GrantRequest("other-client", "tenant-a", List.of("former-project"), expires));
+        AuthContext.clear();
+        var itcs = store.client(enrolled.clientId()).orElseThrow();
+        assertThat(store.client(other.clientId()).orElseThrow().projects()).isEqualTo("[]");
+        assertThat(auth.effectiveProjectIds()).containsExactly("erp");
+        var request = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(externalInput("itcs-scope-01", "employee"));
+        request.remove("systemIds");
+        var previous = store.externalSession(itcs, service.parse(request.toString()), "private-account", "model");
+        store.acquireExternalSession(previous, "legacy");
+        store.bindExternalThread(previous.id(), "legacy", "existing-native-thread");
+        store.releaseExternalSession(previous.id(), "legacy");
+        var result = externalResult("REPLY");
+        var resources = mock(com.exceptioncoder.toolbox.foreconsult.service.ConsultResourceService.class);
+        var resourceController = new com.exceptioncoder.toolbox.foreconsult.api.ConsultResourceController(resources, sourceSignatures);
+        org.springframework.test.util.ReflectionTestUtils.setField(resourceController, "analysisSource", sourceScope);
+        when(resources.query(any(com.exceptioncoder.toolbox.foreconsult.domain.ConsultSourceRouting.class),
+                eq("erp-binding"), eq("select 1"))).thenReturn("bound-query");
+        when(runner.runConversation(any(), anyString(), any(), anyList(), any())).thenAnswer(call -> {
+            var execution = call.<AgentOneShotRunner.ExecutionRequest>getArgument(0);
+            var source = execution.consultSource();
+            assertThat(source).isNotNull();
+            assertThat(call.<AgentOneShotRunner.Conversation>getArgument(2).threadId()).isEqualTo("existing-native-thread");
+            assertThat(sourceScope.resolve(source.runtimeId(), null, null).projects()).extracting("id").containsExactly("erp");
+            assertThat(resourceController.query(source.runtimeId(),
+                    new com.exceptioncoder.toolbox.foreconsult.api.ConsultResourceController.Query("erp-binding", "select 1"),
+                    source.token())).isEqualTo("bound-query");
+            return result;
+        });
+        var task = service.submit(itcs, request.toString());
+        service.recover(); service.tick(); awaitTerminal(task.taskId());
+        assertThat(service.get(itcs, task.taskId()).status()).isEqualTo("SUCCEEDED");
+        assertThat(store.findExternalSession(itcs.id(), "tenant-a", "employee").orElseThrow().id()).isEqualTo(previous.id());
+        request.put("requestId", "itcs-scope-02").put("tenantId", "another-tenant");
+        assertThatThrownBy(() -> service.submit(itcs, request.toString())).hasMessageContaining("企业不在");
+    }
+
     @Test void textOnlyAnalysisCanReadGrantedProjectsWithoutInputReferencesAndRevokesScopeAtExit() throws Exception {
         var issued = new java.util.concurrent.atomic.AtomicReference<AgentOneShotRunner.ConsultSource>();
         when(runner.runManaged(any(AgentOneShotRunner.ExecutionRequest.class), anyString())).thenAnswer(call -> {
@@ -451,7 +494,7 @@ class ConsultBackendIntegrationTest {
         assertThatThrownBy(() -> service.submit(principal, input("bounded-9"))).hasMessageContaining("繁忙");
         assertThat(service.cancel(principal, store.request(principal.id(), "bounded-0").orElseThrow().id()).status()).isEqualTo("CANCELLED");
         assertThat(service.submit(principal, input("bounded-9")).status()).isEqualTo("QUEUED");
-        assertThatThrownBy(() -> service.submit(principal, input("unknown-project").replace("\"erp\"", "\"srm\""))).hasMessageContaining("授权范围");
+        assertThatThrownBy(() -> service.submit(principal, input("unknown-project").replace("\"erp\"", "\"srm\""))).hasMessageContaining("可见范围");
         mvc.perform(post("/api/fore-consult/v1/analysis-tasks").header("Authorization", "Bearer " + token())
                 .contentType("application/json").content("x".repeat(196609))).andExpect(status().isPayloadTooLarge());
         verifyNoInteractions(runner);

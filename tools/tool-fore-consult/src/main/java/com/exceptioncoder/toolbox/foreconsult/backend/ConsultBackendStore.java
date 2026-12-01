@@ -16,13 +16,23 @@ public class ConsultBackendStore {
                                   String activeTaskId) {}
 
     public ExternalSession externalSession(Client client, ConsultAnalysisInput input, String codexHome, String model) {
+        return externalSession(client, input, codexHome, model, client.projects(), false);
+    }
+
+    public ExternalSession externalSession(Client client, ConsultAnalysisInput input, String codexHome, String model,
+            String scope, boolean upgradeLegacyScope) {
         String title = input.externalUserId() + "-实施答疑";
         jdbc.update("INSERT INTO consult_external_session (session_id, client_id, tenant_id, external_user_id, title, codex_home, model, project_ids, created_at) "
                         + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (client_id, tenant_id, external_user_id) DO NOTHING",
                 java.util.UUID.randomUUID().toString(), client.id(), client.tenantId(), input.externalUserId(),
-                title, codexHome, model, client.projects(), System.currentTimeMillis());
+                title, codexHome, model, scope, System.currentTimeMillis());
         var session = findExternalSession(client.id(), client.tenantId(), input.externalUserId()).orElseThrow();
-        if (!session.projects().equals(client.projects())) {
+        if (upgradeLegacyScope && !scope.equals(session.projects()) && client.projects().equals(session.projects())) {
+            jdbc.update("UPDATE consult_external_session SET project_ids = ? WHERE session_id = ? AND project_ids = ? AND active_task_id IS NULL",
+                    scope, session.id(), session.projects());
+            session = findExternalSession(client.id(), client.tenantId(), input.externalUserId()).orElseThrow();
+        }
+        if (!session.projects().equals(scope)) {
             throw new ConsultBackendException(409, "EXTERNAL_SESSION_SCOPE_CHANGED", "应用授权系统已变化，历史上下文需核对后再使用", false);
         }
         return session;
@@ -37,8 +47,8 @@ public class ConsultBackendStore {
     }
 
     public void acquireExternalSession(ExternalSession session, String taskId) {
-        if (jdbc.update("UPDATE consult_external_session SET active_task_id = ? WHERE session_id = ? AND active_task_id IS NULL",
-                taskId, session.id()) != 1) {
+        if (jdbc.update("UPDATE consult_external_session SET active_task_id = ? WHERE session_id = ? AND project_ids = ? AND active_task_id IS NULL",
+                taskId, session.id(), session.projects()) != 1) {
             throw new ConsultBackendException(409, "EXTERNAL_SESSION_BUSY", "该用户会话仍有进行中或结果待核对的任务，请先查询原任务", false);
         }
     }
