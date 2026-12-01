@@ -116,4 +116,63 @@ class MultiEngineSessionServiceTest {
         assertThat(items).extracting(ChatMessageView::text).containsExactly("问题", "回复", null);
         assertThat(items.getLast().stopReason()).isEqualTo("end_turn");
     }
+
+    @Test
+    void readsHermesZcodeAndPiNativeHistoriesAndFiltersInternalEntries() throws Exception {
+        var mapper = new ObjectMapper();
+
+        // 1. Hermes SQLite
+        Path hermesDb = workspace.resolve("hermes-state.db");
+        var hermesJdbc = new JdbcTemplate(new DriverManagerDataSource("jdbc:sqlite:" + hermesDb));
+        hermesJdbc.execute("CREATE TABLE sessions (id TEXT PRIMARY KEY)");
+        hermesJdbc.execute("CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT, role TEXT, content TEXT, timestamp REAL, active INTEGER)");
+        hermesJdbc.update("INSERT INTO sessions (id) VALUES (?)", "hermes-1");
+        hermesJdbc.update("INSERT INTO messages (session_id, role, content, timestamp, active) VALUES (?, 'user', ?, 1795424000.5, 1)", "hermes-1", "Hermes 问题");
+        hermesJdbc.update("INSERT INTO messages (session_id, role, content, timestamp, active) VALUES (?, 'tool', ?, 1795424001.0, 1)", "hermes-1", "tool output");
+        hermesJdbc.update("INSERT INTO messages (session_id, role, content, timestamp, active) VALUES (?, 'assistant', ?, 1795424002.0, 1)", "hermes-1", "Hermes 回复");
+        hermesJdbc.update("INSERT INTO messages (session_id, role, content, timestamp, active) VALUES (?, 'assistant', ?, 1795424003.0, 0)", "hermes-1", "已停用");
+
+        // 2. ZCode SQLite
+        Path zcodeDb = workspace.resolve("zcode.sqlite");
+        var zcodeJdbc = new JdbcTemplate(new DriverManagerDataSource("jdbc:sqlite:" + zcodeDb));
+        zcodeJdbc.execute("CREATE TABLE session (id TEXT PRIMARY KEY)");
+        zcodeJdbc.execute("CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT, time_created INTEGER, data TEXT, sequence INTEGER)");
+        zcodeJdbc.execute("CREATE TABLE part (id TEXT PRIMARY KEY, message_id TEXT, session_id TEXT, time_created INTEGER, data TEXT, sequence INTEGER)");
+        zcodeJdbc.update("INSERT INTO session (id) VALUES (?)", "sess_z1");
+        zcodeJdbc.update("INSERT INTO message (id, session_id, time_created, data, sequence) VALUES ('m1', 'sess_z1', 1000, ?, 0)", "{\"role\":\"user\"}");
+        zcodeJdbc.update("INSERT INTO message (id, session_id, time_created, data, sequence) VALUES ('m2', 'sess_z1', 1001, ?, 1)", "{\"role\":\"user\",\"metadata\":{\"runtimeMessage\":{\"source\":\"date\"},\"visibility\":\"model-only\"}}");
+        zcodeJdbc.update("INSERT INTO message (id, session_id, time_created, data, sequence) VALUES ('m3', 'sess_z1', 1002, ?, 2)", "{\"role\":\"assistant\"}");
+        zcodeJdbc.update("INSERT INTO message (id, session_id, time_created, data, sequence) VALUES ('m4', 'sess_z1', 1003, ?, 3)", "{\"role\":\"assistant\"}");
+        zcodeJdbc.update("INSERT INTO part (id, message_id, session_id, time_created, data, sequence) VALUES ('p1', 'm1', 'sess_z1', 1000, ?, 0)", "{\"type\":\"text\",\"text\":\"ZCode 问题\"}");
+        zcodeJdbc.update("INSERT INTO part (id, message_id, session_id, time_created, data, sequence) VALUES ('p2', 'm2', 'sess_z1', 1001, ?, 0)", "{\"type\":\"text\",\"text\":\"Today is 2026-12-01\"}");
+        zcodeJdbc.update("INSERT INTO part (id, message_id, session_id, time_created, data, sequence) VALUES ('p3', 'm3', 'sess_z1', 1002, ?, 0)", "{\"type\":\"tool\",\"text\":\"\"}");
+        zcodeJdbc.update("INSERT INTO part (id, message_id, session_id, time_created, data, sequence) VALUES ('p4', 'm4', 'sess_z1', 1003, ?, 0)", "{\"type\":\"reasoning\",\"text\":\"思考\"}");
+        zcodeJdbc.update("INSERT INTO part (id, message_id, session_id, time_created, data, sequence) VALUES ('p5', 'm4', 'sess_z1', 1003, ?, 1)", "{\"type\":\"text\",\"text\":\"ZCode 回复\"}");
+
+        // 3. Pi JSONL
+        Path piRoot = Files.createDirectories(workspace.resolve("pi-sessions"));
+        Path piFile = Files.createDirectories(piRoot.resolve("proj")).resolve("session.jsonl");
+        Files.writeString(piFile, """
+                {"type":"session","version":3,"id":"pi-1"}
+                {"type":"message","id":"u0","message":{"role":"system","content":"sys"}}
+                {"type":"message","id":"u1","message":{"role":"user","content":[{"type":"text","text":"Pi 问题"}],"timestamp":2000}}
+                {"type":"message","id":"a1","message":{"role":"assistant","content":[{"type":"text","text":"Pi 回复"}],"timestamp":2001}}
+                """, StandardCharsets.UTF_8);
+        Path outsidePi = workspace.resolve("outside.jsonl");
+        Files.writeString(outsidePi, "{\"type\":\"message\",\"id\":\"x\",\"message\":{\"role\":\"user\",\"content\":\"leak\"}}\n", StandardCharsets.UTF_8);
+
+        var nativeHistory = new MultiEngineNativeHistory(mapper, hermesDb, zcodeDb, piRoot);
+        assertThat(nativeHistory.readHermes("hermes-1")).extracting(ChatMessageView::kind, ChatMessageView::text)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("user", "Hermes 问题"), org.assertj.core.groups.Tuple.tuple("assistant", "Hermes 回复"));
+        assertThat(nativeHistory.readHermes("missing")).isNull();
+
+        assertThat(nativeHistory.readZcode("sess_z1")).extracting(ChatMessageView::kind, ChatMessageView::text)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("user", "ZCode 问题"), org.assertj.core.groups.Tuple.tuple("assistant", "ZCode 回复"));
+        assertThat(nativeHistory.readZcode("missing")).isNull();
+
+        assertThat(nativeHistory.readPi(piFile.toString())).extracting(ChatMessageView::kind, ChatMessageView::text)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("user", "Pi 问题"), org.assertj.core.groups.Tuple.tuple("assistant", "Pi 回复"));
+        assertThat(nativeHistory.readPi(outsidePi.toString())).isNull();
+        assertThat(MultiEngineSessionService.ENGINES).contains("hermes", "zcode", "pi");
+    }
 }

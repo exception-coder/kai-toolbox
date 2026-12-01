@@ -118,7 +118,7 @@ import { MobileWorkspaceSwitcher } from '../components/MobileWorkspaceSwitcher'
 import { SessionAutopilotStatus } from '../components/SessionAutopilotStatus'
 import { SessionWorkViews, SessionViewTabs, type SessionView } from '../components/SessionViewTabs'
 
-const MULTI_ENGINE_CHOICES: readonly Engine[] = ['codex', 'claude', 'antigravity', 'deepseekHarness']
+const MULTI_ENGINE_CHOICES: readonly Engine[] = ['codex', 'claude', 'antigravity', 'deepseekHarness', 'hermes', 'zcode', 'pi']
 
 const TrajectoryView = lazy(() => import('../components/TrajectoryView').then(m => ({ default: m.TrajectoryView })))
 const UsageWorkspace = lazy(() => import('../components/UsagePanel').then(m => ({ default: m.UsageWorkspace })))
@@ -2108,7 +2108,7 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
               <div
                 role="radiogroup"
                 aria-label="下一条消息使用的引擎"
-                className="flex items-center gap-1"
+                className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-0.5"
                 onFocus={() => { void engineCatalogQuery.refetch() }}
               >
                 {MULTI_ENGINE_CHOICES.map(engine => {
@@ -2137,7 +2137,7 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
                   )
                 })}
               </div>
-              <span className="min-w-0 truncate text-xs text-[var(--color-muted-foreground)]">
+              <span className="max-w-[30%] shrink-0 truncate text-xs text-[var(--color-muted-foreground)]">
                 {chat.engineSwitching ? '正在切换…' : engineName(chat.currentEngine)}
               </span>
             </div>

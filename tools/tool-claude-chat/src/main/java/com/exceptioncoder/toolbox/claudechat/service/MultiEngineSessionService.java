@@ -22,7 +22,8 @@ import java.util.Set;
 
 @Service
 public class MultiEngineSessionService {
-    public static final Set<String> ENGINES = Set.of("codex", "claude", "antigravity", "deepseekHarness");
+    public static final Set<String> ENGINES = Set.of(
+            "codex", "claude", "antigravity", "deepseekHarness", "hermes", "zcode", "pi");
     private static final String CONTEXT = "[[FORGE_MULTI_ENGINE_HISTORY_V1]]\n";
     private static final String USER = "\n[[FORGE_MULTI_ENGINE_REQUEST_V1]]\n";
     private static final String END = "\n[[FORGE_MULTI_ENGINE_REQUEST_END]]";
@@ -32,6 +33,7 @@ public class MultiEngineSessionService {
     private final ClaudeChatSessionRepository sessions;
     private final ObjectMapper mapper;
     private final DeepSeekNativeHistory deepSeek;
+    private final MultiEngineNativeHistory extraNativeHistory;
 
     public MultiEngineSessionService(MultiEngineSessionRepository repository, SessionHistoryService history,
                                      ClaudeChatSessionRepository sessions,
@@ -44,6 +46,7 @@ public class MultiEngineSessionService {
         Path home = configuredHome == null || configuredHome.isBlank()
                 ? Path.of(System.getProperty("user.home"), ".kai-toolbox", "deepseek-harness") : Path.of(configuredHome);
         this.deepSeek = new DeepSeekNativeHistory(mapper, home);
+        this.extraNativeHistory = new MultiEngineNativeHistory(mapper);
     }
 
     public boolean enabled(String id) {
@@ -129,6 +132,19 @@ public class MultiEngineSessionService {
         if ("deepseekHarness".equals(segment.engine())) {
             try {
                 List<ChatMessageView> events = deepSeek.read(cwd, segment.nativeId());
+                return events == null ? MessagePage.missing() : history.paginate(events, before, limit);
+            } catch (IOException failure) {
+                throw new UncheckedIOException(failure);
+            }
+        }
+        if ("hermes".equals(segment.engine()) || "zcode".equals(segment.engine()) || "pi".equals(segment.engine())) {
+            try {
+                List<ChatMessageView> events = switch (segment.engine()) {
+                    case "hermes" -> extraNativeHistory.readHermes(segment.nativeId());
+                    case "zcode" -> extraNativeHistory.readZcode(segment.nativeId());
+                    case "pi" -> extraNativeHistory.readPi(segment.nativeId());
+                    default -> null;
+                };
                 return events == null ? MessagePage.missing() : history.paginate(events, before, limit);
             } catch (IOException failure) {
                 throw new UncheckedIOException(failure);

@@ -17,7 +17,7 @@ test('multi-engine selection keeps the Forge ID and starts each selected runtime
   const cwd = process.cwd()
   try {
     manager.start('forge-one', cwd, undefined, 'default', 'codex')
-    for (const [index, engine] of ['claude', 'antigravity', 'deepseekHarness', 'codex'].entries()) {
+    for (const [index, engine] of ['claude', 'antigravity', 'deepseekHarness', 'hermes', 'zcode', 'pi', 'codex'].entries()) {
       const old = sessions.get('forge-one')
       const native = engine === 'deepseekHarness' ? 'separate-native-id' : undefined
       if (engine === 'deepseekHarness') {
@@ -36,7 +36,7 @@ test('multi-engine selection keeps the Forge ID and starts each selected runtime
       assert.equal(events.at(-1)?.session, 'forge-one')
       assert.equal(events.at(-1)?.event.selectionRequestId, String(index))
     }
-    manager.selectMultiEngine('forge-one', 'unsupported', 'pi', undefined, { cwd })
+    manager.selectMultiEngine('forge-one', 'unsupported', 'qwen', undefined, { cwd })
     assert.equal(sessions.get('forge-one')?.engine, 'codex')
     assert.equal(events.at(-1)?.event.type, 'multiEngineSelectionFailed')
     assert.equal(run.mock.callCount(), 0)

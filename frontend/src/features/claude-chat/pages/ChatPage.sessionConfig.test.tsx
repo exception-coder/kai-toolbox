@@ -915,7 +915,10 @@ describe('ChatPage session configuration', () => {
     expect(group.closest('.cc-mobile-engine-bar')).toBeInTheDocument()
     expect(composer.contains(group)).toBe(false)
     expect(within(group).getByRole('radio', { name: 'DeepSeek Harness', checked: true })).toBeInTheDocument()
-    expect(within(group).getAllByRole('radio')).toHaveLength(4)
+    expect(within(group).getAllByRole('radio')).toHaveLength(7)
+    expect(within(group).getByRole('radio', { name: /^Hermes/ })).toBeInTheDocument()
+    expect(within(group).getByRole('radio', { name: /^ZCode/ })).toBeInTheDocument()
+    expect(within(group).getByRole('radio', { name: /^Pi/ })).toBeInTheDocument()
     const tools = composer.querySelector('.cc-composer-tools')!
     expect(tools.firstElementChild).toHaveClass('cc-composer-more')
     fireEvent.click(screen.getByRole('button', { name: '更多功能' }))
