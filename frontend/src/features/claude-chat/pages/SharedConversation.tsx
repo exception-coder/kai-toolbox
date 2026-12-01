@@ -46,7 +46,7 @@ export function SharedConversation({ sessionId }: { sessionId: string }) {
   const pending = current?.pending
   const items = useMemo(() => current?.items.filter(item => item.kind !== 'error' && item.kind !== 'warning') ?? [], [current?.items])
   const suggestion = ready && !current.running && current.backgroundTasks.length === 0 && !pending
-    && current.currentEngine === 'codex' && current.currentProviderKind !== 'thirdParty'
+    && current.currentEngine === (current.followUpPrediction?.engine ?? 'codex') && current.currentProviderKind !== 'thirdParty'
     && !attachments.length && !uploading && current.followUpPrediction?.sessionId === sessionId
     ? current.followUpPrediction.text : null
 

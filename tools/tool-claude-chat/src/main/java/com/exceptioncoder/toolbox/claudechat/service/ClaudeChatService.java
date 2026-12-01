@@ -2294,18 +2294,21 @@ public class ClaudeChatService {
                     seq -> new ServerMessage.UserMessage(seq, node.path("uuid").asText("")));
             case "forkAnchor" -> {
                 String anchor = node.path("anchor").asText("");
-                if ("codex".equals(ctx.engine)) ctx.codexPredictionSourceTurnId = anchor;
+                if ("codex".equals(ctx.engine) || "claude".equals(ctx.engine)) ctx.predictionSourceTurnId = anchor;
                 events.sendToBrowser(ctx, seq -> new ServerMessage.ForkAnchor(seq, anchor));
             }
-            case "codexPrediction" -> {
+            case "codexPrediction", "claudePrediction" -> {
+                boolean claude = "claudePrediction".equals(node.path("type").asText());
                 String threadId = node.path("sdkSessionId").asText("");
                 String sourceTurnId = node.path("sourceTurnId").asText("");
                 String text = node.path("text").asText("").trim();
-                if ("codex".equals(ctx.engine) && blankToNull(ctx.apiBaseUrl) == null && ctx.status == SessionStatus.IDLE
+                if ((claude ? "claude" : "codex").equals(ctx.engine) && blankToNull(ctx.apiBaseUrl) == null && ctx.status == SessionStatus.IDLE
                         && ctx.queueReleaseReady
-                        && threadId.equals(ctx.sdkSessionId) && sourceTurnId.equals(ctx.codexPredictionSourceTurnId)
+                        && threadId.equals(ctx.sdkSessionId) && sourceTurnId.equals(ctx.predictionSourceTurnId)
                         && !text.isBlank() && text.length() <= 1_000) {
-                    events.sendToBrowser(ctx, seq -> new ServerMessage.CodexPrediction(
+                    events.sendToBrowser(ctx, seq -> claude
+                            ? new ServerMessage.ClaudePrediction(seq, ctx.sessionId, threadId, sourceTurnId, text)
+                            : new ServerMessage.CodexPrediction(
                             seq, ctx.sessionId, threadId, sourceTurnId, text));
                 }
             }

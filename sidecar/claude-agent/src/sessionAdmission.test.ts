@@ -133,3 +133,22 @@ test('interrupt during preparation prevents model execution after preparation fi
     [['cancelled', 'interrupted']])
   assert.equal(session.runtimeState().active, false)
 })
+
+test('Claude publishes a native suggestion only after the matching successful result', async () => {
+  const events: Record<string, unknown>[] = []
+  const session = new Session('forge', process.cwd(), event => events.push(event))
+  const native = session as unknown as { handle(m: Record<string, unknown>, n: Map<string, string>, t: Map<string, number>): void }
+  for (const subtype of ['success', 'error_during_execution']) {
+    Object.assign(session, { executeTurn: async () => {
+      const accept = (m: Record<string, unknown>) => native.handle({ session_id: 'sdk', ...m }, new Map(), new Map())
+      accept({ type: 'assistant', uuid: 'anchor', message: { content: [{ type: 'text', text: '回答' }] } })
+      accept({ type: 'result', subtype })
+      accept({ type: 'prompt_suggestion', suggestion: ' 下一步 ' })
+      accept({ type: 'prompt_suggestion', session_id: 'other', suggestion: 'wrong' })
+    } })
+    await session.runTurn('问题')
+  }
+  assert.deepEqual(events.filter(e => e.type === 'claudePrediction' || e.type === 'result').map(e => [e.type, e.text]),
+    [['result', undefined], ['claudePrediction', '下一步'], ['result', undefined]])
+  assert.equal(events.find(e => e.type === 'claudePrediction')?.sourceTurnId, 'anchor')
+})

@@ -933,8 +933,9 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
       case 'turnProgress':
         setTurnTokens(msg.outputTokens)
         break
+      case 'claudePrediction':
       case 'codexPrediction': {
-        const prediction = currentFollowUpPrediction(msg, {
+        const prediction = currentFollowUpPrediction(msg.type === 'claudePrediction' ? { ...msg, engine: 'claude' } : msg, {
           sessionId: sessionIdRef.current, sdkSessionId: sdkSessionIdRef.current,
           sourceTurnId: predictionAnchorRef.current, running: turnRunningStateRef.current.running,
           engine: currentEngineRef.current,

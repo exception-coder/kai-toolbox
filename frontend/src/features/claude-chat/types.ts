@@ -802,6 +802,7 @@ export type ServerMessage =
   | { type: 'modelConfiguration'; seq: number; activeModelConfiguration: ActiveModelConfiguration | null }
   | { type: 'assistantDelta'; seq: number; text: string; engine?: Engine | null }
   | { type: 'assistantSnapshot'; seq: number; text: string; engine?: Engine | null }
+  | { type: 'claudePrediction'; seq: number; sessionId: string; sdkSessionId: string; sourceTurnId: string; text: string }
   | { type: 'codexPrediction'; seq: number; sessionId: string; sdkSessionId: string; sourceTurnId: string; text: string }
   | { type: 'toolUse'; seq: number; toolCallId?: string | null; toolName: string; input: unknown }
   | { type: 'toolResult'; seq: number; toolCallId?: string | null; toolName: string; output: string; isError: boolean }

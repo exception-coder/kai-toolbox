@@ -16,7 +16,7 @@
 
 HTTP 入口为 `/api/claude-chat/sessions/{id}/sharing`（拥有者/ADMIN 管理）及 `/api/claude-chat/shared-sessions`（接收者只读列表与文字投影）；原 HTTP 写操作和 WebSocket 会话接管的所有权检查保持不变。实现、验证与示例会话实际授权状态见[具名共享任务](../../../../openspec/changes/share-chat-with-users/tasks.md)。
 
-获得回复权限的协作者可在空闲的 Codex 共享会话中看到续问建议。电脑按 `Tab`，手机点「采纳建议」，即可填入可编辑草稿，再自行发送。同一浏览器刷新后，只有原会话最新一轮仍匹配时才恢复建议。
+获得回复权限的协作者可在空闲的 Codex 或 Claude Code 官方共享会话中看到续问建议。电脑按 `Tab`，手机点「采纳建议」，即可填入可编辑草稿，再自行发送。同一浏览器刷新后，只有原会话最新一轮仍匹配时才恢复建议。
 
 ## 会话与移动端操作
 
@@ -234,11 +234,13 @@ Qwen、Trae、OpenCode 和 DeepSeek Harness 尚无完整文件归属适配，显
 
 本次代码、专项测试和界面夹具验证与真实服务验收分开记录；新查询需后端加载本次版本后才能在实际会话使用，尚未重启。
 
-## Codex 续问建议
+## 原生续问建议
+
+Claude Code 官方普通聊天通过 Agent SDK 的 `promptSuggestions` 接收成功轮次后的 `prompt_suggestion`，仅在引擎提供建议时展示。Qwen Code 的 Daemon 提供 `followup_suggestion`，当前 Forge 的 Qwen SDK `query()` 消息流不提供该事件。
 
 官方 Codex App Server 文本会话正常完成后，Forge 通过锁定的 Codex 0.162.1 实验协议 `thread/prediction/request` 请求建议，等待 `thread/prediction/updated` 返回真实文本。空输入框以浅灰文字预览；桌面按 **Tab**、手机点击 **采纳建议** 只填入草稿，再由用户发送。直接输入或按 Esc 可以忽略建议；没有建议时保留普通占位文字。
 
-已收到的建议保存在当前浏览器，按 Forge 账号和会话隔离。刷新或重新打开会话后，历史仍指向原 Codex 轮次时恢复预览。采纳、关闭建议或开始新一轮会清除保存的建议。
+已收到的建议保存在当前浏览器，按 Forge 账号和会话隔离。刷新或重新打开会话后，历史仍指向原引擎的同一轮回复时恢复预览。采纳、关闭建议或开始新一轮会清除保存的建议。
 
 建议绑定 Forge 会话、原生 thread 和已完成 turn。发送下一条、切换会话／模型／服务商或账号后不沿用旧建议，附件及非空草稿不被覆盖。请求使用独立且可取消的只读辅助进程，不新增用户轮次，不执行工具；开始下一轮前等待辅助进程释放，失败不改变主任务结果。第三方 SDK、语音、咨询、评审及一次性任务不启用此能力。
 

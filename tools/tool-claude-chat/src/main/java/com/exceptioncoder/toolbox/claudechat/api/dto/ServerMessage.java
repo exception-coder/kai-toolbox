@@ -16,7 +16,7 @@ public sealed interface ServerMessage
                 ServerMessage.ToolResult, ServerMessage.PermissionRequest,
                 ServerMessage.QuestionRequest, ServerMessage.DecisionResolved,
                 ServerMessage.Models, ServerMessage.ModelConfiguration, ServerMessage.UserMessage, ServerMessage.ForkAnchor, ServerMessage.Forked,
-                ServerMessage.ReplayGap, ServerMessage.Result, ServerMessage.TurnInfo, ServerMessage.CodexPrediction,
+                ServerMessage.ReplayGap, ServerMessage.Result, ServerMessage.TurnInfo, ServerMessage.CodexPrediction, ServerMessage.ClaudePrediction,
                 ServerMessage.TurnProgress, ServerMessage.Warning, ServerMessage.ToolActivity,
                 ServerMessage.TurnActivity, ServerMessage.CodexActivity,
                 ServerMessage.EngineEvent,
@@ -102,6 +102,10 @@ public sealed interface ServerMessage
     @JsonTypeName("codexPrediction")
     record CodexPrediction(long seq, String sessionId, String sdkSessionId,
                            String sourceTurnId, String text) implements ServerMessage {}
+
+    @JsonTypeName("claudePrediction")
+    record ClaudePrediction(long seq, String sessionId, String sdkSessionId,
+                            String sourceTurnId, String text) implements ServerMessage {}
 
     @JsonTypeName("toolUse")
     record ToolUse(long seq, String toolCallId, String toolName, Object input) implements ServerMessage {}

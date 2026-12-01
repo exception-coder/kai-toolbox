@@ -57,3 +57,6 @@ Forge 质量门禁 JSON 为 PASSED、进程 exit 0：`executedCheckers` 为空�
 
 - [x] 业务咨询复用 Codex 原生续问预测及桌面、手机采纳交互。40 项 Sidecar 与 30 项前端定向检查通过，前端类型检查与 OpenSpec strict 通过。平台质量门禁验证现有实例的 API。
 - [ ] 新版加载后，在登录态业务咨询核对真实预测、键盘和手机采纳。
+
+- [x] Claude Code 官方开发会话消费 Agent SDK 原生建议，绑定回复 UUID，复用普通和可回复共享输入框。
+- [ ] 运行版 Claude Code 第二轮及以后的原生建议与真机点按验收。

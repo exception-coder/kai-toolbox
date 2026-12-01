@@ -95,3 +95,11 @@ The interface SHALL show a native suggestion as muted preview text only for an e
 - **WHEN** an editable consultation receives a matching native prediction after its Codex answer finishes and the composer is idle and empty
 - **THEN** desktop Tab or mobile acceptance SHALL fill only the current consultation draft
 - **AND** preview and dismissal SHALL reuse the existing composer, with consultation predictions kept in the live session only
+
+### Requirement: Offer native Claude Code suggestions to the Vibe Coding composer
+Forge SHALL accept an optional Claude Agent SDK prompt suggestion for its matching successful official development turn and expose it only as an editable draft.
+
+#### Scenario: A suggestion follows the native result
+- **WHEN** the SDK emits a prompt suggestion for the same session after its successful response
+- **THEN** Forge publishes it after the settled result and binds it to the assistant message UUID
+- **AND** accepting the suggestion SHALL only populate the empty composer, including in an authorized shared conversation

@@ -1,6 +1,7 @@
 import type { ChatItem } from '../types'
 
 export interface FollowUpPrediction {
+  engine?: 'claude' | 'codex'
   sessionId: string
   sdkSessionId: string
   sourceTurnId: string
@@ -24,7 +25,7 @@ export function restoreFollowUpPrediction(
   account: string | null, sessionId: string | null, sdkSessionId: string | null,
   items: ChatItem[], running: boolean, engine: string,
 ): FollowUpPrediction | null {
-  if (!account || !sessionId || !sdkSessionId || running || engine !== 'codex') return null
+  if (!account || !sessionId || !sdkSessionId || running || (engine !== 'codex' && engine !== 'claude')) return null
   let sourceTurnId: string | null = null
   for (let index = items.length - 1; index >= 0; index--) {
     const item = items[index]
@@ -48,7 +49,7 @@ export function currentFollowUpPrediction(
   prediction: FollowUpPrediction,
   context: { sessionId: string | null; sdkSessionId: string | null; sourceTurnId: string | null; running: boolean; engine: string },
 ): FollowUpPrediction | null {
-  if (context.running || context.engine !== 'codex' || prediction.sessionId !== context.sessionId
+  if (context.running || context.engine !== (prediction.engine ?? 'codex') || prediction.sessionId !== context.sessionId
     || prediction.sdkSessionId !== context.sdkSessionId || prediction.sourceTurnId !== context.sourceTurnId) return null
   const text = typeof prediction.text === 'string' ? prediction.text.trim() : ''
   return text && text.length <= 1_000 ? { ...prediction, text } : null

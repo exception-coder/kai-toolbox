@@ -770,15 +770,15 @@ describe('会话消息隔离', () => {
     act(() => TestSocket.sockets[1].receive(ready('late-copy')))
     expect(result.current.duplicationOperation).toMatchObject({ phase: 'success', targetSessionId: 'late-copy' })
   })
-  it('续问建议只属于当前原生轮次，发送和切换会话会清除它', async () => {
+  it.each(['claude', 'codex'] as const)('%s 续问建议只属于当前原生轮次，发送和切换会话会清除它', async engine => {
     const { result } = renderHook(() => useClaudeChatSocket({ autoConnect: false }))
     act(() => result.current.switchTo('a'))
     await waitFor(() => expect(TestSocket.sockets).toHaveLength(1))
     const old = TestSocket.sockets[0]
-    act(() => { old.open(); old.receive(ready('a')) })
+    act(() => { old.open(); old.receive({ ...ready('a'), engine }) })
     await waitFor(() => expect(result.current.items).toEqual(page('a').items))
-    const prediction: Extract<ServerMessage, { type: 'codexPrediction' }> = {
-      type: 'codexPrediction', seq: 3, sessionId: 'a', sdkSessionId: 'sdk-a', sourceTurnId: 'turn-a', text: '检查本轮变更',
+    const prediction: Extract<ServerMessage, { type: 'claudePrediction' | 'codexPrediction' }> = {
+      type: engine === 'claude' ? 'claudePrediction' : 'codexPrediction', seq: 3, sessionId: 'a', sdkSessionId: 'sdk-a', sourceTurnId: 'turn-a', text: '检查本轮变更',
     }
     act(() => {
       old.receive({ type: 'forkAnchor', seq: 2, anchor: 'turn-a' })

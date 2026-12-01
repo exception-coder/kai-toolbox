@@ -237,6 +237,7 @@ export class Session {
   /** 本轮 API 响应里实际返回的模型（来自 assistant message.model，权威）；用于调用诊断。 */
   private lastResponseModel?: string
   /** 本轮最后一条带文本的 Claude assistant message UUID，用作回答底部分叉锚点。 */
+  private claudeSuggestion?: string
   private lastAssistantForkAnchor?: string
   /** 本轮已完成消息的累计输出 token（跨 tool-use 多段），配合当前消息的 output_tokens 得到实时总量。 */
   private turnBaseTokens = 0
@@ -583,6 +584,7 @@ export class Session {
     }
     this.nativeStatus = undefined
     this.claudeFailure = undefined
+    this.claudeSuggestion = undefined
     this.mcpToolWatchdog.clear()
     this.toolExecutionWatchdog.clear()
     this.perms.setAvoidDocker(developerInstructions?.includes('FORGE_SUPERVISED_NO_DOCKER=1') === true)
@@ -618,6 +620,11 @@ export class Session {
       this.nativeStatus = undefined
       // result 的协议语义是“本轮已彻底结束且可以接收下一轮”，必须在 finish 之后发布。
       if (settledResult) this.emitRaw(settledResult)
+      if (settledResult?.stopReason === 'success' && !settledResult.failure && this.claudeSuggestion
+        && this.lastAssistantForkAnchor && this.sdkSessionId) {
+        this.emitRaw({ type: 'claudePrediction', sessionId: this.id, sdkSessionId: this.sdkSessionId,
+          sourceTurnId: this.lastAssistantForkAnchor, text: this.claudeSuggestion })
+      }
     }
   }
 
@@ -679,6 +686,7 @@ export class Session {
     const turnModel = this.model
     const turnOptions = this.claudeOptions ? { ...this.claudeOptions } : undefined
     const turnBaseUrl = this.apiBaseUrl
+    const promptSuggestions = !turnBaseUrl && !systemPrompt && !this.strictNativeResume && this.toolPolicy === 'default'
     const turnEnvironment = { ...this.providerEnv(), CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1' }
     // spawn claude.exe 时若 working dir 不存在会直接「exists but failed to launch」；
     // cwd 失效（历史会话来自已删除/改名/异机路径）则回退到用户主目录，避免起不来。
@@ -828,6 +836,7 @@ export class Session {
             ...(this.strictNativeResume ? { settingSources: [], tools: [] } : {}),
             permissionMode: this.permissionMode,
             includePartialMessages: true,
+            promptSuggestions,
             canUseTool: this.strictNativeResume
               ? async () => ({ behavior: 'deny', message: '接管确认期间禁止工具调用' }) : this.perms.canUseTool,
             abortController: ac,
@@ -845,6 +854,7 @@ export class Session {
 
         for await (const m of q as AsyncIterable<Record<string, unknown>>) {
           emitted = true
+          if (m.type === 'prompt_suggestion' && !promptSuggestions) continue
           this.handle(m, toolNames, toolStartedAt)
         }
         console.log(`[sidecar] claude stream ended session=${this.id} turnResult=${this.turnHadResult} background=${this.backgroundTasks.length}`)
@@ -1356,6 +1366,13 @@ export class Session {
             })
             toolStartedAt.delete(toolCallId)
           }
+        }
+        break
+      }
+      case 'prompt_suggestion': {
+        if (this.turnHadResult && this.sdkSessionId && m.session_id === this.sdkSessionId && typeof m.suggestion === 'string') {
+          const text = m.suggestion.trim()
+          if (text && text.length <= 1000) this.claudeSuggestion = text
         }
         break
       }
@@ -1898,7 +1915,7 @@ export class SessionManager {
     const state = this.runtimeState(id)
     if (!source || source.toolPolicy !== 'default' || source.demo || state.active || state.pendingDecision
         || state.backgroundTaskCount > 0 || this.handoffs.has(id)
-        || !['codex', 'claude', 'antigravity', 'deepseekHarness'].includes(engine)
+        || !['codex', 'claude', 'antigravity', 'deepseekHarness', 'hermes', 'zcode', 'pi'].includes(engine)
         || (engine === 'deepseekHarness' && activation?.mode !== 'default')
         || (engine === 'codex' && activation?.mode === 'plan')
         || !activation?.cwd || !this.acceptEngine(id, engine)) {

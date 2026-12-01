@@ -1080,7 +1080,7 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
     setSlashIdx(0)
   }
 
-  const composerSuggestion = !chat.running && chat.currentEngine === 'codex' && !reviewOnlySession
+  const composerSuggestion = !chat.running && chat.currentEngine === (chat.followUpPrediction?.engine ?? 'codex') && !reviewOnlySession
     && chat.currentProviderKind !== 'thirdParty' && attachments.length === 0 && uploading === 0
     && chat.followUpPrediction?.sessionId === chat.sessionId ? chat.followUpPrediction.text : null
   const composerTextarea = (
