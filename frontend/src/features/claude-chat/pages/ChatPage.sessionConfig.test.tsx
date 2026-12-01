@@ -33,6 +33,8 @@ const testRuntime = vi.hoisted(() => ({
     items: [],
     models: [{ value: 'gpt-5.6-sol', displayName: 'GPT-5.6-Sol', description: '' }] as Array<Pick<ModelInfo, 'value' | 'displayName'> & Partial<ModelInfo>>,
     currentEngine: 'codex',
+    multiEngine: false,
+    engineSwitching: false,
     currentProviderKind: 'official',
     currentProviderBaseUrl: null as string | null,
     currentModel: 'gpt-5.6-sol',
@@ -125,6 +127,8 @@ afterEach(() => {
   testRuntime.chat.running = false
   testRuntime.chat.currentProviderBaseUrl = null
   testRuntime.chat.currentEngine = 'codex'
+  testRuntime.chat.multiEngine = false
+  testRuntime.chat.engineSwitching = false
   testRuntime.chat.currentModel = 'gpt-5.6-sol'
   testRuntime.chat.currentProviderKind = 'official'
   testRuntime.chat.codexSpeed = 'default'
@@ -899,5 +903,20 @@ describe('ChatPage session configuration', () => {
     fireEvent.click(settings.getByRole('button', { name: '返回' }))
     expect(screen.getByRole('button', { name: '创建会话' })).toBeEnabled()
     expect(JSON.parse(localStorage.getItem(newSessionPreferenceKey())!).providerId).toBe('')
+  })
+  it('places the multi-engine selector above the mobile composer pill so the plus menu stays anchored left', async () => {
+    vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: query.includes('max-width'), addEventListener: vi.fn(), removeEventListener: vi.fn() })))
+    testRuntime.chat.multiEngine = true
+    testRuntime.chat.currentEngine = 'deepseekHarness'
+    mountChat()
+    const select = await screen.findByRole('combobox', { name: '下一条消息使用的引擎' })
+    const composer = document.querySelector('.mobile-composer-card')!
+    expect(composer).toBeInTheDocument()
+    expect(select.closest('.cc-mobile-engine-bar')).toBeInTheDocument()
+    expect(composer.contains(select)).toBe(false)
+    const tools = composer.querySelector('.cc-composer-tools')!
+    expect(tools.firstElementChild).toHaveClass('cc-composer-more')
+    fireEvent.click(screen.getByRole('button', { name: '更多功能' }))
+    expect(screen.getByRole('group', { name: '消息附加功能' })).toBeVisible()
   })
 })

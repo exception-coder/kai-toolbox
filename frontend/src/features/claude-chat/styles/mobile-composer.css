@@ -22,9 +22,6 @@
   }
   .cc-inline-composer .cc-composer-voice[hidden] { display: none; }
   .cc-inline-composer .cc-composer-tools { display: contents; }
-  .cc-inline-composer .cc-composer-engine { grid-column: 2 / 4; grid-row: 2; justify-self: start; }
-  .cc-inline-composer[data-expanded='true'] .cc-composer-engine { grid-row: 3; }
-  .cc-inline-composer[data-voice-active='true'] .cc-composer-engine { display: none; }
   .cc-inline-composer .cc-composer-more { grid-column: 1; grid-row: 1; }
   .cc-inline-composer .cc-composer-text { flex: 1 1 0%; min-width: 0; grid-column: 2; grid-row: 1; align-self: center; }
   .cc-inline-composer .cc-composer-voice { grid-column: 3; grid-row: 1; }
