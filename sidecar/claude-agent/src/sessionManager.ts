@@ -35,7 +35,7 @@ import {
   type McpCapability,
   type SkillCapability,
 } from './sessionCapabilities.js'
-import { runAntigravityTurn } from './antigravityEngine.js'
+import { antigravityToolProgress, runAntigravityTurn } from './antigravityEngine.js'
 import { listAntigravityModels } from './antigravityRuntime.js'
 import { answerOpencodePermission, emitOpencodeModels, runOpencodeTurn, updateOpencodePermissionPolicy } from './opencodeEngine.js'
 import { claudeGatewayEnvironment, verifiableResponseModel } from './claudeGatewayRouting.js'
@@ -414,9 +414,12 @@ export class Session {
       this.setTurnActivityPhase('generating', '正在生成回复')
     } else if (type === 'toolUse') {
       const toolName = typeof event.toolName === 'string' ? event.toolName : '工具'
-      this.setTurnActivityPhase('tool', '正在执行工具', toolName)
+      const title = this.engine === 'antigravity' ? antigravityToolProgress(toolName, false, false) : '正在执行工具'
+      this.setTurnActivityPhase('tool', title, toolName)
     } else if (type === 'toolResult') {
-      this.setTurnActivityPhase('thinking', '正在处理工具结果')
+      const title = this.engine === 'antigravity'
+        ? antigravityToolProgress(event.toolName, true, event.isError === true) : '正在处理工具结果'
+      this.setTurnActivityPhase('thinking', title)
     } else if (type === 'permissionRequest' || type === 'questionRequest') {
       this.setTurnActivityPhase('waiting', '正在等待你的确认')
     } else if (type === 'codexActivity' && event.status !== 'completed') {

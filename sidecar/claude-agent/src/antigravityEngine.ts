@@ -236,6 +236,18 @@ export function buildAntigravityArgs(ctx: Pick<AntigravityTurnCtx,
 }
 
 /** Tolerant JSONL mapping; provider-native fields never escape this adapter. */
+const nativeToolActions = new Map([
+  ['read_file', '读取文件'], ['view_file', '读取文件'], ['edit_file', '编辑文件'],
+  ['write_file', '写入文件'], ['run_command', '执行命令'], ['manage_task', '管理后台任务'],
+])
+
+export function antigravityToolProgress(tool: unknown, result: boolean, failed: boolean): string {
+  const action = typeof tool === 'string' ? nativeToolActions.get(tool) : undefined
+  if (!action) return result ? (failed ? '工具返回错误' : '已收到工具结果') : '正在执行工具'
+  if (!result) return '正在' + action
+  return action + (failed ? '返回错误' : '已返回结果')
+}
+
 export function parseAntigravityLine(line: string): ParsedAntigravityLine {
   const object = JSON.parse(line) as Record<string, unknown>
   const nested = asObject(object.message)

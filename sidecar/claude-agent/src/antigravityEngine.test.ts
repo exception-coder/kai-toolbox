@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   buildAntigravityArgs,
+  antigravityToolProgress,
   antigravityQuietStatus,
   decideAntigravityRecovery,
   explainAntigravityFailure,
@@ -274,6 +275,13 @@ test('transcript reader accepts only current UUID-scoped UTF-8 planner responses
   )
   assert.equal(readLatestAntigravityResponse('../outside', 0, root), undefined)
   assert.equal(readLatestAntigravityResponse(conversationId, Date.now() + 10_000, root), undefined)
+})
+
+test('live progress distinguishes command receipts from completed background work', () => {
+  assert.equal(antigravityToolProgress('edit_file', false, false), '正在编辑文件')
+  assert.equal(antigravityToolProgress('run_command', true, false), '执行命令已返回结果')
+  assert.equal(antigravityToolProgress('manage_task', true, true), '管理后台任务返回错误')
+  assert.equal(antigravityToolProgress(undefined, false, false), '正在执行工具')
 })
 
 test('quiet checks use only current-turn native task receipts', () => {
