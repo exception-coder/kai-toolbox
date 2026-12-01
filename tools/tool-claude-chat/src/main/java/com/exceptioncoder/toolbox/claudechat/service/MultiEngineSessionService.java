@@ -23,7 +23,8 @@ import java.util.Set;
 @Service
 public class MultiEngineSessionService {
     public static final Set<String> ENGINES = Set.of(
-            "codex", "claude", "antigravity", "deepseekHarness", "hermes", "zcode", "pi");
+            "codex", "claude", "antigravity", "deepseekHarness",
+            "hermes", "zcode", "pi", "qwen", "copilot", "opencode", "trae");
     private static final String CONTEXT = "[[FORGE_MULTI_ENGINE_HISTORY_V1]]\n";
     private static final String USER = "\n[[FORGE_MULTI_ENGINE_REQUEST_V1]]\n";
     private static final String END = "\n[[FORGE_MULTI_ENGINE_REQUEST_END]]";
@@ -137,12 +138,15 @@ public class MultiEngineSessionService {
                 throw new UncheckedIOException(failure);
             }
         }
-        if ("hermes".equals(segment.engine()) || "zcode".equals(segment.engine()) || "pi".equals(segment.engine())) {
+        if (Set.of("hermes", "zcode", "pi", "qwen", "copilot", "opencode").contains(segment.engine())) {
             try {
                 List<ChatMessageView> events = switch (segment.engine()) {
                     case "hermes" -> extraNativeHistory.readHermes(segment.nativeId());
                     case "zcode" -> extraNativeHistory.readZcode(segment.nativeId());
                     case "pi" -> extraNativeHistory.readPi(segment.nativeId());
+                    case "qwen" -> extraNativeHistory.readQwen(segment.nativeId());
+                    case "copilot" -> extraNativeHistory.readCopilot(segment.nativeId());
+                    case "opencode" -> extraNativeHistory.readOpencode(segment.nativeId());
                     default -> null;
                 };
                 return events == null ? MessagePage.missing() : history.paginate(events, before, limit);

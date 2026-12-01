@@ -1918,7 +1918,7 @@ export class SessionManager {
     const state = this.runtimeState(id)
     if (!source || source.toolPolicy !== 'default' || source.demo || state.active || state.pendingDecision
         || state.backgroundTaskCount > 0 || this.handoffs.has(id)
-        || !['codex', 'claude', 'antigravity', 'deepseekHarness', 'hermes', 'zcode', 'pi'].includes(engine)
+        || !['codex', 'claude', 'antigravity', 'deepseekHarness', 'hermes', 'zcode', 'pi', 'qwen', 'copilot', 'opencode', 'trae'].includes(engine)
         || (engine === 'deepseekHarness' && activation?.mode !== 'default')
         || (engine === 'codex' && activation?.mode === 'plan')
         || !activation?.cwd || !this.acceptEngine(id, engine)) {

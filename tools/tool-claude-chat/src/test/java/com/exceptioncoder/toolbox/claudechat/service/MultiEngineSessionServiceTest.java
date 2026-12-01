@@ -173,6 +173,47 @@ class MultiEngineSessionServiceTest {
         assertThat(nativeHistory.readPi(piFile.toString())).extracting(ChatMessageView::kind, ChatMessageView::text)
                 .containsExactly(org.assertj.core.groups.Tuple.tuple("user", "Pi 问题"), org.assertj.core.groups.Tuple.tuple("assistant", "Pi 回复"));
         assertThat(nativeHistory.readPi(outsidePi.toString())).isNull();
-        assertThat(MultiEngineSessionService.ENGINES).contains("hermes", "zcode", "pi");
+        assertThat(MultiEngineSessionService.ENGINES).contains("hermes", "zcode", "pi", "qwen", "copilot", "opencode", "trae");
+
+        // 4. Qwen Code JSONL
+        Path qwenRoot = Files.createDirectories(workspace.resolve("qwen-projects"));
+        Path qwenFile = Files.createDirectories(qwenRoot.resolve("proj/chats")).resolve("qwen-1.jsonl");
+        Files.writeString(qwenFile, """
+                {"uuid":"u1","type":"user","timestamp":"2026-12-01T10:00:00Z","message":{"role":"user","parts":[{"text":"Qwen 问题"}]}}
+                {"uuid":"s1","type":"system","timestamp":"2026-12-01T10:00:01Z","message":{"role":"system","parts":[{"text":"sys"}]}}
+                {"uuid":"a1","type":"assistant","timestamp":"2026-12-01T10:00:02Z","message":{"role":"model","parts":[{"thought":true,"text":"思考"},{"text":"Qwen 回复"}]}}
+                """, StandardCharsets.UTF_8);
+
+        // 5. GitHub Copilot events.jsonl
+        Path copilotRoot = Files.createDirectories(workspace.resolve("copilot-sessions"));
+        Path copilotFile = Files.createDirectories(copilotRoot.resolve("cop-1")).resolve("events.jsonl");
+        Files.writeString(copilotFile, """
+                {"id":"e0","type":"system.message","data":{"content":"sys"}}
+                {"id":"e1","type":"user.message","timestamp":"2026-12-01T10:01:00Z","data":{"content":"Copilot 问题"}}
+                {"id":"e2","type":"assistant.message","timestamp":"2026-12-01T10:01:02Z","data":{"content":"Copilot 回复"}}
+                """, StandardCharsets.UTF_8);
+
+        // 6. OpenCode SQLite
+        Path opencodeDb = workspace.resolve("opencode.db");
+        var opencodeJdbc = new JdbcTemplate(new DriverManagerDataSource("jdbc:sqlite:" + opencodeDb));
+        opencodeJdbc.execute("CREATE TABLE session (id TEXT PRIMARY KEY)");
+        opencodeJdbc.execute("CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT, time_created INTEGER, data TEXT)");
+        opencodeJdbc.execute("CREATE TABLE part (id TEXT PRIMARY KEY, message_id TEXT, session_id TEXT, time_created INTEGER, data TEXT)");
+        opencodeJdbc.update("INSERT INTO session (id) VALUES (?)", "ses_oc1");
+        opencodeJdbc.update("INSERT INTO message (id, session_id, time_created, data) VALUES ('om1', 'ses_oc1', 3000, ?)", "{\"role\":\"user\"}");
+        opencodeJdbc.update("INSERT INTO message (id, session_id, time_created, data) VALUES ('om2', 'ses_oc1', 3001, ?)", "{\"role\":\"assistant\"}");
+        opencodeJdbc.update("INSERT INTO part (id, message_id, session_id, time_created, data) VALUES ('op1', 'om1', 'ses_oc1', 3000, ?)", "{\"type\":\"text\",\"text\":\"OpenCode 问题\"}");
+        opencodeJdbc.update("INSERT INTO part (id, message_id, session_id, time_created, data) VALUES ('op2', 'om2', 'ses_oc1', 3001, ?)", "{\"type\":\"text\",\"text\":\"OpenCode 回复\"}");
+
+        var fullHistory = new MultiEngineNativeHistory(mapper, hermesDb, zcodeDb, piRoot, qwenRoot, copilotRoot, opencodeDb);
+        assertThat(fullHistory.readQwen("qwen-1")).extracting(ChatMessageView::kind, ChatMessageView::text)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("user", "Qwen 问题"), org.assertj.core.groups.Tuple.tuple("assistant", "Qwen 回复"));
+        assertThat(fullHistory.readQwen("../escape")).isNull();
+        assertThat(fullHistory.readCopilot("cop-1")).extracting(ChatMessageView::kind, ChatMessageView::text)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("user", "Copilot 问题"), org.assertj.core.groups.Tuple.tuple("assistant", "Copilot 回复"));
+        assertThat(fullHistory.readCopilot("missing")).isNull();
+        assertThat(fullHistory.readOpencode("ses_oc1")).extracting(ChatMessageView::kind, ChatMessageView::text)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("user", "OpenCode 问题"), org.assertj.core.groups.Tuple.tuple("assistant", "OpenCode 回复"));
+        assertThat(fullHistory.readOpencode("missing")).isNull();
     }
 }

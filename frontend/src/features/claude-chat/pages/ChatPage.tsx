@@ -118,7 +118,10 @@ import { MobileWorkspaceSwitcher } from '../components/MobileWorkspaceSwitcher'
 import { SessionAutopilotStatus } from '../components/SessionAutopilotStatus'
 import { SessionWorkViews, SessionViewTabs, type SessionView } from '../components/SessionViewTabs'
 
-const MULTI_ENGINE_CHOICES: readonly Engine[] = ['codex', 'claude', 'antigravity', 'deepseekHarness', 'hermes', 'zcode', 'pi']
+const MULTI_ENGINE_CHOICES: readonly Engine[] = [
+  'codex', 'claude', 'antigravity', 'deepseekHarness',
+  'hermes', 'zcode', 'pi', 'qwen', 'copilot', 'opencode', 'trae',
+]
 
 const TrajectoryView = lazy(() => import('../components/TrajectoryView').then(m => ({ default: m.TrajectoryView })))
 const UsageWorkspace = lazy(() => import('../components/UsagePanel').then(m => ({ default: m.UsageWorkspace })))

@@ -13,11 +13,12 @@ test('multi-engine selection keeps the Forge ID and starts each selected runtime
     assert.fail('selecting an engine must not run a model turn')
   })
   const models = mock.method(SessionModelSync.prototype, 'emitCachedModels', () => {})
+  const caps = mock.method(Session.prototype, 'refreshCapabilities', () => {})
   const sessions = (manager as unknown as { sessions: Map<string, Session> }).sessions
   const cwd = process.cwd()
   try {
     manager.start('forge-one', cwd, undefined, 'default', 'codex')
-    for (const [index, engine] of ['claude', 'antigravity', 'deepseekHarness', 'hermes', 'zcode', 'pi', 'codex'].entries()) {
+    for (const [index, engine] of ['claude', 'antigravity', 'deepseekHarness', 'hermes', 'zcode', 'pi', 'qwen', 'copilot', 'opencode', 'trae', 'codex'].entries()) {
       const old = sessions.get('forge-one')
       const native = engine === 'deepseekHarness' ? 'separate-native-id' : undefined
       if (engine === 'deepseekHarness') {
@@ -36,7 +37,7 @@ test('multi-engine selection keeps the Forge ID and starts each selected runtime
       assert.equal(events.at(-1)?.session, 'forge-one')
       assert.equal(events.at(-1)?.event.selectionRequestId, String(index))
     }
-    manager.selectMultiEngine('forge-one', 'unsupported', 'qwen', undefined, { cwd })
+    manager.selectMultiEngine('forge-one', 'unsupported', 'unknown', undefined, { cwd })
     assert.equal(sessions.get('forge-one')?.engine, 'codex')
     assert.equal(events.at(-1)?.event.type, 'multiEngineSelectionFailed')
     assert.equal(run.mock.callCount(), 0)
@@ -44,6 +45,7 @@ test('multi-engine selection keeps the Forge ID and starts each selected runtime
     await sessions.get('forge-one')?.dispose()
     run.mock.restore()
     models.mock.restore()
+    caps.mock.restore()
   }
 })
 
