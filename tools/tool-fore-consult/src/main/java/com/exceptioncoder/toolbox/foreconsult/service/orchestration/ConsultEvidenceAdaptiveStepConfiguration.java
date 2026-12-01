@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
 
-/** v4：按问题类型和证据缺口动态选择 Core Spec、Graphify、源码、DDL 与运行数据。 */
+/** v4：按问题类型和证据缺口动态选择 Core Spec、源码、DDL 与运行数据。 */
 @Configuration
 public class ConsultEvidenceAdaptiveStepConfiguration {
 
@@ -15,7 +15,7 @@ public class ConsultEvidenceAdaptiveStepConfiguration {
     ConsultOrchestrationStep consultV4SafetyAndEvidencePlanStep() {
         return step("v4-safety-and-evidence-plan", "只读边界与动态证据计划", 100, context ->
                 context.addSection("只读边界与动态证据计划", """
-                        业务证据仅可读取源码、文档、业务知识、代码图谱、真实 DDL 快照，以及调用所选系统可用的只读查询工具。
+                        业务证据仅可读取源码、文档、业务知识、真实 DDL 快照，以及调用所选系统可用的只读查询工具。
                         禁止自行修改文件、配置、Git、数据库或业务数据。目标系统和模块由平台提供，不得把其他系统证据当作当前系统事实。
                         用户需要 Word/Excel/PPT 时，快速导出使用generate_consult_document；需要设计感时使用design_consult_document提交纯JavaScript版式代码并检查返回预览，修订后交付真实下载链接。不得在终端执行脚本或指定路径。
                         先把问题归入有限类型：菜单操作、业务规则、页面或接口异常、数据异常、SQL/结构、跨系统协同、其他。
@@ -40,12 +40,11 @@ public class ConsultEvidenceAdaptiveStepConfiguration {
 
     @Bean
     ConsultOrchestrationStep consultV4ImplementationEvidenceStep() {
-        return step("v4-implementation-evidence", "Graphify 与源码实现证据", 300, context ->
-                context.addSection("Graphify 与源码实现证据", """
-                        普通咨询先按项目文档与线索使用source_read/source_search；复杂调用关系才按需使用source_context和Graphify。缺图不阻断分析。
-                        对 Graphify 返回的关键候选必须使用 source_read 精确读取源码确认条件；发现新的类名、方法名或 SQL ID 后可带新上下文再次调用 source_context。
-                        source_search 仅允许在 modules.json、Graphify 或 source_context 有界结构线索已确认的子目录内使用单关键词兜底；禁止扫描项目根目录、graphify-out 和缓存目录。
-                        Graphify 只证明结构关系，源码只证明当前版本存在某种实现，均不能单独证明用户环境实际走过该分支。
+        return step("v4-implementation-evidence", "源码实现证据", 300, context ->
+                context.addSection("源码实现证据", """
+                        普通咨询按业务线索直接使用 source_read/source_search；目录不清时使用 source_context 定位入口。
+                        source_search 用于在相关文件或子目录定向检索；禁止扫描项目根目录、graphify-out 和缓存目录。
+                        源码只证明当前版本存在某种实现，不能单独证明用户环境实际走过该分支。
                         """));
     }
 
@@ -62,7 +61,7 @@ public class ConsultEvidenceAdaptiveStepConfiguration {
     ConsultOrchestrationStep consultV4EvidenceConflictGateStep() {
         return step("v4-evidence-conflict-gate", "证据冲突与充分性门禁", 500, context ->
                 context.addSection("证据冲突与充分性门禁", """
-                        回答前按职责核对证据：稳定业务知识说明应该怎样；Core Spec 草案提供待验证候选；Graphify 与源码说明当前实现；DDL 说明物理结构；运行数据说明具体环境事实。
+                        回答前按职责核对证据：稳定业务知识说明应该怎样；Core Spec 草案提供待验证候选；源码说明当前实现；DDL 说明物理结构；运行数据说明具体环境事实。
                         不同职责的证据不能相互替代。来源冲突时列出“业务预期、当前实现、物理结构、运行事实”的差异及各自版本，不自行拼接成唯一事实。
                         没有菜单证据不得给具体菜单；没有精确源码不得声称实现已确认；没有 DDL 校验不得声称生产查询 SQL 可直接执行；没有运行数据不得断言具体单据根因。
                         Core Spec 的 businessTruth、ownerReviewed 或 runtimeVerified 为 false 时，相关结论最高只能标记为候选或高概率判断。

@@ -32,7 +32,7 @@ export async function sourceRouting(context: SourceRoutingContext, selection?: R
     ...(selection ? { body: JSON.stringify(selection) } : {}), signal: AbortSignal.timeout(8000),
   })
   if (!selection && query.has('path') && response.status === 404) {
-    throw new Error('当前授权项目中找不到指定文件或目录。可用 source_context 定位，或用 source_search 在相关子目录按页面文案或业务字段继续检索。')
+    throw new Error('当前授权项目中找不到指定文件或目录。可用 source_context 查看目录，或用 source_search 在相关子目录按页面文案或业务字段继续检索。')
   }
   if (response.status === 403) throw new Error('当前任务无权访问该项目或路径，请重新核对授权范围。')
   if (!response.ok) throw new Error('无法核验当前咨询源码范围；不会回退到启动锚点，请重试或纠正系统')

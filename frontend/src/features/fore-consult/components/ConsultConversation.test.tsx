@@ -191,13 +191,12 @@ it.each([false, true])('shows only recorded evidence in the disclosure (phone=%s
   const view = render(<ConsultConversation {...props} embedded={phoneLayout} phoneLayout={phoneLayout} />)
   expect(screen.queryByText('查看依据')).not.toBeInTheDocument()
   chat.items = [
-    { kind: 'tool', id: 'lookup', toolName: 'mcp__consult-readonly__source_context', input: {},
-      output: '【Graphify 代码图谱】\nCustomerCredit → SaveCustomer\n【有界结构线索】' },
+    { kind: 'tool', id: 'lookup', toolName: 'mcp__domain-knowledge__query', input: {}, output: '订单处理规则' },
     answer,
   ]
   view.rerender(<ConsultConversation {...props} embedded={phoneLayout} phoneLayout={phoneLayout} />)
   expect(screen.getByText('查看依据')).toBeVisible()
-  expect(screen.getByText('代码图 · 1 次')).not.toBeVisible()
-  expect(screen.queryByText(/业务图/)).not.toBeInTheDocument()
+  expect(screen.getByText('业务图 · 1 次')).not.toBeVisible()
+  expect(screen.queryByText(/代码图/)).not.toBeInTheDocument()
   expect(screen.queryByText(/未查询/)).not.toBeInTheDocument()
 })

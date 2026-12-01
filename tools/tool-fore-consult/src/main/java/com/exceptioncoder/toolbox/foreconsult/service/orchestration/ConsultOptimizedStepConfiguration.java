@@ -14,7 +14,7 @@ public class ConsultOptimizedStepConfiguration {
     ConsultOrchestrationStep consultV2SafetyAndScopeStep() {
         return step("v2-safety-and-scope", "只读边界与系统上下文", 100, context ->
                 context.addSection("只读边界与系统上下文", """
-                        本会话只允许读取源码、文档、业务知识图谱、代码图谱，以及调用所选系统可用的只读查询工具。
+                        本会话只允许读取源码、文档、业务知识图谱，以及调用所选系统可用的只读查询工具。
                         禁止自行创建、编辑、删除文件，禁止执行写数据库、修改配置、Git 或依赖的操作。
                         用户需要 Word/Excel/PPT 时，快速导出使用generate_consult_document；需要设计感时使用design_consult_document提交纯JavaScript版式代码并检查返回预览，修订后交付真实下载链接。不得在终端执行脚本或指定路径。
                         目标系统和候选模块由平台提供；不得把其他系统的菜单、源码或数据库结果当作当前系统事实。
@@ -38,8 +38,8 @@ public class ConsultOptimizedStepConfiguration {
                 context.addSection("菜单知识与源码定位", """
                         菜单与操作入口从当前授权项目docs/domain原文和实际前端路由/源码核对，使用knowledge_query或source_read。
                         不调用退役domain-knowledge，不把历史modules.json或文档快照当作现场菜单事实。
-                        使用已提供URL和页面线索定向搜索；复杂关系才按需使用source_context，缺图不阻断咨询。
-                        source_search 仅允许在已确认的 codePath/webPath 子目录内兜底；禁止扫描项目根目录和 graphify-out。
+                        使用已提供URL和页面线索定向搜索；目录未知时可使用 source_context 定位入口。
+                        使用 source_search 在授权源码目录内进行定向搜索；禁止扫描项目根目录和 graphify-out。
                         """));
     }
 

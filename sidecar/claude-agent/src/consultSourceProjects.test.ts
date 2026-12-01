@@ -16,6 +16,8 @@ test(`${external ? 'external analysis' : 'interactive consultation'} shares scop
   for (const root of [a, b]) { mkdirSync(join(root, 'src'), { recursive: true }) }
   writeFileSync(join(a, 'src/same.ts'), 'frontend marker')
   writeFileSync(join(b, 'src/same.ts'), 'backend marker')
+  mkdirSync(join(b, 'src/graphify-out'))
+  writeFileSync(join(b, 'src/graphify-out/graph.json'), '{"label":"backend marker from graph"}')
   let scope: SourceRouting = { automatic: true, focusedProject: null,
     projects: [{ id: 'front', name: 'web', label: '小程序', path: a }, { id: 'back', name: 'api', label: '服务端', path: b }] }
   let unavailable = false
@@ -77,6 +79,7 @@ test(`${external ? 'external analysis' : 'interactive consultation'} shares scop
     assert.doesNotMatch(text(back), /frontend marker/)
     const structure = await request('source_context', { project: 'front', question: '截图中的页面' })
     assert.match(text(structure), /有界结构线索/)
+    assert.doesNotMatch(text(structure), /Graphify|代码图谱/)
     assert.match(text(structure), /src\//)
     const wrong = await request('source_read', { project: 'unregistered', path: 'src/same.ts' })
     assert.equal(wrong.isError, true)
@@ -88,6 +91,9 @@ test(`${external ? 'external analysis' : 'interactive consultation'} shares scop
     assert.equal(escaped.isError, true)
     const search = await request('source_search', { project: 'back', path: 'src', query: 'backend marker' })
     assert.match(text(search), /backend marker/)
+    assert.doesNotMatch(text(search), /backend marker from graph/)
+    const graph = await request('source_read', { project: 'back', path: 'src/graphify-out/graph.json' })
+    assert.equal(graph.isError, true)
     const choice = { project: 'back', evidencePath: 'src/same.ts', reason: '页面请求映射到服务端' }
     const selected = await request('source_projects', { action: 'select', ...choice })
     if (external) {

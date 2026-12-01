@@ -828,8 +828,8 @@ const AUDIT_TONE: Record<AuditState, string> = {
 }
 
 function ConsultAuditRow({ audit }: { audit: ConsultTurnAudit }) {
-  const { domain, graphify, bug, database } = audit
-  if (!domain.evidence.length && !graphify.evidence.length && !database.evidence.length && bug.state !== 'warn') return null
+  const { domain, bug, database } = audit
+  if (!domain.evidence.length && !database.evidence.length && bug.state !== 'warn') return null
 
   return (
     <details className="fc-answer-evidence">
@@ -840,12 +840,6 @@ function ConsultAuditRow({ audit }: { audit: ConsultTurnAudit }) {
           label={`业务图 · ${domain.evidence.length} 次`}
           state={domain.state}
           evidence={domain.evidence}
-        />}
-        {graphify.evidence.length > 0 && <AuditBadge
-          icon={<GitBranch className="size-3" />}
-          label={`代码图 · ${graphify.evidence.length} 次`}
-          state={graphify.state}
-          evidence={graphify.evidence}
         />}
         {bug.state === 'warn' && <AuditBadge icon={<Bug className="size-3" />} label={bug.label} state={bug.state} />}
         {database.evidence.length > 0 && <AuditBadge

@@ -10,17 +10,15 @@ function audit(items: ChatItem[], running = false) {
 }
 
 describe('buildConsultTurnAudits', () => {
-  it('recognizes domain, Graphify and declared test database evidence', () => {
+  it('recognizes domain and declared test database evidence', () => {
     const result = audit([
       { kind: 'user', id: 'user-1', text: '这张截图来自测试环境，请查询订单号 1001' },
       { kind: 'tool', id: 'tool-1', toolName: 'mcp__domain-knowledge__query', input: { module: 'order' } },
-      { kind: 'tool', id: 'tool-2', toolName: 'shell_command', input: { command: 'graphify query "order state"' } },
       { kind: 'tool', id: 'tool-3', toolName: 'erp_db_query', input: { sql: 'SELECT 1' }, output: '1' },
       { kind: 'assistant', id: 'assistant-1', text: '已完成分析。' },
     ])
 
     expect(result.domain.state).toBe('pass')
-    expect(result.graphify.state).toBe('pass')
     expect(result.database).toMatchObject({
       state: 'pass',
       label: '测试库查询 · 已声明来源',
@@ -69,7 +67,6 @@ describe('buildConsultTurnAudits', () => {
     ], true)
 
     expect(result.domain.state).toBe('running')
-    expect(result.graphify.state).toBe('running')
     expect(result.bug.state).toBe('running')
   })
 })

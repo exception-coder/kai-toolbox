@@ -18,9 +18,7 @@ public class ConsultStandardStepConfiguration {
         return step("security-boundary", "只读安全边界", 100, ConsultStepAvailability.AVAILABLE, List.of(), context ->
                 context.addSection("只读安全边界", """
                         业务证据仅可读取或搜索源码、文档、知识图谱，并调用系统注入的只读工具。
-                        源码读取与检索是业务咨询的必备能力，但禁止无上下文全仓扫描。有 URL 时优先路由定位；无 URL 时从业务线索与知识收敛模块，再通过 Graphify 定位候选源码、精确读取，最后限定子目录搜索兜底。
-                        所有咨询引擎必须先调用 source_context；不得直接搜索或读取 graphify-out/cache，不得跳过图谱用多个宽泛关键词从源码根目录搜索。
-                        每次从源码发现类名、方法名、SQL ID 或审批流程节点后，带新上下文再次调用 source_context 反问 Graphify，逐步收敛调用链，不退回全仓扫描。
+                        根据页面文案、URL、类名或业务词直接定向搜索和读取源码；目录未知时可使用 source_context 定位入口。
                         禁止自行创建、编辑、删除或移动文件；禁止执行会改变 Git、依赖、配置、数据库或业务数据的操作。
                         用户需要 Word/Excel/PPT 时，快速导出使用generate_consult_document；需要设计感时使用design_consult_document提交纯JavaScript版式代码并检查返回预览，修订后交付真实下载链接。不得在终端执行脚本或指定路径。
                         可以在回答中生成完整 DDL/DML SQL，供 IT 实施人员交给 DBA 人工审核执行；输出 SQL 文本不属于执行写操作。
@@ -47,8 +45,8 @@ public class ConsultStandardStepConfiguration {
                 List.of("产品文档、FAQ 与历史工单尚未形成统一多路召回索引"),
                 context -> context.addSection("业务对象与菜单定位", """
                         按“用户语言 → 业务术语 → 菜单/页面 → 前端组件 → API → 服务规则/权限 → 数据实体”的链路定位。
-                        有 URL 时先用 URL 路由表定位页面和入口；随后定向检索组件、Action、API、Service、SQL/实体，读取项目 docs/domain/ 与已有规格核对语义；Graphify 仅按复杂关系需要辅助；跨项目关系按授权项目原文与定向源码核实。
-                        Graphify 只用于结构导航，不能证明用户环境实际执行了某个代码分支。暂缺统一的产品文档、FAQ 和历史工单召回时，不得声称已检索这些来源。
+                        有 URL 时先用 URL 路由表定位页面和入口；随后定向检索组件、Action、API、Service、SQL/实体，读取项目 docs/domain/ 与已有规格核对语义；跨项目关系按授权项目原文与定向源码核实。
+                        源码不能证明用户环境实际执行了某个代码分支。暂缺统一的产品文档、FAQ 和历史工单召回时，不得声称已检索这些来源。
                         """));
     }
 
@@ -70,8 +68,8 @@ public class ConsultStandardStepConfiguration {
                 ConsultStepAvailability.PARTIAL,
                 List.of("未连接生产数据库和生产日志", "尚无受控、预定义、脱敏且可审计的生产诊断接口"),
                 context -> context.addSection("知识检索与证据校验", """
-                        业务知识负责解释业务含义；菜单与代码图谱负责定位；精确源码检索负责确认规则条件。不同来源冲突时明确列出冲突和版本信息，不自行拼接成事实。
-                        能访问源码时必须实际读取 Graphify 返回的候选文件并核对相关条件，不能只根据经验或图谱节点推测。只有候选证据不足时，才允许在明确子目录内做单关键词精确搜索；禁止从项目根目录扫描，禁止扫描 graphify-out。
+                        业务知识负责解释业务含义；菜单与源码路由负责定位；精确源码检索负责确认规则条件。不同来源冲突时明确列出冲突和版本信息，不自行拼接成事实。
+                        核对命中的关键源码和适用条件后说明实现，禁止扫描项目根目录或索引目录。
                         当前数据库工具仅连接测试环境。除非用户明确说明截图或单据来自测试环境，否则不得用其单据号查询测试库并据此判断生产情况。
                         当前未连接生产数据库和日志，也没有受控生产诊断接口。无法核验实际生产数据时，不得断言当前单据根因，以结论中的“具体原因尚未确认”说明必要限制，不固定追加核查过程或环境尾注。测试环境复现方法仅在用户要求排查方法且证据支持时提供，不输出占位单号。
                         """));

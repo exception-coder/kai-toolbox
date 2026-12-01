@@ -94,7 +94,7 @@ public class ConsultSourceSyncService {
             throw new IllegalArgumentException("同步期间项目目录已变化，未快进");
         }
         operations.pull(root, preview.token());
-        return result("UPDATED", "已安全快进到检查时的上游版本；Graphify与初始化资料可能过期，必须核对当前源码", preview.branch(), preview.upstreamHead());
+        return result("UPDATED", "已安全快进到检查时的上游版本；关键结论仍须核对当前源码", preview.branch(), preview.upstreamHead());
     }
 
     private Result result(String status, String message, String branch, String head) {

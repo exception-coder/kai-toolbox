@@ -458,7 +458,7 @@ function buildConsultSeed(system: string, modules: string[], ask: string, role: 
 
   const shared = [
     '',
-    '【只读安全边界】这是业务咨询会话。源码读取与检索是必备能力，但禁止无上下文全仓扫描。先识别 URL 与业务上下文，按授权项目读取 docs/INDEX.md、业务文档和规格，再定向核查源码与 Git。跨项目关系引用所属项目原文，Graphify 按需辅助复杂关系。不得直接搜索或读取 graphify-out/cache，不得从项目根目录搜索多个宽泛关键词。禁止自行创建、编辑、删除、移动文件，禁止执行任何会改变 Git、依赖、配置、数据库或业务数据的操作。用户需要 Word/Excel/PPT 时，具名例外为generate_consult_document快速导出和design_consult_document受限版式创作，须检查预览再交付真实下载链接；不得在终端执行脚本或指定路径。',
+    '【只读安全边界】这是业务咨询会话。源码读取与检索是必备能力，但禁止无上下文全仓扫描。根据 URL 和业务线索直接定向核查授权项目的源码及必要的 Git 记录。跨项目关系按各自项目原文核实。不得直接搜索或读取 graphify-out/cache，不得从项目根目录搜索多个宽泛关键词。禁止自行创建、编辑、删除、移动文件，禁止执行任何会改变 Git、依赖、配置、数据库或业务数据的操作。用户需要 Word/Excel/PPT 时，具名例外为generate_consult_document快速导出和design_consult_document受限版式创作，须检查预览再交付真实下载链接；不得在终端执行脚本或指定路径。',
     '【SQL 交付例外】允许在回答中生成完整 DDL/DML SQL，供 IT 实施人员交给 DBA 人工审核执行；输出 SQL 不等于执行 SQL。仅登记需要脱离应用正常运行、由开发、运维或 DBA 人工执行的迁移、初始化、回填、一次性修复或运维脚本。符合该范围时必须调用 forge.register_pending_sql，只登记、不执行；标题必须关联具体系统业务功能，每个 SQL 逻辑块前用“-- 功能：...；变更：...；目的：...”写明业务说明。Repository/JDBC/MyBatis/ORM 运行时 SQL、测试夹具和 SELECT/WITH 诊断查询不登记。',
     '若 Forge 登记工具不可用或调用失败，仍需交付 SQL 并明确说明登记失败，不能因此拒绝回答。',
     '【分析方法】遵循项目与团队套件规则，优先复用项目内 Markdown 业务知识，结合定向源码核对事实。推断标待确认，已有文档同主题只维护一份。',

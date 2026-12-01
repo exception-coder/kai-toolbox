@@ -14,11 +14,6 @@ import { consultAttachmentTool, readConsultAttachment } from './consultAttachmen
 import { consultHistoryTool, readConsultHistory } from './consultHistory.js'
 import { consultGitHistoryTool, queryConsultGitHistory } from './consultGitHistory.js'
 import { sourceProjectsTool, sourceRouting, callSourceProjects } from './consultSourceProjects.js'
-import {
-  DEFAULT_GRAPH_JSON_FALLBACK_MAX_BYTES,
-  GraphifyQueryCoordinator,
-  isGraphJsonSafeForFallback,
-} from './sourceContextGraph.js'
 
 type JsonRpcRequest = {
   jsonrpc?: string
@@ -38,14 +33,12 @@ const sourceTools = sourceRoot() || externalSource ? [
   consultGitHistoryTool,
   {
     name: 'source_context',
-    description: '项目目录不清或需要追踪复杂调用关系时，按 URL、业务词或已知符号返回候选目录、文件与调用链。已知相关目录可直接搜索或读取源码。',
+    description: '按页面 URL 定位源码路由并列出相关项目的入口和子目录。已知范围时可直接搜索或读取源码。',
     inputSchema: {
       type: 'object',
       properties: {
         question: { type: 'string', description: '用户的完整业务问题，保留菜单、按钮、提示和业务对象' },
         url: { type: 'string', description: '可选页面 URL 或 action 路径；未传时会从 question 中识别' },
-        module: { type: 'string', description: '可选模块名，用于多子项目图谱选择' },
-        graphBudget: { type: 'integer', minimum: 200, maximum: 2000, description: 'Graphify 返回 token 预算，默认 1200' },
       },
       required: ['question'],
       additionalProperties: false,
@@ -152,21 +145,6 @@ const SOURCE_FILE_NAMES = new Set(['dockerfile', 'makefile', 'pom.xml'])
 const MAX_SOURCE_FILE_BYTES = 2 * 1024 * 1024
 const MAX_SCANNED_FILES = 12_000
 const MAX_OUTPUT_CHARS = 180_000
-const GRAPHIFY_TOTAL_BUDGET_MS = clampInteger(
-  Number(process.env.CONSULT_GRAPHIFY_TOTAL_BUDGET_MS || process.env.CONSULT_GRAPHIFY_TIMEOUT_MS),
-  52_000,
-  10_000,
-  55_000,
-)
-const GRAPHIFY_RUNTIME_URL = process.env.CONSULT_GRAPHIFY_RUNTIME_URL?.trim() || ''
-const GRAPHIFY_RUNTIME_TOKEN = process.env.CONSULT_GRAPHIFY_RUNTIME_TOKEN?.trim() || ''
-const GRAPH_JSON_FALLBACK_MAX_BYTES = clampInteger(
-  Number(process.env.CONSULT_GRAPH_JSON_FALLBACK_MAX_BYTES),
-  DEFAULT_GRAPH_JSON_FALLBACK_MAX_BYTES,
-  1 * 1024 * 1024,
-  128 * 1024 * 1024,
-)
-const graphifyQueries = new GraphifyQueryCoordinator()
 const routeMapPaths = new Map<string, Promise<string[]>>()
 
 function readonlyAnnotations(): Record<string, boolean> {
@@ -319,6 +297,9 @@ function resolveWithinSourceRoot(requestedPath: string): string {
   if (rel === '..' || rel.startsWith('..' + sep) || isAbsolute(rel)) {
     throw new Error('请求路径超出当前会话源码目录')
   }
+  if (rel.split(sep).some(part => part.toLowerCase() === 'graphify-out')) {
+    throw new Error('咨询源码工具不读取代码图谱目录')
+  }
   return candidate
 }
 
@@ -403,50 +384,6 @@ function findFilesByName(target: string, fileName: string, maxResults: number): 
   return results
 }
 
-function graphDirectories(moduleName: string): string[] {
-  if (!sourceRoot()) return []
-  const hasGraph = (path: string) => existsSync(resolve(path, 'graphify-out', 'graph.json'))
-  if (hasGraph(sourceRoot())) return [sourceRoot()]
-  const candidates = readdirSync(sourceRoot(), { withFileTypes: true })
-    .filter(entry => entry.isDirectory() && !entry.isSymbolicLink())
-    .map(entry => resolve(sourceRoot(), entry.name))
-    .filter(hasGraph)
-    .sort((a, b) => a.localeCompare(b))
-  if (!moduleName.trim()) return candidates.slice(0, 1)
-  const needles = moduleName.toLocaleLowerCase().split(/[,，、\s]+/).filter(Boolean)
-  const matched = candidates.filter(path => needles.some(needle => basename(path).toLocaleLowerCase().includes(needle)))
-  return (matched.length ? matched : candidates).slice(0, 1)
-}
-
-function queryGraphJson(graphRoot: string, question: string, maxNodes = 24): string {
-  const graphPath = resolve(graphRoot, 'graphify-out', 'graph.json')
-  const graphSize = statSync(graphPath).size
-  if (!isGraphJsonSafeForFallback(graphSize, GRAPH_JSON_FALLBACK_MAX_BYTES)) {
-    return `Graphify 在本次总预算内未返回；graph.json 为 ${Math.ceil(graphSize / 1024 / 1024)} MB，已跳过不安全的整文件回退。请先使用上方 URL 候选精确读取源码，稍后可带类名或方法名再次查询图谱。`
-  }
-  const graph = JSON.parse(decodeSourceFile(graphPath)) as {
-    nodes?: Array<Record<string, unknown>>
-    links?: Array<Record<string, unknown>>
-  }
-  const terms = [...new Set((question.match(/[A-Za-z0-9_./-]{3,}|[\u4e00-\u9fff]{2,12}/g) ?? [])
-    .map(term => term.toLocaleLowerCase()))]
-  const scored = (graph.nodes ?? []).map(node => {
-    const text = [node.label, node.id, node.source_file, node.community_name]
-      .filter(value => typeof value === 'string').join(' ').toLocaleLowerCase()
-    const score = terms.reduce((sum, term) => sum + (text.includes(term) ? Math.min(term.length, 12) : 0), 0)
-    return { node, score }
-  }).filter(item => item.score > 0).sort((a, b) => b.score - a.score).slice(0, maxNodes)
-  if (!scored.length) return 'Graphify CLI 不可用，graph.json 直接匹配也未找到节点。'
-  const ids = new Set(scored.map(item => String(item.node.id ?? '')))
-  const links = (graph.links ?? []).filter(link => ids.has(String(link.source ?? '')) || ids.has(String(link.target ?? '')))
-    .slice(0, maxNodes)
-  return JSON.stringify({
-    mode: 'graph-json-fallback',
-    nodes: scored.map(item => item.node),
-    links,
-  }, null, 2)
-}
-
 function runFile(file: string, args: string[], options: {
   cwd: string
   timeout: number
@@ -462,90 +399,6 @@ function runFile(file: string, args: string[], options: {
       else resolvePromise(stdout.trim())
     })
   })
-}
-
-async function queryGraphify(question: string, moduleName: string, budget: number): Promise<string> {
-  const graphRoot = graphDirectories(moduleName)[0]
-  if (!graphRoot) return '当前项目未找到 graphify-out/graph.json。'
-  const key = `${graphRoot}\n${budget}\n${question}`
-  let cacheable = true
-  return graphifyQueries.resolve(key, async () => {
-    const deadline = Date.now() + (sourceRootScope.getStore() ? Math.min(GRAPHIFY_TOTAL_BUDGET_MS, 10_000) : GRAPHIFY_TOTAL_BUDGET_MS)
-    if (GRAPHIFY_RUNTIME_URL && GRAPHIFY_RUNTIME_TOKEN) {
-      try {
-        const persistent = await queryPersistentGraphify(graphRoot, question, budget, remainingMs(deadline))
-        if (persistent.kind === 'ready') return persistent.text
-        if (persistent.kind === 'pending') {
-          cacheable = false
-          return `Graphify 代码图谱正在由 Sidecar 常驻运行时预热（阶段：${persistent.phase}）。后台任务仍在继续，本次不会再启动第二个冷进程；请先使用上方 URL 候选精确读取源码，约 ${Math.ceil(persistent.retryAfterMs / 1000)} 秒后带已发现的类名或方法名再次查询。`
-        }
-        process.stderr.write(`[consult-readonly] Graphify 常驻后端不可用，评估有界 CLI 回退：${persistent.message}\n`)
-      } catch (error) {
-        process.stderr.write(`[consult-readonly] Graphify 常驻接口异常，评估有界 CLI 回退：${error instanceof Error ? error.message : String(error)}\n`)
-      }
-    }
-    const cliBudget = remainingMs(deadline) - 1_500
-    if (cliBudget < 3_000) { cacheable = false; return queryGraphJson(graphRoot, question) }
-    try {
-      return await runFile(process.env.GRAPHIFY_BINARY?.trim() || 'graphify',
-        ['query', question, '--budget', String(budget)], {
-          cwd: graphRoot,
-          timeout: cliBudget,
-          maxBuffer: 2 * 1024 * 1024,
-        })
-    } catch {
-      cacheable = false
-      return queryGraphJson(graphRoot, question)
-    }
-  }, () => 'Graphify 正在处理另一项图谱查询；本次已快速降级，避免 MCP 排队超时。请先使用上方 URL 候选精确读取源码，稍后带已发现的类名或方法名再次查询。', () => cacheable)
-}
-
-type PersistentGraphifyOutcome =
-  | { kind: 'ready'; text: string }
-  | { kind: 'pending'; phase: string; retryAfterMs: number }
-  | { kind: 'unavailable'; message: string }
-
-async function queryPersistentGraphify(
-  graphRoot: string,
-  question: string,
-  budget: number,
-  timeoutMs: number,
-): Promise<PersistentGraphifyOutcome> {
-  const response = await fetch(GRAPHIFY_RUNTIME_URL, {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${GRAPHIFY_RUNTIME_TOKEN}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ projectPath: graphRoot, question, tokenBudget: budget, mode: 'bfs' }),
-    signal: AbortSignal.timeout(Math.max(1_000, timeoutMs)),
-  })
-  const payload = await response.json() as {
-    ok?: boolean
-    code?: unknown
-    text?: unknown
-    message?: unknown
-    phase?: unknown
-    retryAfterMs?: unknown
-  }
-  if (response.status === 202 && (payload.code === 'GRAPHIFY_WARMING' || payload.code === 'GRAPHIFY_BUSY')) {
-    return {
-      kind: 'pending',
-      phase: typeof payload.phase === 'string' ? payload.phase : 'warming',
-      retryAfterMs: typeof payload.retryAfterMs === 'number' ? payload.retryAfterMs : 5_000,
-    }
-  }
-  if (response.ok && payload.ok === true && typeof payload.text === 'string' && payload.text.trim()) {
-    return { kind: 'ready', text: payload.text.trim() }
-  }
-  return {
-    kind: 'unavailable',
-    message: typeof payload.message === 'string' ? payload.message : `HTTP ${response.status}`,
-  }
-}
-
-function remainingMs(deadline: number): number {
-  return Math.max(0, deadline - Date.now())
 }
 
 function extractActionUrl(question: string, explicitUrl: string): string {
@@ -570,7 +423,7 @@ async function findRouteMaps(): Promise<string[]> {
     routeMapPaths.set(root, runFile('rg', [
       '--files', sourceRoot(),
       '--glob', 'url-route-map.md',
-      '--glob', '!graphify-out/**',
+      '--iglob', '!**/graphify-out/**',
       '--glob', '!node_modules/**',
       '--glob', '!target/**',
     ], { cwd: sourceRoot(), timeout: 5_000, maxBuffer: 256 * 1024 })
@@ -587,7 +440,7 @@ async function searchRouteWithRipgrep(routeName: string, targets: string[], maxR
       '-n', '-F', '--no-heading', '--color', 'never',
       '--max-count', String(maxResults),
       '--max-filesize', '2M',
-      '--glob', '!graphify-out/**',
+      '--iglob', '!**/graphify-out/**',
       '--glob', '!node_modules/**',
       '--glob', '!target/**',
       routeName,
@@ -618,14 +471,8 @@ async function buildSourceContext(args: Record<string, unknown>): Promise<Record
   const question = typeof args.question === 'string' ? args.question.trim() : ''
   if (!question) throw new Error('source_context.question 不能为空')
   const explicitUrl = typeof args.url === 'string' ? args.url : ''
-  const moduleName = typeof args.module === 'string' ? args.module : ''
   const route = extractActionUrl(question, explicitUrl)
-  const graphQuestion = [route ? `页面路由 ${route}` : '', question, moduleName ? `模块 ${moduleName}` : '']
-    .filter(Boolean).join('\n')
-  const [routeHits, graph] = await Promise.all([
-    locateUrl(route),
-    queryGraphify(graphQuestion, moduleName, clampInteger(args.graphBudget, 1200, 200, 2000)),
-  ])
+  const routeHits = await locateUrl(route)
   const structure = readdirSync(sourceRoot(), { withFileTypes: true })
     .filter(entry => !SKIPPED_DIRECTORIES.has(entry.name.toLowerCase()))
     .filter(entry => entry.isDirectory() || ['package.json', 'app.json', 'pages.json', 'pom.xml'].includes(entry.name))
@@ -635,14 +482,11 @@ async function buildSourceContext(args: Record<string, unknown>): Promise<Record
     route || '问题中未识别到 action URL。',
     routeHits.length ? routeHits.join('\n') : '未命中 URL 路由表或源码中的精确路由。',
     '',
-    '【Graphify 代码图谱】',
-    graph,
-    '',
     '【有界结构线索】',
     structure || '未发现可用入口或子目录。',
-    '图谱预热时可先读取这些入口配置，或在已列出的明确子目录中核对页面文案；不得扫描项目根目录。',
+    '可读取入口配置，或在相关子目录直接搜索页面文案和实现。',
     '',
-    '【下一步】直接读取相关候选文件核对系统实现，业务语义按需查业务知识；需要继续追调用链时，带已发现的类名、方法名或 SQL ID 再次调用 source_context 反问图谱。可直接在明确子目录调用 source_search，图谱缺失不阻断咨询。',
+    '【下一步】直接读取相关候选文件核对系统实现，业务语义按需查业务知识；用类名、方法名或 SQL ID 继续定向搜索。',
   ].join('\n'))
 }
 
@@ -655,10 +499,6 @@ function searchSource(args: Record<string, unknown>): Record<string, unknown> {
   }
   const target = resolveWithinSourceRoot(requestedPath)
   if (target === sourceRoot()) throw new Error('source_search 禁止源码根目录扫描')
-  const relativeTarget = relative(sourceRoot()!, target).replace(/\\/g, '/')
-  if (relativeTarget === 'graphify-out' || relativeTarget.startsWith('graphify-out/')) {
-    throw new Error('source_search 禁止扫描 graphify-out；请使用 source_context 查询代码图谱')
-  }
   const maxResults = clampInteger(args.maxResults, 80, 1, 200)
   const { results, scannedFiles } = findTextMatches(target, query, args.caseSensitive === true, maxResults)
 
@@ -670,10 +510,6 @@ function readSource(args: Record<string, unknown>): Record<string, unknown> {
   const requestedPath = typeof args.path === 'string' ? args.path : ''
   if (!requestedPath.trim()) throw new Error('source_read.path 不能为空')
   const target = resolveWithinSourceRoot(requestedPath)
-  const relativeTarget = relative(sourceRoot()!, target).replace(/\\/g, '/')
-  if (relativeTarget === 'graphify-out' || relativeTarget.startsWith('graphify-out/')) {
-    throw new Error('source_read 不直接读取 graphify-out；请使用 source_context 获取图谱上下文')
-  }
   const stat = statSync(target)
   if (!stat.isFile()) throw new Error('source_read.path 必须是文件')
   if (!isSourceFile(target)) throw new Error('仅允许读取源码或文本配置文件')
@@ -822,7 +658,7 @@ async function handle(message: JsonRpcRequest): Promise<void> {
             const result = await sourceRootScope.run(root, () => callTool(name, args))
             ok(id, { ...result, content: [
               { type: 'text', text: `来源项目：${project.label}（${project.id}）；归属需结合调用证据核对。` },
-              ...(sync ? [{ type: 'text', text: `源码同步检查（检查时版本，非生产部署版本）：${JSON.stringify(sync)}；初始化与Graphify索引需核对新鲜度。` }] : []),
+              ...(sync ? [{ type: 'text', text: `源码同步检查（检查时版本，非生产部署版本）：${JSON.stringify(sync)}。` }] : []),
               ...result.content as unknown[],
             ] })
             return
@@ -834,7 +670,7 @@ async function handle(message: JsonRpcRequest): Promise<void> {
           await sourceRouting(context, undefined, { path: args.path })
           const result = await callTool(name, args)
           ok(id, { ...result, content: [
-            ...(sync ? [{ type: 'text', text: `源码同步检查（检查时版本，非生产部署版本）：${JSON.stringify(sync)}；初始化与Graphify索引需核对新鲜度。` }] : []),
+            ...(sync ? [{ type: 'text', text: `源码同步检查（检查时版本，非生产部署版本）：${JSON.stringify(sync)}。` }] : []),
             ...result.content as unknown[],
           ] })
           return
