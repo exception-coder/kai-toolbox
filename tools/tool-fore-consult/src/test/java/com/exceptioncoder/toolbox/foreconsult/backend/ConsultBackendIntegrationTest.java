@@ -488,7 +488,7 @@ class ConsultBackendIntegrationTest {
             assertThatThrownBy(() -> sourceScope.resolve(source.runtimeId(), "erp", "README.md"))
                     .isInstanceOfSatisfying(org.springframework.web.server.ResponseStatusException.class, error ->
                             assertThat(error.getStatusCode().value()).isEqualTo(404));
-            assertThat(request.systemPrompt()).contains("至少尝试一次 source_search");
+            assertThat(request.systemPrompt()).contains("直接定向 source_search/source_read", "文档和图谱都不是前置");
             return VALID_RESULT;
         });
         var text = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(input("text-source"));

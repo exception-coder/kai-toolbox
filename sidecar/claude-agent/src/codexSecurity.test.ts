@@ -100,7 +100,7 @@ test('inspects the exact runtime route without starting a consultation session',
 })
 
 test('prioritizes domain context before reading implementation evidence', () => {
-  assert.match(CONSULT_READONLY_PROMPT, /业务知识优先查询 consult-readonly\.knowledge_query/)
+  assert.match(CONSULT_READONLY_PROMPT, /系统入口、按钮权限或计算规则时，可直接用 source_search\/source_read/)
   assert.doesNotMatch(CONSULT_READONLY_PROMPT, /cross-topology|domain-knowledge/)
   assert.match(CONSULT_READONLY_PROMPT, /knowledge_query\(source=domain, action=search_knowledge\)/)
   assert.doesNotMatch(CONSULT_READONLY_PROMPT, /必须先调用 consult-readonly\.source_context，再调用业务知识工具/)

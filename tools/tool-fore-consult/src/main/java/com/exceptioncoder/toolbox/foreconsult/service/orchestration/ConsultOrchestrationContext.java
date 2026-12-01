@@ -9,7 +9,7 @@ public final class ConsultOrchestrationContext {
     private static final String EXPLORATION_RULES = """
             以下定位与追问顺序适用于所有流程节点：URL 是可选定位线索，不是开始探索的前置条件。
             用户未提供 URL 时，先利用所选系统、模块、截图中的页面标题、菜单、按钮、列名、提示及业务单号收敛问题。
-            先查询可用的菜单与业务知识；菜单知识未命中不等于无法定位，应定向调用source_read/source_search核对页面、接口及字段；复杂关系才按需使用source_context/Graphify。
+            问操作入口、权限或系统规则时，可直接定向调用source_search/source_read核对页面、接口和字段；业务知识与图谱按需辅助。
             发现新符号或关联后可带新上下文继续追踪；可在明确子目录内使用source_search，Graphify不是普通咨询前置条件。
             只有已探索可用证据仍无法区分候选页面、存在关键歧义，或所需定位工具不可用且现有线索不足时，才请求用户提供页面地址（URL）。
             追问时简述已核对的线索和仍不能确认的具体问题，只索取会改变判断的最少信息；能自行查明的内容不要求用户代查。

@@ -85,3 +85,5 @@ OpenSpec strict 与 Git diff 检查通过。Forge 质量入口返回 PASSED、�
 - [x] 连续咨询采用原生内嵌图片输入。标准带图轮附加本轮 Schema，校验可识别的旧 ID 别名，保留业务校验。自定义业务结果沿用原合同。
 - [x] 后端 49 项与 Sidecar 原生协议定向用例通过。Codex CLI 0.147.0 和 0.171.0 均在同线程完成文字、单图、多图、文字，另启动 App Server 可读回三张图片。OpenSpec strict 通过。
 - [ ] 在目标 ITCS 实例访问原失败任务的原生记录，并通过 Codex 桌面重开验收。新版未部署，旧任务未重放。
+
+- [x] SDK 与页面咨询共用规则允许直接定向查源码。移除工具描述对文档和图谱的前置暗示。Sidecar 15 项、后端集成与 OpenSpec strict 通过，线上 ITCS 待新版加载后核验。

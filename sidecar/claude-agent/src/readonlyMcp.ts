@@ -38,7 +38,7 @@ const sourceTools = sourceRoot() || externalSource ? [
   consultGitHistoryTool,
   {
     name: 'source_context',
-    description: '源码定位的首要入口：有 URL 时优先定位路由，没有 URL 时直接使用业务问题和模块查询当前项目 Graphify 图谱，返回候选文件与调用链上下文；可带候选符号再次调用以反问图谱。仅在需要复杂关系时使用；普通咨询可直接读取项目知识和定向源码。',
+    description: '项目目录不清或需要追踪复杂调用关系时，按 URL、业务词或已知符号返回候选目录、文件与调用链。已知相关目录可直接搜索或读取源码。',
     inputSchema: {
       type: 'object',
       properties: {
@@ -54,12 +54,12 @@ const sourceTools = sourceRoot() || externalSource ? [
   },
   {
     name: 'source_search',
-    description: 'Graphify、业务知识或 source_context 结构目录已收敛范围后，在指定子目录内做纯文本兜底搜索。禁止仓库根目录扫描，永久排除 graphify-out。',
+    description: '在相关文件或子目录按菜单文案、字段和业务词直接搜索源码。已知范围时直接搜索，目录未知时可用 source_context 找候选。',
     inputSchema: {
       type: 'object',
       properties: {
         query: { type: 'string', description: '要搜索的文本，不按正则解释' },
-        path: { type: 'string', description: '必填：Graphify 返回的候选文件或明确子目录；不得是源码根目录' },
+        path: { type: 'string', description: '相关源码文件或子目录；不得是源码根目录' },
         caseSensitive: { type: 'boolean', description: '是否区分大小写，默认否' },
         maxResults: { type: 'integer', minimum: 1, maximum: 200, description: '最多返回命中数，默认 80' },
       },
@@ -642,7 +642,7 @@ async function buildSourceContext(args: Record<string, unknown>): Promise<Record
     structure || '未发现可用入口或子目录。',
     '图谱预热时可先读取这些入口配置，或在已列出的明确子目录中核对页面文案；不得扫描项目根目录。',
     '',
-    '【下一步】先调用业务知识工具核对业务语义，再对以上候选文件使用 source_read；需要继续追调用链时，带已发现的类名、方法名或 SQL ID 再次调用 source_context 反问图谱。可直接在明确子目录调用 source_search，图谱缺失不阻断咨询。',
+    '【下一步】直接读取相关候选文件核对系统实现，业务语义按需查业务知识；需要继续追调用链时，带已发现的类名、方法名或 SQL ID 再次调用 source_context 反问图谱。可直接在明确子目录调用 source_search，图谱缺失不阻断咨询。',
   ].join('\n'))
 }
 
@@ -651,7 +651,7 @@ function searchSource(args: Record<string, unknown>): Record<string, unknown> {
   const requestedPath = typeof args.path === 'string' ? args.path.trim() : ''
   if (!query.trim()) throw new Error('source_search.query 不能为空')
   if (!requestedPath || requestedPath === '.' || requestedPath === './' || requestedPath === '.\\') {
-    throw new Error('source_search 只允许在 Graphify 已收敛的文件或子目录中检索，禁止源码根目录扫描')
+    throw new Error('请指定相关源码文件或子目录；目录未知时可用 source_context 查看候选')
   }
   const target = resolveWithinSourceRoot(requestedPath)
   if (target === sourceRoot()) throw new Error('source_search 禁止源码根目录扫描')
