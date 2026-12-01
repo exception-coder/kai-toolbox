@@ -248,6 +248,10 @@ HTTP 超时与任务执行超时不同：网络断开时先 `GET ?requestId=原�
 
 认证全局最多 120 次/分钟，业务接口每 clientId 最多 120 次/分钟；单 clientId 最多 8 个未完成任务，全局最多 64 个、同时运行最多 2 个。默认执行上限 180 秒，可由管理员设置 `FORGE_CONSULT_BACKEND_TIMEOUT_MS`（1000–600000）。SDK HTTP 超时默认 15 秒，只限制一次 HTTP 请求，不会取消任务。
 
+Forge 日志中，`consult_api_call` 每条对应一次计入限流窗口的放行请求，包含固定操作名、脱敏的凭据引用（clientId 的 SHA-256 前 16 位）、窗口起点、总计数和该操作计数。换票先计入全局窗口，日志标记为 `global`。放行表示通过限流检查，后面的业务处理仍可能失败。
+
+`consult_api_limit` 记录被拒的操作和原因。 `TOKEN_WINDOW` 是全局换票超额，`CLIENT_WINDOW` 是单凭据业务超额，`CLIENT_WINDOW_CAPACITY` 是活跃凭据窗口容量已满。前两者同时记录截至该次拒绝的各操作计数，含已拒请求。429 响应的 `details` 返回原因和计数，原错误码和重试头兼容。日志不记录请求参数、正文或凭据。
+
 取消排队任务直接 CANCELLED；运行任务先 CANCEL_REQUESTED，执行器返回后才置 CANCELLED/TIMED_OUT。若引擎不能确认退出，保留取消中状态且不释放并发名额。服务启动将原 RUNNING/CANCEL_REQUESTED 标为 INTERRUPTED，QUEUED 可继续；一期仅支持单个 Forge 实例，不支持多实例共库消费。
 
 ## 原图输入与三条候选（API 合同 1.1.0 / SDK 0.4.0）

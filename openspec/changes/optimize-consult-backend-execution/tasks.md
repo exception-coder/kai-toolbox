@@ -71,3 +71,5 @@ OpenSpec strict 与 Git diff 检查通过。Forge 质量入口返回 PASSED、�
 - 独立只读审查超时，按既有策略自主复核凭据、签名、会话归属和只读绑定。
 - 双远端合并后，业务咨询、只读资源和 Sidecar 连接共 60 项后端回归通过，SDK 27 项通过，OpenAPI 与 OpenSpec strict 校验通过。Forge 质量门禁只探测现有实例 API，目标版本尚未加载。
 - IT 客服 API 的数据库发现和查询统一使用已绑定且可用的 UAT。业务咨询集成及只读资源 51 项通过，OpenSpec strict 通过，待新版加载后回放真实 ITCS 工单。
+
+- [x] 咨询 API 限流日志记录窗口及各操作次数，回执区分换票、单凭据业务和活跃窗口容量。43 项后端集成测试和 OpenSpec strict 通过，质量入口只探测当前运行 API，新版待部署。

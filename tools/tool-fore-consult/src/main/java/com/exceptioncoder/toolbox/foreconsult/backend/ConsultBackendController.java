@@ -1,5 +1,6 @@
 package com.exceptioncoder.toolbox.foreconsult.backend;
 
+import com.exceptioncoder.toolbox.foreconsult.backend.ConsultBackendAuth.Operation;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -21,7 +22,7 @@ public class ConsultBackendController {
 
     @PostMapping("/attachments")
     public ResponseEntity<ConsultImageStore.Image> upload(HttpServletRequest request, @RequestParam String uploadId) throws IOException {
-        var client = auth.authenticate(request.getHeader("Authorization"));
+        var client = auth.authenticate(request.getHeader("Authorization"), Operation.ATTACHMENT_UPLOAD);
         byte[] bytes = request.getInputStream().readNBytes(ConsultAnalysisImages.MAX_BYTES + 1);
         var image = images.upload(client, uploadId, request.getContentType(), bytes);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
@@ -30,19 +31,19 @@ public class ConsultBackendController {
 
     @GetMapping("/attachments/{id}")
     public ResponseEntity<ConsultImageStore.Image> image(HttpServletRequest request, @PathVariable String id) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(images.get(auth.authenticate(request.getHeader("Authorization")), id, false));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(images.get(auth.authenticate(request.getHeader("Authorization"), Operation.ATTACHMENT_READ), id, false));
     }
 
     @GetMapping("/attachments/reusable")
     public ResponseEntity<ConsultImageStore.Image> reusable(HttpServletRequest request, @RequestParam String sha256,
             @RequestParam String mediaType, @RequestParam(defaultValue = "600") long minValiditySeconds) {
-        var client = auth.authenticate(request.getHeader("Authorization"));
+        var client = auth.authenticate(request.getHeader("Authorization"), Operation.ATTACHMENT_REUSE);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(images.reusable(client, sha256, mediaType, minValiditySeconds));
     }
 
     @GetMapping("/attachments")
     public ResponseEntity<ConsultImageStore.Image> findImage(HttpServletRequest request, @RequestParam String uploadId) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(images.get(auth.authenticate(request.getHeader("Authorization")), uploadId, true));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(images.get(auth.authenticate(request.getHeader("Authorization"), Operation.ATTACHMENT_FIND), uploadId, true));
     }
 
     @PostMapping(value = "/token", consumes = "application/x-www-form-urlencoded")
@@ -53,7 +54,7 @@ public class ConsultBackendController {
 
     @PostMapping(value = "/analysis-tasks", consumes = "application/json")
     public ResponseEntity<ConsultAnalysisService.TaskView> submit(HttpServletRequest request) throws IOException {
-        var client = auth.authenticate(request.getHeader("Authorization"));
+        var client = auth.authenticate(request.getHeader("Authorization"), Operation.ANALYSIS_SUBMIT);
         String raw = read(request);
         var task = analysis.submit(client, raw);
         return ResponseEntity.accepted().cacheControl(CacheControl.noStore())
@@ -62,23 +63,23 @@ public class ConsultBackendController {
 
     @PostMapping(value = "/analyze-once", consumes = "application/json")
     public ResponseEntity<ConsultAnalysisService.DirectResult> analyzeOnce(HttpServletRequest request) throws IOException {
-        var client = auth.authenticate(request.getHeader("Authorization"));
+        var client = auth.authenticate(request.getHeader("Authorization"), Operation.ANALYZE_ONCE);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(analysis.analyzeOnce(client, read(request)));
     }
 
     @GetMapping("/analysis-tasks/{id}")
     public ResponseEntity<ConsultAnalysisService.TaskView> get(HttpServletRequest request, @PathVariable String id) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(analysis.get(auth.authenticate(request.getHeader("Authorization")), id));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(analysis.get(auth.authenticate(request.getHeader("Authorization"), Operation.TASK_STATUS), id));
     }
 
     @GetMapping("/analysis-tasks")
     public ResponseEntity<ConsultAnalysisService.TaskView> find(HttpServletRequest request, @RequestParam String requestId) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(analysis.findRequest(auth.authenticate(request.getHeader("Authorization")), requestId));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(analysis.findRequest(auth.authenticate(request.getHeader("Authorization"), Operation.TASK_FIND), requestId));
     }
 
     @PostMapping("/analysis-tasks/{id}/cancel")
     public ResponseEntity<ConsultAnalysisService.TaskView> cancel(HttpServletRequest request, @PathVariable String id) {
-        return ResponseEntity.accepted().cacheControl(CacheControl.noStore()).body(analysis.cancel(auth.authenticate(request.getHeader("Authorization")), id));
+        return ResponseEntity.accepted().cacheControl(CacheControl.noStore()).body(analysis.cancel(auth.authenticate(request.getHeader("Authorization"), Operation.TASK_CANCEL), id));
     }
 
     static String read(HttpServletRequest request) throws IOException {

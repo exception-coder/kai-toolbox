@@ -13,8 +13,11 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -30,9 +33,45 @@ public class ConsultBackendAuth {
     private final boolean enabled;
     private final boolean authEnabled;
     private final SecureRandom random = new SecureRandom();
-    private long tokenWindow;
-    private int tokenAttempts;
-    private final java.util.Map<String, long[]> requestWindows = new java.util.HashMap<>();
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(ConsultBackendAuth.class);
+    private static final long WINDOW_MS = 60_000;
+    private static final int REQUEST_LIMIT = 120;
+    private static final int CLIENT_WINDOW_LIMIT = 1024;
+    private RateWindow tokenWindow = new RateWindow(0);
+    private final Map<String, RateWindow> requestWindows = new HashMap<>();
+
+    enum Operation {
+        TOKEN, ATTACHMENT_UPLOAD, ATTACHMENT_READ, ATTACHMENT_REUSE, ATTACHMENT_FIND,
+        ANALYSIS_SUBMIT, ANALYZE_ONCE, TASK_STATUS, TASK_FIND, TASK_CANCEL, UNSPECIFIED
+    }
+
+    private static final class RateWindow {
+        private final long start;
+        private final Map<Operation, Integer> operations = new EnumMap<>(Operation.class);
+        private int total;
+
+        private RateWindow(long start) { this.start = start; }
+        private boolean expired(long now) { return now - start >= WINDOW_MS; }
+
+        private boolean record(Operation operation, String clientRef, String reason) {
+            int endpointCount = operations.merge(operation, 1, Integer::sum);
+            boolean denied = ++total > REQUEST_LIMIT;
+            if (denied) {
+                LOG.warn("consult_api_limit operation={} clientRef={} reason={} windowStartMs={} windowMs={} count={} limit={} operationCount={} operations={}",
+                        operation, clientRef, reason, start, WINDOW_MS, total, REQUEST_LIMIT, endpointCount, operations);
+            } else {
+                LOG.info("consult_api_call operation={} clientRef={} windowStartMs={} windowMs={} count={} limit={} operationCount={}",
+                        operation, clientRef, start, WINDOW_MS, total, REQUEST_LIMIT, endpointCount);
+            }
+            return denied;
+        }
+
+        private ConsultBackendException exceeded(String reason, String message, Operation operation) {
+            return new ConsultBackendException(429, "RATE_LIMITED", message, true, Map.of(
+                    "reason", reason, "operation", operation.name(), "windowStartMs", start,
+                    "windowMs", WINDOW_MS, "count", total, "limit", REQUEST_LIMIT));
+        }
+    }
 
     public ConsultBackendAuth(ConsultBackendStore store, ProjectCatalog projects, ProjectAccess access, ObjectMapper mapper,
             ConsultSourceRoutingService consultRouting,
@@ -128,8 +167,10 @@ public class ConsultBackendAuth {
     public synchronized AccessToken token(String basic, String grantType) {
         requireEnabled();
         long now = System.currentTimeMillis();
-        if (now - tokenWindow >= 60000) { tokenWindow = now; tokenAttempts = 0; }
-        if (++tokenAttempts > 120) throw new ConsultBackendException(429, "RATE_LIMITED", "认证请求过多，请稍后重试", true);
+        if (tokenWindow.expired(now)) tokenWindow = new RateWindow(now);
+        if (tokenWindow.record(Operation.TOKEN, "global", "TOKEN_WINDOW")) {
+            throw tokenWindow.exceeded("TOKEN_WINDOW", "认证请求过多，请稍后重试", Operation.TOKEN);
+        }
         if (!"client_credentials".equals(grantType)) throw ConsultBackendException.invalid("grant_type 必须为 client_credentials");
         try {
             if (basic == null || !basic.startsWith("Basic ") || basic.length() > 512) throw unauthorized();
@@ -146,16 +187,28 @@ public class ConsultBackendAuth {
         } catch (IllegalArgumentException malformed) { throw unauthorized(); }
     }
 
-    public synchronized ConsultBackendStore.Client authenticate(String bearer) {
+    public ConsultBackendStore.Client authenticate(String bearer) {
+        return authenticate(bearer, Operation.UNSPECIFIED);
+    }
+
+    synchronized ConsultBackendStore.Client authenticate(String bearer, Operation operation) {
         requireEnabled();
         if (bearer == null || !bearer.matches("Bearer fct_[A-Za-z0-9_-]{43}")) throw unauthorized();
         var client = store.tokenClient(hash(bearer.substring(7))).orElseThrow(ConsultBackendAuth::unauthorized);
         long now = System.currentTimeMillis();
-        requestWindows.entrySet().removeIf(e -> now - e.getValue()[0] >= 60000);
-        if (!requestWindows.containsKey(client.id()) && requestWindows.size() >= 1024)
-            throw new ConsultBackendException(429, "RATE_LIMITED", "请求繁忙，请稍后重试", true);
-        var window = requestWindows.computeIfAbsent(client.id(), key -> new long[] {now, 0});
-        if (++window[1] > 120) throw new ConsultBackendException(429, "RATE_LIMITED", "当前应用请求过多，请降低查询频率", true);
+        String clientRef = hash(client.id()).substring(0, 16);
+        requestWindows.values().removeIf(window -> window.expired(now));
+        if (!requestWindows.containsKey(client.id()) && requestWindows.size() >= CLIENT_WINDOW_LIMIT) {
+            LOG.warn("consult_api_limit operation={} clientRef={} reason=CLIENT_WINDOW_CAPACITY activeWindows={} limit={}",
+                    operation, clientRef, requestWindows.size(), CLIENT_WINDOW_LIMIT);
+            throw new ConsultBackendException(429, "RATE_LIMITED", "请求繁忙，请稍后重试", true, Map.of(
+                    "reason", "CLIENT_WINDOW_CAPACITY", "operation", operation.name(),
+                    "activeWindows", requestWindows.size(), "limit", CLIENT_WINDOW_LIMIT));
+        }
+        var window = requestWindows.computeIfAbsent(client.id(), key -> new RateWindow(now));
+        if (window.record(operation, clientRef, "CLIENT_WINDOW")) {
+            throw window.exceeded("CLIENT_WINDOW", "当前应用请求过多，请降低查询频率", operation);
+        }
         return client;
     }
 

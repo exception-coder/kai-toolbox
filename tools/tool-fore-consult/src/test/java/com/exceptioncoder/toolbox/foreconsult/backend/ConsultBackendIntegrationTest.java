@@ -106,6 +106,45 @@ class ConsultBackendIntegrationTest {
         assertThat(store.task(id).orElseThrow().status()).isNotIn("QUEUED", "RUNNING", "CANCEL_REQUESTED");
     }
 
+    @Test void rateLimitReportsTheSharedOperationCountsAndDistinguishesTokenRequests() throws Exception {
+        String bearer = "Bearer " + token();
+        var logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(ConsultBackendAuth.class);
+        var captured = new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+        captured.start();
+        logger.addAppender(captured);
+        try {
+            for (int i = 0; i < 119; i++) {
+                auth.authenticate(bearer, ConsultBackendAuth.Operation.TASK_STATUS);
+            }
+            mvc.perform(get("/api/fore-consult/v1/analysis-tasks").param("requestId", "missing")
+                    .header("Authorization", bearer)).andExpect(status().isNotFound());
+            mvc.perform(get("/api/fore-consult/v1/attachments/missing").header("Authorization", bearer))
+                    .andExpect(status().isTooManyRequests()).andExpect(header().string("Retry-After", "5"))
+                    .andExpect(jsonPath("$.details.reason").value("CLIENT_WINDOW"))
+                    .andExpect(jsonPath("$.details.operation").value("ATTACHMENT_READ"))
+                    .andExpect(jsonPath("$.details.count").value(121));
+
+            for (int i = 0; i < 119; i++) {
+                assertThatThrownBy(() -> auth.token(null, "client_credentials"))
+                        .isInstanceOfSatisfying(ConsultBackendException.class, error -> assertThat(error.status()).isEqualTo(401));
+            }
+            mvc.perform(post("/api/fore-consult/v1/token").contentType("application/x-www-form-urlencoded")
+                    .param("grant_type", "client_credentials")).andExpect(status().isTooManyRequests())
+                    .andExpect(jsonPath("$.details.reason").value("TOKEN_WINDOW"))
+                    .andExpect(jsonPath("$.details.count").value(121));
+
+            var logs = captured.list.stream().map(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage).toList();
+            assertThat(logs).anySatisfy(line -> assertThat(line).contains("consult_api_limit", "reason=CLIENT_WINDOW",
+                    "TASK_STATUS=119", "TASK_FIND=1", "ATTACHMENT_READ=1"));
+            assertThat(logs).anySatisfy(line -> assertThat(line).contains("consult_api_limit", "reason=TOKEN_WINDOW",
+                    "clientRef=global", "count=121"));
+            assertThat(logs).allSatisfy(line -> assertThat(line).doesNotContain(bearer, credential.clientId(), credential.clientSecret()));
+        } finally {
+            logger.detachAppender(captured);
+            captured.stop();
+        }
+    }
+
     private String externalInput(String request, String user) throws Exception {
         var value = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(input(request));
         value.put("externalUserId", user).put("replyMode", "FORGE_FLEX");
