@@ -259,6 +259,16 @@ class ConsultBackendIntegrationTest {
         assertThat(store.findExternalSession(principal.id(), principal.tenantId(), "user-a").orElseThrow().activeTaskId()).isNull();
         assertThat(service.get(principal, first.taskId()).status()).isEqualTo("FAILED");
         org.mockito.Mockito.doAnswer(call -> {
+            AgentOneShotRunner.Conversation resumed = call.getArgument(2);
+            assertThat(resumed.threadId()).isEqualTo("native-unknown");
+            ((java.util.function.Consumer<String>) call.getArgument(4)).accept(resumed.threadId());
+            return externalResult("REPLY");
+        }).when(runner).runConversation(any(), anyString(), any(), anyList(), any());
+        var resumed = service.submit(principal, externalInput("external-103", "user-a"));
+        service.tick(); awaitTerminal(resumed.taskId());
+        assertThat(service.get(principal, resumed.taskId()).status()).isEqualTo("SUCCEEDED");
+        assertThat(store.findExternalSession(principal.id(), principal.tenantId(), "user-a").orElseThrow().activeTaskId()).isNull();
+        org.mockito.Mockito.doAnswer(call -> {
             ((java.util.function.Consumer<String>) call.getArgument(4)).accept("native-stopped");
             throw new AgentOneShotRunner.ConversationTurnStoppedException();
         }).when(runner).runConversation(any(), anyString(), any(), anyList(), any());
