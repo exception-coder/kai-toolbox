@@ -1,10 +1,18 @@
 /** Server-only application client. Separate credentials and contract from the employee WSS client. */
+const conversationIdPattern = /^(?:[A-Za-z0-9_.:-]|(?=\p{Script=Han})\p{Ideographic}){1,100}(?![\s\S])/u;
+
+function validateConversationId(value: string | undefined): void {
+  if (value != null && (typeof value !== 'string' || !conversationIdPattern.test(value))) {
+    throw new ConsultBackendError('INVALID_REQUEST', 'conversationId 须为 1–100 个汉字、英文字母、数字或 _.:-', 400);
+  }
+}
 interface AnalysisInputFields {
   /** Stable business user within this authenticated client + tenant. Enables persistent Codex context (FORGE_FLEX only). */
   externalUserId?: string;
   agentId?: 'it-support-partner';
   tenantId: string;
   problemId?: string;
+  /** Caller association. 1–100 Unicode code points: Han ideographs, ASCII letters/digits, or _.:-. */
   conversationId?: string;
   /** Persist with the complete input before submission. Never replace it merely because of a timeout. */
   requestId: string;
@@ -128,10 +136,12 @@ export class ForgeConsultBackendClient {
   }
 
   async submit(input: AnalysisInput): Promise<AnalysisTask> {
+    validateConversationId(input.conversationId);
     return this.request('/analysis-tasks', { method: 'POST', body: JSON.stringify(input), headers: { 'Content-Type': 'application/json' } });
   }
 
   async analyzeOnce(input: Omit<AnalysisInput, 'attachmentIds'>): Promise<{ requestId: string; result: AnalysisResult }> {
+    validateConversationId(input.conversationId);
     try {
       const response = await this.authorized('/analyze-once', { method: 'POST', body: JSON.stringify(input),
         headers: { 'Content-Type': 'application/json' } }, this.options.analyzeOnceTimeoutMs ?? 195000);

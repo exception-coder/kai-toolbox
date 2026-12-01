@@ -10,6 +10,26 @@ const task = { taskId: 'task-1', requestId: input.requestId, status: 'QUEUED', r
 const response = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
 const authResponse = () => response({ access_token: token, token_type: 'Bearer', expires_in: 900 });
 
+test('conversation references accept Han code points and preserve the original value', async () => {
+  const sent = [];
+  const client = new ForgeConsultBackendClient({ baseUrl: 'https://forge.example.test', clientId: 'client-1', getClientSecret: () => secret,
+    fetch: async (url, init) => {
+      if (url.endsWith('/token')) return authResponse();
+      const data = JSON.parse(init.body);
+      sent.push(data.conversationId);
+      return response({ ...task, conversationId: data.conversationId });
+    } });
+  const valid = ['itcs-feishu-曾红玲-a83f', '81f9cdd2-5342-42b7-abc1-a770c7474af2', '𠮷'.repeat(100)];
+  for (const conversationId of valid) {
+    assert.equal((await client.submit({ ...input, conversationId })).conversationId, conversationId);
+  }
+  for (const conversationId of ['', '曾 红玲', '曾红玲🙂', '曾红玲\n', '𠮷'.repeat(101)]) {
+    await assert.rejects(client.submit({ ...input, conversationId }), error => error.code === 'INVALID_REQUEST');
+    await assert.rejects(client.analyzeOnce({ ...input, conversationId }), error => error.code === 'INVALID_REQUEST');
+  }
+  assert.deepEqual(sent, valid);
+});
+
 test('external user identity and no-reply disposition roundtrip without resending uncertain native turns', async () => {
   const minimal = { tenantId: 'tenant-a', externalUserId: 'user-a', requestId: input.requestId, description: '吃饭了没有' };
   const result = { schemaVersion: '1.3', messageAction: 'IGNORE', replyCandidates: [],

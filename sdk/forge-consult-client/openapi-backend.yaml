@@ -338,6 +338,13 @@ components:
               changedBy: { type: string, description: Last administrator ID, not a complete audit trail. }
               changedAt: { type: integer, format: int64 }
     Identifier: { type: string, pattern: '^[A-Za-z0-9_.:-]{1,100}$' }
+    ConversationIdentifier:
+      type: string
+      minLength: 1
+      maxLength: 100
+      pattern: '^(?:[A-Za-z0-9_.:-]|(?=\p{Script=Han})\p{Ideographic}){1,100}(?![\s\S])'
+      description: Caller conversation identifier. Measured in Unicode code points. Supports Han ideographs, ASCII letters and digits, and _.:-. Evaluate the pattern in Unicode mode.
+      example: itcs-feishu-曾红玲-a83f
     AnalysisInput:
       type: object
       additionalProperties: false
@@ -353,7 +360,7 @@ components:
         agentId: { type: string, enum: [it-support-partner], description: 'Optional for externalUserId mode; server defaults to it-support-partner.' }
         tenantId: { $ref: '#/components/schemas/Identifier' }
         problemId: { $ref: '#/components/schemas/Identifier' }
-        conversationId: { $ref: '#/components/schemas/Identifier' }
+        conversationId: { $ref: '#/components/schemas/ConversationIdentifier' }
         externalUserId:
           allOf: [{ $ref: '#/components/schemas/Identifier' }]
           description: 'Optional stable user within authenticated clientId and authorized tenantId. FORGE_FLEX only; enables durable native conversation and result 1.3. Caller cannot supply a native thread ID.'

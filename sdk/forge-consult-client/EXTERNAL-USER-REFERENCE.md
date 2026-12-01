@@ -6,7 +6,7 @@ SDK 0.6.2 / 后端合同 1.7.2。源码与自动测试交付不代表目标实�
 
 ## 身份与消息流
 
-连续模式只有 `tenantId`、`externalUserId`、`requestId`、`description` 必填。`agentId` 省略时由服务端固定为 `it-support-partner`；`problemId`、`conversationId`、`title` 为可选资料，传入时仍校验格式。未传外部用户身份的旧无状态请求保留原必填规则。
+连续模式只有 `tenantId`、`externalUserId`、`requestId`、`description` 必填。`agentId` 省略时由服务端固定为 `it-support-partner`；`problemId`、`conversationId`、`title` 为可选资料。`conversationId` 支持 1–100 个 Unicode 码点，字符限汉字、英文字母、数字和 `_.:-`。未传外部用户身份的旧无状态请求保留原必填规则。
 
 省略问题／来源会话编号时，任务响应对应字段为 `null`，输入证据以 `requestId` 追溯，不伪造业务问题编号。稳定会话仍使用认证 `clientId` + 授权 `tenantId` + `externalUserId`，不会仅按显示姓名或群号合并。
 

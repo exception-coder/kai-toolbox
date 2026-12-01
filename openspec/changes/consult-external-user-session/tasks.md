@@ -41,6 +41,11 @@
 - OpenSpec strict 校验通过；质量入口 PASSED、exit 0，executedCheckers 为空，仅 API-RUNTIME-001 检查既有服务 HTTP 200。没有据此宣称新版已加载或实际模型回答质量已验收。
 - 本次保持原指令分层与 API，不改 SDK 参数；未推送、未重启，加载新版后的真实模型验收仍待 2.1。
 
+## 2026-12-01 调用方会话标识支持汉字
+
+- `conversationId` 独立校验汉字、ASCII 字母数字和 `_.:-`，长度按 Unicode 码点计数。任务原样保存和返回，无存储迁移。
+- 后端专项 3 项、SDK 测试 28 项、OpenAPI 边界及 OpenSpec strict 校验通过。现有服务探测通过，新版尚未部署。
+
 ## 2026-12-01 连续会话占用恢复
 
 - 已核对仓库调拨任务在 `thread/resume` 阶段失败，原生记录没有该请求，Sidecar 没有发送 `turn/start`。新增确定未发送时自动释放、未知终态回执定位及管理员核对后释放入口。

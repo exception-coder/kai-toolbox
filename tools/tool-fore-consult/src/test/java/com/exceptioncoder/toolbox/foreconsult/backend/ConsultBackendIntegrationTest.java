@@ -163,6 +163,32 @@ class ConsultBackendIntegrationTest {
         return value.toString();
     }
 
+    @Test void conversationIdAcceptsHanCodePointsAndPreservesStoredIdentity() throws Exception {
+        var raw = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(externalInput("han-conversation-01", "user-a"));
+        for (String id : List.of("itcs-feishu-曾红玲-a83f", "81f9cdd2-5342-42b7-abc1-a770c7474af2",
+                "𠮷".repeat(100))) {
+            raw.put("conversationId", id);
+            assertThat(service.parse(raw.toString()).conversationId()).isEqualTo(id);
+        }
+        for (String id : List.of("", "曾 红玲", "曾红玲🙂", "曾红玲\n", "𠮷".repeat(101))) {
+            raw.put("conversationId", id);
+            assertThatThrownBy(() -> service.parse(raw.toString()))
+                    .isInstanceOfSatisfying(ConsultBackendException.class, error ->
+                            assertThat(error.code()).isEqualTo("INVALID_REQUEST"));
+        }
+        String id = "itcs-feishu-曾红玲-a83f";
+        raw.put("conversationId", id);
+        var task = service.submit(principal, raw.toString());
+        assertThat(service.get(principal, task.taskId()).conversationId()).isEqualTo(id);
+        assertThat(service.submit(principal, raw.toString()).taskId()).isEqualTo(task.taskId());
+        raw.put("conversationId", "itcs-另一个");
+        assertThatThrownBy(() -> service.submit(principal, raw.toString()))
+                .isInstanceOfSatisfying(ConsultBackendException.class, error ->
+                        assertThat(error.code()).isEqualTo("IDEMPOTENCY_CONFLICT"));
+        raw.put("externalUserId", "曾红玲");
+        assertThatThrownBy(() -> service.parse(raw.toString())).hasMessageContaining("externalUserId");
+    }
+
     @Test void externalUserResumesNativeThreadAcrossServiceRecreationAndKeepsOwnersSeparate() throws Exception {
         var conversations = new java.util.ArrayList<AgentOneShotRunner.Conversation>();
         var instructions = new java.util.ArrayList<String>();

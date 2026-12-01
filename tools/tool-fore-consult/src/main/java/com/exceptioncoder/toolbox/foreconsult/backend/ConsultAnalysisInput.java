@@ -1,6 +1,7 @@
 package com.exceptioncoder.toolbox.foreconsult.backend;
 
 import java.util.List;
+import java.util.regex.Pattern;
 
 /** Untrusted business data, never execution configuration or platform instructions. */
 public record ConsultAnalysisInput(String agentId, String tenantId, String problemId, String conversationId,
@@ -26,6 +27,8 @@ public record ConsultAnalysisInput(String agentId, String tenantId, String probl
     }
 
     public static final String AGENT_ID = "it-support-partner";
+    private static final Pattern CONVERSATION_ID = Pattern.compile(
+            "(?:[A-Za-z0-9_.:-]|(?=\\p{IsHan})\\p{IsIdeographic}){1,100}");
     public record Classification(String decision, String reason) {}
     public record AttachmentText(String id, String name, String text) {}
     public record EvidenceRef(String projectId, String path, int startLine, int endLine) {}
@@ -47,7 +50,10 @@ public record ConsultAnalysisInput(String agentId, String tenantId, String probl
         if (!AGENT_ID.equals(resolvedAgent)) throw ConsultBackendException.invalid("agentId 必须为 it-support-partner");
         ConsultBackendAuth.identifier(tenantId, "tenantId");
         if (!continuous || problemId != null) ConsultBackendAuth.identifier(problemId, "problemId");
-        if (!continuous || conversationId != null) ConsultBackendAuth.identifier(conversationId, "conversationId");
+        if ((!continuous || conversationId != null)
+                && (conversationId == null || !CONVERSATION_ID.matcher(conversationId).matches())) {
+            throw ConsultBackendException.invalid("conversationId 须为 1–100 个汉字、英文字母、数字或 _.:-");
+        }
         if (externalUserId != null) {
             ConsultBackendAuth.identifier(externalUserId, "externalUserId");
             if (replyMode != null && !flexibleReplies()) {
