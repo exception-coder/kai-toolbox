@@ -149,6 +149,7 @@ function erpStandbySchemaPath(): string | undefined {
 function createConsultReadonlyServer(
   sourceRoot?: string,
   evidenceSystems: readonly string[] = [],
+  routedSource = false,
 ): Record<string, unknown> | null {
   const apiBase = process.env.TOOLBOX_API_BASE?.trim()
   const readableSourceRoot = sourceRoot?.trim() && existsSync(sourceRoot) ? resolve(sourceRoot) : undefined
@@ -171,7 +172,7 @@ function createConsultReadonlyServer(
     enabled_tools: [
       'knowledge_query',
       ...databaseTools,
-      ...(readableSourceRoot ? ['source_context', 'source_search', 'source_read', 'source_git_history', 'source_projects'] : []),
+      ...(readableSourceRoot || routedSource ? ['source_context', 'source_search', 'source_read', 'source_git_history', 'source_projects'] : []),
       ...(standbySchema ? ['erp_standby_schema_search', 'erp_standby_validate_sql'] : []),
     ],
     required: true,
@@ -233,13 +234,14 @@ export function consultReadonlyCodexConfig(codexHome?: string, sessionId?: strin
                                            sourceRoot?: string,
                                            evidenceSystems: readonly string[] = [],
                                            forgeSqlRegistration = false,
-                                           managedBrowser = false): Record<string, unknown> {
+                                           managedBrowser = false,
+                                           routedSource = false): Record<string, unknown> {
   const mcpServers: Record<string, unknown> = {}
   for (const name of configuredMcpServerNames(codexHome)) {
     mcpServers[name] = { enabled: false }
   }
 
-  const readonly = createConsultReadonlyServer(sourceRoot, evidenceSystems)
+  const readonly = createConsultReadonlyServer(sourceRoot, evidenceSystems, routedSource)
   const forge = forgeSqlRegistration ? createForgePendingSqlServer(sessionId) : null
   if (readonly) mcpServers['consult-readonly'] = readonly
   if (forge) mcpServers.forge = forge

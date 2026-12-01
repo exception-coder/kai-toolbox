@@ -46,6 +46,8 @@ class ConsultBackendIntegrationTest {
     private ConsultBackendAuth.Credential credential;
     private ConsultBackendStore.Client principal;
     private MockMvc mvc;
+    private ConsultAnalysisSourceScope sourceScope;
+    private com.exceptioncoder.toolbox.foreconsult.service.ConsultResourceAccess sourceSignatures;
 
     private static final String VALID_RESULT = """
         {"schemaVersion":"1.0","understanding":"用户报告标签打印没有反应",
@@ -65,13 +67,15 @@ class ConsultBackendIntegrationTest {
         ProjectCatalog catalog = excluded -> List.of(new ProjectCatalog.Entry("erp", "system", "ERP", root.toString(), directory.toString(), true, false, "registry"));
         ProjectAccess access = path -> !path.getFileName().toString().equals("excluded.java");
         auth = new ConsultBackendAuth(store, catalog, access, mapper, true, true);
+        sourceSignatures = new com.exceptioncoder.toolbox.foreconsult.service.ConsultResourceAccess();
+        sourceScope = new ConsultAnalysisSourceScope(auth, catalog, access, sourceSignatures);
         evidence = new ConsultAnalysisEvidence(catalog, access);
         images = new ConsultAnalysisImages(new ConsultImageStore(jdbc));
         when(runner.supportedEngines()).thenReturn(java.util.Set.of("codex"));
         when(runner.runManaged(any(AgentOneShotRunner.ExecutionRequest.class), anyString())).thenReturn(VALID_RESULT);
         when(policy.get()).thenReturn(new BusinessConsultModelPolicyView("model", "Model", "private-account", 1L, 4, "OK", 1L));
         var beans = new StaticListableBeanFactory(Map.of("runner", runner));
-        model = new ConsultAnalysisModel(beans.getBeanProvider(AgentOneShotRunner.class), policy, mapper, store);
+        model = new ConsultAnalysisModel(beans.getBeanProvider(AgentOneShotRunner.class), policy, mapper, store, null, sourceScope);
         // Normal assertions are not latency checks; watchdog tests explicitly age started_at instead.
         service = new ConsultAnalysisService(store, auth, evidence, model, images, mapper, 30000);
         admin();
@@ -130,7 +134,8 @@ class ConsultBackendIntegrationTest {
                             "UPDATE_ONLY/IGNORE 为空数组", "业务问题没有可靠回复才建议人工")
                     .doesNotContain("0–8 条", "恰好三项", "REPLY 最多给一条最合适的简短回复",
                             "没有可靠回复则返回空数组，humanHandoff.recommended=true");
-            assertThat(request.toolPolicy()).isEqualTo("disabled");
+            assertThat(request.toolPolicy()).isEqualTo(AgentOneShotRunner.TOOL_POLICY_CONSULT_READONLY);
+            assertThat(sourceScope.resolve(request.consultSource().runtimeId(), "erp", "Print.java").focusedProject()).isEqualTo("erp");
             assertThat(request.userPrompt()).doesNotContain("不能按问号或关键词机械过滤", "平台表达Skill");
             ((java.util.function.Consumer<String>) call.getArgument(4)).accept(
                     conversation.threadId() == null ? "native-" + conversation.id() : conversation.threadId());
@@ -338,7 +343,7 @@ class ConsultBackendIntegrationTest {
         }
     }
 
-    @Test void completedAnalysisUsesCurrentDefaultPolicyNoToolsAndReturnsEvidenceGap() throws Exception {
+    @Test void completedAnalysisUsesCurrentDefaultPolicyAndScopedConsultationTools() throws Exception {
         var task = service.submit(principal, input("request-005"));
         service.recover(); service.tick(); awaitTerminal(task.taskId());
         var result = service.get(principal, task.taskId());
@@ -346,13 +351,33 @@ class ConsultBackendIntegrationTest {
         assertThat(result.policyVersion()).isEqualTo(4);
         assertThat(result.result().path("evidence").get(0).path("id").asText()).isEqualTo("input");
         assertThat(result.result().path("unknowns").toString()).contains("尚未确认运行环境");
-        assertThat(result.result().path("evidenceLimitations").asText()).contains("未独立核验");
+        assertThat(result.result().path("evidenceLimitations").asText()).contains("不代表已核验");
         var capture = org.mockito.ArgumentCaptor.forClass(AgentOneShotRunner.ExecutionRequest.class);
         verify(runner).runManaged(capture.capture(), eq(task.taskId()));
         assertThat(capture.getValue().cwd()).isNull();
-        assertThat(capture.getValue().toolPolicy()).isEqualTo("disabled");
+        assertThat(capture.getValue().toolPolicy()).isEqualTo(AgentOneShotRunner.TOOL_POLICY_CONSULT_READONLY);
         assertThat(capture.getValue().codexHome()).isEqualTo("private-account");
         assertThat(capture.getValue().systemPrompt()).doesNotContain("点击打印没有反应");
+    }
+
+    @Test void textOnlyAnalysisCanReadGrantedProjectsWithoutInputReferencesAndRevokesScopeAtExit() throws Exception {
+        var issued = new java.util.concurrent.atomic.AtomicReference<AgentOneShotRunner.ConsultSource>();
+        when(runner.runManaged(any(AgentOneShotRunner.ExecutionRequest.class), anyString())).thenAnswer(call -> {
+            AgentOneShotRunner.ExecutionRequest request = call.getArgument(0);
+            var source = request.consultSource();
+            issued.set(source);
+            sourceSignatures.require(source.runtimeId(), source.token());
+            assertThatThrownBy(() -> sourceSignatures.require(source.runtimeId(), "forged")).hasMessageContaining("签名无效");
+            assertThat(sourceScope.resolve(source.runtimeId(), "erp", "Print.java").projects())
+                    .extracting(com.exceptioncoder.toolbox.foreconsult.domain.ConsultSourceRouting.Project::id).containsExactly("erp");
+            assertThatThrownBy(() -> sourceScope.resolve(source.runtimeId(), "other", null)).hasMessageContaining("本轮授权");
+            assertThatThrownBy(() -> sourceScope.resolve(source.runtimeId(), "erp", "../test.db")).hasMessageContaining("超出");
+            return VALID_RESULT;
+        });
+        var text = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(input("text-source"));
+        text.remove("systemIds");
+        assertThat(service.analyzeOnce(principal, text.toString()).result().path("schemaVersion").asText()).isEqualTo("1.0");
+        assertThatThrownBy(() -> sourceScope.resolve(issued.get().runtimeId(), null, null)).hasMessageContaining("已失效");
     }
 
     @Test void cancellationKeepsPendingStateUntilWorkerExitsAndLateResultCannotWin() throws Exception {
@@ -741,7 +766,7 @@ class ConsultBackendIntegrationTest {
         assertThat(search.find(List.of("erp", "other"), List.of("净重出货", "染整生产单"))).isEmpty();
         var feature = new ConsultScreenshotEvidence(search, mapper, List.of(principal.id()));
         var beans = new StaticListableBeanFactory(Map.of("runner", runner));
-        model = new ConsultAnalysisModel(beans.getBeanProvider(AgentOneShotRunner.class), policy, mapper, store, feature);
+        model = new ConsultAnalysisModel(beans.getBeanProvider(AgentOneShotRunner.class), policy, mapper, store, feature, sourceScope);
 
         byte[] bytes = png();
         String digest = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
@@ -766,10 +791,11 @@ class ConsultBackendIntegrationTest {
         when(runner.supportsManagedImages(any())).thenReturn(true);
         when(runner.runManaged(any(AgentOneShotRunner.ExecutionRequest.class), anyString(), anyList())).thenAnswer(call -> {
             AgentOneShotRunner.ExecutionRequest request = call.getArgument(0);
-            assertThat(request.toolPolicy()).isEqualTo(AgentOneShotRunner.TOOL_POLICY_DISABLED);
             if (request.systemPrompt().startsWith("只定位业务截图")) {
+                assertThat(request.toolPolicy()).isEqualTo(AgentOneShotRunner.TOOL_POLICY_DISABLED);
                 return "[\"净重出货\",\"染整生产单\"]";
             }
+            assertThat(request.toolPolicy()).isEqualTo(AgentOneShotRunner.TOOL_POLICY_CONSULT_READONLY);
             assertThat(request.userPrompt()).contains("orderStatus", "screenshot-source-1").doesNotContain("FORBIDDEN_PROJECT_MARKER");
             return output.toString();
         });
@@ -821,7 +847,7 @@ class ConsultBackendIntegrationTest {
             assertThat(request.systemPrompt()).containsOnlyOnce(ConsultPlainWritingSkill.instructions());
             assertThat(request.systemPrompt()).contains("不得为了区分候选而追加操作或信息追问", "对外候选只保留能直接回复的话")
                     .doesNotContain("可分别侧重说明、处理步骤、信息追问", "信息不足时给最少追问。");
-            assertThat(request.toolPolicy()).isEqualTo("disabled");
+            assertThat(request.toolPolicy()).isEqualTo(AgentOneShotRunner.TOOL_POLICY_CONSULT_READONLY);
             assertThat(request.cwd()).isNull();
             return output.toString();
         });
@@ -934,7 +960,7 @@ class ConsultBackendIntegrationTest {
         request.put("requestId", "flex-default-01"); request.remove("replyMode");
         var capture = org.mockito.ArgumentCaptor.forClass(AgentOneShotRunner.ExecutionRequest.class);
         verify(runner).runManaged(capture.capture(), eq(id));
-        assertThat(capture.getValue().toolPolicy()).isEqualTo("disabled");
+        assertThat(capture.getValue().toolPolicy()).isEqualTo(AgentOneShotRunner.TOOL_POLICY_CONSULT_READONLY);
         assertThat(capture.getValue().systemPrompt()).containsOnlyOnce(ConsultPlainWritingSkill.instructions())
                 .doesNotContain("messageAction", "REPLY 最多一条回复");
         assertThat(capture.getValue().systemPrompt()).contains("不固定数量", "权限低于平台规则").doesNotContain("恰好三项", "请用一句话直接建议");
@@ -973,7 +999,7 @@ class ConsultBackendIntegrationTest {
         var directCapture = org.mockito.ArgumentCaptor.forClass(AgentOneShotRunner.ExecutionRequest.class);
         verify(runner, times(2)).runManaged(directCapture.capture(), anyString());
         assertThat(directCapture.getAllValues().get(1).systemPrompt()).isEqualTo(capture.getValue().systemPrompt());
-        assertThat(directCapture.getAllValues().get(1).toolPolicy()).isEqualTo("disabled");
+        assertThat(directCapture.getAllValues().get(1).toolPolicy()).isEqualTo(AgentOneShotRunner.TOOL_POLICY_CONSULT_READONLY);
         question.put("requestId", "flex-direct-context");
         assertThat(mapper.readTree(directCapture.getAllValues().get(1).userPrompt()).path("question"))
                 .isEqualTo(question);
@@ -997,6 +1023,8 @@ class ConsultBackendIntegrationTest {
                 .withBean(ProjectAccess.class, () -> path -> true)
                 .withBean(ConsultScreenshotSourceSearch.class)
                 .withBean(ConsultScreenshotEvidence.class)
+                .withBean(com.exceptioncoder.toolbox.foreconsult.service.ConsultResourceAccess.class, () -> sourceSignatures)
+                .withBean(ConsultAnalysisSourceScope.class)
                 .withBean(ConsultAnalysisModel.class)
                 .withBean(ConsultAnalysisImages.class, () -> images)
                 .withBean(ObjectMapper.class, () -> mapper)

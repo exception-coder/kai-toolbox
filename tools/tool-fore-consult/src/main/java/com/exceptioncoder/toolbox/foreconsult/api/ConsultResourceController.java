@@ -21,6 +21,8 @@ public class ConsultResourceController {
     private com.exceptioncoder.toolbox.foreconsult.service.ConsultSourceRoutingService routing;
     @org.springframework.beans.factory.annotation.Autowired
     private com.exceptioncoder.toolbox.foreconsult.service.ConsultSourceSyncService sourceSync;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.exceptioncoder.toolbox.foreconsult.backend.ConsultAnalysisSourceScope analysisSource;
     private final ConsultResourceService service;
     private final ConsultResourceAccess access;
     public ConsultResourceController(ConsultResourceService service,
@@ -67,7 +69,8 @@ public class ConsultResourceController {
             @org.springframework.web.bind.annotation.RequestParam(required = false) String path,
             @RequestHeader(value = "X-Consult-Resource-Token", required = false) String token) {
         access.require(runtimeId, token);
-        var scope = routing.forRuntime(runtimeId, project, path);
+        var scope = runtimeId.startsWith("external-") ? analysisSource.resolve(runtimeId, project, path)
+                : routing.forRuntime(runtimeId, project, path);
         return scope == null ? com.fasterxml.jackson.databind.node.NullNode.getInstance() : scope;
     }
 

@@ -14,7 +14,7 @@ import { once } from 'node:events'
 import { codexResidentAppServers } from './codexResidentAppServer.js'
 
 // Real pipes and EOF, with a local JSON-RPC peer: no account, tools or model calls.
-function fixture(mode: 'resident' | 'skillPriority' | 'browserDenied' | 'consultPlugins' | 'managedConsult' | 'consultConfigMissing' | 'nativeStatus' | 'nativeFailure' | 'complete' | 'warnings' | 'hold' | 'holdError' | 'holdCancel' | 'cancel' | 'rpcError' | 'resumeError' | 'slowResume' | 'lostTerminal' | 'crash' | 'steer' | 'transport' = 'complete', rolloutPath?: string) {
+function fixture(mode: 'resident' | 'skillPriority' | 'browserDenied' | 'consultPlugins' | 'managedConsult' | 'consultConfigMissing' | 'nativeStatus' | 'nativeFailure' | 'complete' | 'warnings' | 'hold' | 'holdError' | 'holdCancel' | 'cancel' | 'rpcError' | 'resumeError' | 'slowResume' | 'lostTerminal' | 'crash' | 'steer' | 'transport' | 'externalSource' | 'externalSourceUnexpected' = 'complete', rolloutPath?: string) {
   const child = spawn(process.execPath, ['-e', `
     const mode = ${JSON.stringify(mode)};
     const rolloutPath = ${JSON.stringify(rolloutPath)};
@@ -135,6 +135,11 @@ function fixture(mode: 'resident' | 'skillPriority' | 'browserDenied' | 'consult
           send({id:m.id,error:{message:'Oversized context would retry WebSocket five times'}}); return;
         }
         send({id:m.id,result:{thread:{id:'lifecycle-thread'}}});
+      } else if (m.method === 'mcpServerStatus/list' && mode.startsWith('externalSource')) {
+        const server = (name, tool) => ({ name, tools: { [tool]: { name: tool } } });
+        const data = [server('consult-readonly', 'source_read')];
+        if (mode === 'externalSourceUnexpected') data.push(server('local-writer', 'write'));
+        send({id:m.id,result:{data}});
       } else if (m.method === 'thread/turns/list') {
         if (m.params.limit !== 1 || m.params.sortDirection !== 'desc' || m.params.itemsView !== 'notLoaded') {
           send({id:m.id,error:{message:'Unbounded turn history'}}); return;
@@ -240,6 +245,25 @@ test('external user resumes the exact native thread with independent instruction
   assert.equal(nativeId, 'lifecycle-thread')
   assert.ok(names.some(message => (message as { name?: string }).name === 'user-a-实施答疑'))
   assert.equal(events.find(event => event.type === 'result')?.stopReason, 'end_turn')
+})
+
+test('external source turn admits the consultation tool and rejects unexpected inventory', async t => {
+  for (const mode of ['externalSource', 'externalSourceUnexpected'] as const) {
+    const peer = fixture(mode)
+    t.after(() => peer.release())
+    const events: Record<string, unknown>[] = []
+    const execution = runCodexAppServerTurn({
+      ...turnOptions(mode, events), enforceMcpToolAllowlist: true,
+      requiredMcpTools: [{ server: 'consult-readonly', tool: 'source_read' }],
+    }, peer.runtime)
+    if (mode === 'externalSource') {
+      await execution
+      assert.equal(events.find(event => event.type === 'result')?.stopReason, 'end_turn')
+    } else {
+      await assert.rejects(execution, /检测到未授权的 MCP/)
+      assert.equal(events.some(event => event.type === 'assistantDelta'), false)
+    }
+  }
 })
 
 test('ordinary resident turns and prediction share a process with separate threads and one handshake', async t => {

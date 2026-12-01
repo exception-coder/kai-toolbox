@@ -29,10 +29,11 @@ type JsonRpcRequest = {
 
 const API_BASE = (process.env.TOOLBOX_API_BASE || '').replace(/\/+$/, '')
 const DEFAULT_SOURCE_ROOT = resolveSourceRoot(process.env.TOOLBOX_SOURCE_ROOT)
+const externalSource = process.env.TOOLBOX_SESSION_ID?.startsWith('external-') === true
 const sourceRootScope = new AsyncLocalStorage<string>()
 function sourceRoot(): string { return sourceRootScope.getStore() ?? DEFAULT_SOURCE_ROOT ?? '' }
 const ERP_STANDBY_SCHEMA_PATH = resolveSchemaPath(process.env.ERP_STANDBY_SCHEMA_PATH)
-const sourceTools = sourceRoot() ? [
+const sourceTools = sourceRoot() || externalSource ? [
   sourceProjectsTool,
   consultGitHistoryTool,
   {
@@ -798,6 +799,11 @@ async function handle(message: JsonRpcRequest): Promise<void> {
       const args = params.arguments && typeof params.arguments === 'object'
         ? params.arguments as Record<string, unknown>
         : {}
+      if (externalSource && ((name === 'source_projects' && args.action != null && args.action !== 'list')
+        || (name === 'knowledge_query' && args.source === 'topology'))) {
+        ok(id, textResult('当前咨询只读取已授权项目的源码和知识', true))
+        return
+      }
       if ((['source_context', 'source_search', 'source_read', 'source_git_history'].includes(name) || (name === 'knowledge_query' && args.source !== 'topology'))) {
         try {
           const scope = await sourceRouting({ apiBase: API_BASE, session: process.env.TOOLBOX_SESSION_ID,
@@ -806,7 +812,7 @@ async function handle(message: JsonRpcRequest): Promise<void> {
             const project = scope.projects.find(project => project.id === (args.project ?? scope.focusedProject))
             if (!project) throw new Error('请先调用 source_projects，并为本次源码查询指定可用候选 project')
             const context = { apiBase: API_BASE, session: process.env.TOOLBOX_SESSION_ID, token: process.env.CONSULT_RESOURCE_TOKEN }
-            const sync = await synchronizeConsultSource(context, project.id)
+            const sync = externalSource ? undefined : await synchronizeConsultSource(context, project.id)
             const verified = await sourceRouting(context, undefined, { project: project.id, path: args.path })
             if (verified?.projects.find(candidate => candidate.id === project.id)?.path !== project.path) {
               throw new Error('同步期间项目范围已变化，请重新获取候选，不读取旧目录')
@@ -821,6 +827,7 @@ async function handle(message: JsonRpcRequest): Promise<void> {
             ] })
             return
           }
+          if (externalSource) throw new Error('咨询分析源码授权不可用')
           if (args.project != null) throw new Error('旧咨询不接受额外项目，请新建自动识别咨询')
           const context = { apiBase: API_BASE, session: process.env.TOOLBOX_SESSION_ID, token: process.env.CONSULT_RESOURCE_TOKEN }
           const sync = await synchronizeConsultSource(context)

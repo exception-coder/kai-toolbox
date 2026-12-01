@@ -165,8 +165,14 @@ public interface AgentOneShotRunner {
             String apiBaseUrl,
             String authToken,
             String codexHome,
-            String toolPolicy
+            String toolPolicy,
+            ConsultSource consultSource
     ) {
+        public ExecutionRequest(String systemPrompt, String userPrompt, String cwd, String model, String engine,
+                String reasoningEffort, String speed, String apiBaseUrl, String authToken, String codexHome, String toolPolicy) {
+            this(systemPrompt, userPrompt, cwd, model, engine, reasoningEffort, speed, apiBaseUrl, authToken,
+                    codexHome, toolPolicy, null);
+        }
         /** 构造禁用工具的纯文本请求；textBuilder 提供命名参数，模型为空时使用引擎默认值。 */
         public static ExecutionRequest text(String systemPrompt, String userPrompt, String model, String engine) {
             String selectedEngine = engine == null || engine.isBlank() ? DEFAULT_ENGINE : engine;
@@ -178,6 +184,11 @@ public interface AgentOneShotRunner {
         public static AgentTextRequestBuilder textBuilder() {
             return new AgentTextRequestBuilder();
         }
+    }
+
+    /** Signed per-turn source routing identity, supplied only by Forge. */
+    record ConsultSource(String runtimeId, String token) {
+        @Override public String toString() { return "ConsultSource[redacted]"; }
     }
 
     record ObservedResult(

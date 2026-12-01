@@ -855,6 +855,9 @@ public class SidecarClient implements ReviewThreadForkGateway {
         payload.put("authToken", nz(request.authToken()));
         payload.put("codexHome", nz(request.codexHome()));
         payload.put("toolPolicy", nz(request.toolPolicy()));
+        if (request.consultSource() != null) {
+            payload.put("consultSource", request.consultSource());
+        }
         if (conversation != null) {
             payload.put("conversation", conversation);
         }

@@ -173,15 +173,23 @@ public class ConsultSourceRoutingService {
                     .filter(project -> Objects.equals(project.id(), projectId == null ? scope.focusedProject() : projectId))
                     .map(ConsultSourceRouting.Project::path).findFirst()
                     .orElseThrow(() -> new IllegalArgumentException("请指定本咨询可用候选 project"));
-            try {
-                var root = Path.of(rootPath).toRealPath();
-                var file = root.resolve(requestedPath).toRealPath();
-                if (!file.startsWith(root)) { throw new IllegalArgumentException("源码请求超出候选根目录"); }
-                access.requireAllowed(root);
-                access.requireAllowed(file);
-            } catch (java.io.IOException error) { throw new IllegalArgumentException("源码目标不可用", error); }
+            requireSourcePath(access, rootPath, requestedPath);
         }
         return scope;
+    }
+
+    public static void requireSourcePath(ProjectAccess access, String rootPath, String requestedPath) {
+        try {
+            var root = Path.of(rootPath).toRealPath();
+            var file = root.resolve(requestedPath).toRealPath();
+            if (!file.startsWith(root)) {
+                throw new IllegalArgumentException("源码请求超出候选根目录");
+            }
+            access.requireAllowed(root);
+            access.requireAllowed(file);
+        } catch (java.io.IOException error) {
+            throw new IllegalArgumentException("源码目标不可用", error);
+        }
     }
 
     /** 仅解析原会话授权的现存项目根，不接受调用方目录。 */

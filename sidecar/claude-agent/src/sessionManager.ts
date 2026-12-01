@@ -2033,6 +2033,7 @@ export class SessionManager {
       authToken?: string
       codexHome?: string
       toolPolicy?: string
+      consultSource?: unknown
       conversation?: { id: string; threadId?: string; title: string }
     },
   ): Promise<void> {
@@ -2043,11 +2044,24 @@ export class SessionManager {
       this.oneShotControllers.set(id, controller)
       try {
         const conversation = options?.conversation
-        if (conversation && (options?.toolPolicy !== 'disabled' || !conversation.id || !conversation.title.endsWith('-实施答疑'))) {
+        const source = options?.consultSource as { runtimeId?: string; token?: string } | undefined
+        const sourceTools = ['source_projects', 'source_context', 'source_search', 'source_read', 'source_git_history', 'knowledge_query']
+        const assembly = source && options?.toolPolicy === 'consult-readonly'
+          && typeof source.runtimeId === 'string' && /^external-[0-9a-f-]{36}$/.test(source.runtimeId)
+          && typeof source.token === 'string' && /^[A-Za-z0-9_-]{43}$/.test(source.token)
+          ? parseConsultToolAssembly({ tools: sourceTools, mcpServers: ['consult-readonly'],
+            runtimeSessionId: source.runtimeId, runtimeToken: source.token })
+          : undefined
+        if (source != null && !assembly) {
+          this.emit(id, { type: 'error', message: '咨询分析缺少有效源码范围' })
+          this.emit(id, { type: 'result', usage: {}, stopReason: 'error' })
+          return
+        }
+        if (conversation && ((!assembly && options?.toolPolicy !== 'disabled') || !conversation.id || !conversation.title.endsWith('-实施答疑'))) {
           throw new Error('无效的实施答疑会话配置')
         }
         await (conversation ? runCodexTurn : runEphemeralCodexTurn)({
-          text: conversation ? userPrompt : options?.toolPolicy === 'disabled'
+          text: conversation || assembly ? userPrompt : options?.toolPolicy === 'disabled'
             ? `${systemPrompt}\n\n禁止调用任何工具、命令、网络或文件操作，只能根据消息中提供的证据输出答案。\n\n${userPrompt}`
             : `${systemPrompt}\n\n${userPrompt}`,
           cwd,
@@ -2062,7 +2076,9 @@ export class SessionManager {
           images,
           permissionMode: 'bypassPermissions',
           toolPolicy: options?.toolPolicy,
-          developerInstructions: conversation ? systemPrompt : undefined,
+          developerInstructions: conversation || assembly ? systemPrompt : undefined,
+          consultToolAssembly: assembly,
+          externalSourceScope: Boolean(assembly),
           strictThreadContinuity: Boolean(conversation),
           threadTitle: conversation?.title,
           sdkSessionId: conversation?.threadId || undefined,

@@ -158,6 +158,7 @@ export interface CodexTurnCtx {
   sdkSessionId?: string
   /** Persistent external analysis must never silently replace a missing/archived thread. */
   strictThreadContinuity?: boolean
+  externalSourceScope?: boolean
   threadTitle?: string
   /** 第三方 OpenAI 兼容网关 baseURL；置则本轮走该网关（Codex 原生 OpenAI 协议，接网关更顺）。空=本机 ~/.codex 登录。 */
   apiBaseUrl?: string
@@ -310,7 +311,8 @@ export function buildCodexConfig(speed: CodexSpeed, toolPolicy: string, codexHom
     ...(serviceTier ? { service_tier: serviceTier } : {}),
     ...(developerInstructions ? { developer_instructions: developerInstructions } : {}),
     ...(toolPolicy === CONSULT_READONLY_POLICY
-      ? filterCodexAssembly(consultReadonlyCodexConfig(codexHome, sessionId, sourceRoot, consultEvidenceSystems, forgeSqlRegistration, managedBrowser), assembly)
+      ? filterCodexAssembly(consultReadonlyCodexConfig(codexHome, sessionId, sourceRoot, consultEvidenceSystems,
+        forgeSqlRegistration, managedBrowser, assembly?.runtimeSessionId?.startsWith('external-')), assembly)
       : toolPolicy === REVIEW_ONLY_POLICY
         ? reviewOnlyCodexConfig(codexHome, sessionId?.startsWith('plan-review:') === true)
       : toolPolicy === 'disabled'
@@ -465,8 +467,8 @@ export async function runCodexTurn(ctx: CodexTurnCtx, runNative = runCodexAppSer
   const toolsDisabled = ctx.toolPolicy === 'disabled' || ctx.toolPolicy === REVIEW_ONLY_POLICY
   const consultReadonly = ctx.toolPolicy === CONSULT_READONLY_POLICY
   const browser = vibeBrowserRequestForTurn(ctx)
-  const consultSourceRoot = consultReadonly && ctx.cwd.trim() ? resolve(ctx.cwd) : undefined
-  const { approvalPolicy, sandboxMode } = reviewOnly || ctx.strictThreadContinuity
+  const consultSourceRoot = consultReadonly && !ctx.externalSourceScope && ctx.cwd.trim() ? resolve(ctx.cwd) : undefined
+  const { approvalPolicy, sandboxMode } = reviewOnly || ctx.strictThreadContinuity || ctx.externalSourceScope
     ? { approvalPolicy: 'never' as ApprovalMode, sandboxMode: 'read-only' as SandboxMode }
     : toolsDisabled || consultReadonly
     ? { approvalPolicy: 'never' as ApprovalMode, sandboxMode: IS_WINDOWS ? 'danger-full-access' as SandboxMode : 'read-only' as SandboxMode }
@@ -487,7 +489,11 @@ export async function runCodexTurn(ctx: CodexTurnCtx, runNative = runCodexAppSer
       ctx.consultEvidenceSystems, ctx.consultToolAssembly, Boolean(browser),
     ), ctx)
     const servers = baseConfig.mcp_servers
-    const config = ctx.strictThreadContinuity ? {
+    const config = ctx.externalSourceScope ? {
+      ...baseConfig,
+      ...reviewOnlyCodexConfig(home, true),
+      mcp_servers: baseConfig.mcp_servers,
+    } : ctx.strictThreadContinuity ? {
       ...baseConfig,
       ...reviewOnlyCodexConfig(home, true),
       developer_instructions: ctx.developerInstructions,
@@ -526,7 +532,7 @@ export async function runCodexTurn(ctx: CodexTurnCtx, runNative = runCodexAppSer
       approvalPolicy,
       config,
       input: toAppServerInput(prepared.input),
-      consultReadonly: ctx.toolPolicy === CONSULT_READONLY_POLICY,
+      consultReadonly: consultReadonly && !ctx.externalSourceScope,
       codexHome: home,
       signal: ctx.signal,
       emit: event => {
@@ -538,8 +544,11 @@ export async function runCodexTurn(ctx: CodexTurnCtx, runNative = runCodexAppSer
       onTransportSelected: selection => { transportSelection = selection },
       canUseTool: ctx.canUseTool,
       mcpServers,
-      requiredMcpTools: consultReadonly || browser ? requiredMcpTools : undefined,
-      forbidMcpTools: reviewOnly || ctx.strictThreadContinuity,
+      requiredMcpTools: ctx.externalSourceScope
+        ? ctx.consultToolAssembly?.tools.map(tool => ({ server: 'consult-readonly', tool }))
+        : consultReadonly || browser ? requiredMcpTools : undefined,
+      forbidMcpTools: reviewOnly || (ctx.strictThreadContinuity && !ctx.externalSourceScope),
+      enforceMcpToolAllowlist: ctx.externalSourceScope,
     }
     const runAppServer = (options: Parameters<typeof runCodexAppServerTurn>[0]) => runCodexAppServerWithStartupRetry(
       () => runNative(options),

@@ -102,7 +102,7 @@ public class ConsultAnalysisService {
                         throw new InterruptedException();
                     }
                     var result = mapper.readTree(model.analyze(executionId, input, packets, imageInputs, false,
-                            execution, screenshotProjects(activeClient, input, imageInputs), () -> false));
+                            execution, screenshotProjects(activeClient, input, imageInputs), () -> false, activeClient));
                     auth.active(client.id());
                     execution.complete(result.path("missingInformation").isEmpty() ? "SUCCEEDED" : "NEEDS_INFORMATION", null);
                     return new DirectResult(input.requestId(), result);
@@ -291,7 +291,7 @@ public class ConsultAnalysisService {
             }
             String result = model.analyze(id, input, packets, imageInputs, true,
                     execution, screenshotProjects(client, input, imageInputs),
-                    () -> !"RUNNING".equals(store.task(id).orElseThrow().status()));
+                    () -> !"RUNNING".equals(store.task(id).orElseThrow().status()), client);
             var current = store.task(id).orElseThrow();
             if (current.startedAt() != null && System.currentTimeMillis() - current.startedAt() >= timeoutMs) store.cancel(id, "ANALYSIS_TIMEOUT");
             // Credential expiry/revocation while generating must not publish a fresh successful result.

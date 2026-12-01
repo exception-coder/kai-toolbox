@@ -1376,7 +1376,10 @@ flowchart LR
     AUTH --> TASK
     TASK --> DATA["完整快照转为去重证据载荷<br/>原图与来源保持对应"]
     DIRECT --> DATA
-    DATA --> AGENT["现有 AgentOneShotRunner<br/>业务默认账号 工具禁用"]
+    DATA --> AGENT["现有 AgentOneShotRunner<br/>业务默认账号"]
+    AUTH --> SOURCE["应用已有项目授权<br/>复用咨询签名与源码路由"]
+    AGENT --> MCP["页面咨询共用 consult-readonly<br/>检索、读取、知识查询"]
+    SOURCE --> MCP
     AGENT --> CHECK["分析 图片回执 候选校验<br/>明确未知和信息缺口"]
     CHECK --> APP
     APP --> HUMAN["FLEX按需回复与业务结果<br/>调用方保存 人工确认发送"]
@@ -1386,9 +1389,9 @@ flowchart LR
     CHECK -.-> OBS
 ```
 
-一个任务独立运行，调用方 conversationId 只用于关联，不作为原生线程身份。平台账号在实际执行前确定并记录配置版本，输入资料永远不提升为系统指令。依据是调用方文字、应用身份提供的原图及显式授权源码引用。启用截图查证的应用可从授权项目取得限量候选片段，外部只收到证据标记。同步及异步共用查证，模型工具继续关闭。没有自主查库或 Web 登录，缺少证据时明确说明。输出不包含 AI 凭据或本机绝对路径；结构合法不等于因果结论已由人工核验。新任务缺省 FORGE_FLEX，Forge 返回 1.2 结果、0–8 条实际有用的通俗候选及调用方规则指导的 businessResult。businessInstructions 只在数据层约束表达和结果形状，businessContext 作为 CALLER_BUSINESS_CONTEXT 人工资料证据，不提升为已核验事实或执行权限。旧任务及显式 FORGE/CALLER 保留原合同，既有凭据不变；选择来源、人工修改和飞书发送由 yoooni-agent 负责，Forge 没有消息发送或业务修改端口。
+一个任务独立运行，调用方 conversationId 只用于关联，不作为原生线程身份。平台账号在实际执行前确定并记录配置版本，输入资料永远不提升为系统指令。依据是调用方文字、应用身份提供的原图及显式授权源码引用。启用截图查证的应用可从授权项目取得限量候选片段，外部只收到证据标记。同步、异步与连续分析都可在应用授权项目内复用页面咨询的源码工具，纯文字亦可查证。没有可用的数据库或网页会话绑定时按已有证据回答。输出不包含 AI 凭据或本机绝对路径；结构合法不等于因果结论已由人工核验。新任务缺省 FORGE_FLEX，Forge 返回 1.2 结果、0–8 条实际有用的通俗候选及调用方规则指导的 businessResult。businessInstructions 只在数据层约束表达和结果形状，businessContext 作为 CALLER_BUSINESS_CONTEXT 人工资料证据，不提升为已核验事实或执行权限。旧任务及显式 FORGE/CALLER 保留原合同，既有凭据不变；选择来源、人工修改和飞书发送由 yoooni-agent 负责，Forge 没有消息发送或业务修改端口。
 
-分析模型的内部 question 保留身份、业务输出规则及附件名称，描述、历史上下文、分类、报错、附件文字和业务资料由 evidence 单次承载；完整调用方输入仍用于快照和幂等。准备、模型、校验和保存分别生成观测，模型 span 成功不代表分析合同通过。实现 class 摘要、实际提示词与调用方规则摘要、配置版本、字符量及阶段耗时以 taskId/requestId/clientId 关联；实现摘要只标识分析实现，不能冒充完整发布提交。OTel 沿用既有开关与异步导出，关闭时低敏 JSON 汇总日志仍可用于基线统计，新增诊断不保存业务原文、原图或凭据。SDK 私有案例回放复用应用认证和异步任务，不经页面咨询的只读工具流程；冻结输入及上传检查点支持原键恢复，原始报告与人工参考独立保存。观测导出、真实图文效果和目标版本加载须分别验收，状态见[优化任务](../openspec/changes/optimize-consult-backend-execution/tasks.md)。
+分析模型的内部 question 保留身份、业务输出规则及附件名称，描述、历史上下文、分类、报错、附件文字和业务资料由 evidence 单次承载；完整调用方输入仍用于快照和幂等。准备、模型、校验和保存分别生成观测，模型 span 成功不代表分析合同通过。实现 class 摘要、实际提示词与调用方规则摘要、配置版本、字符量及阶段耗时以 taskId/requestId/clientId 关联；实现摘要只标识分析实现，不能冒充完整发布提交。OTel 沿用既有开关与异步导出，关闭时低敏 JSON 汇总日志仍可用于基线统计，新增诊断不保存业务原文、原图或凭据。SDK 私有案例回放复用应用认证和异步任务，与页面咨询复用源码工具；冻结输入及上传检查点支持原键恢复，原始报告与人工参考独立保存。观测导出、真实图文效果和目标版本加载须分别验收，状态见[优化任务](../openspec/changes/optimize-consult-backend-execution/tasks.md)。
 
 clientId + requestId 唯一绑定完整规范化调用方输入，重复登记先返回原任务，同键异内容拒绝；只为新任务固化缺省模式，原任务输入与摘要不改写。新版合同和实际加载状态见[新版分析任务](../openspec/changes/consult-flexible-backend/tasks.md)。取消与超时先进入 CANCEL_REQUESTED，新增 runManaged/cancelManaged 端口复用原执行器并等待引擎终态，不通过直接中断 Java 等待线程伪造已停止；终态及线程退出后才释放名额，旧 runOnce 调用不变。进程重启将执行中任务标为 INTERRUPTED，不自动重放问题。首版单实例、全局 2 个受管模型调用，队列和调用频率有界。管理员轮换使旧票据失效，续期保留任务归属；撤销不删除问题与结果。合同、专项回归及待启动验收见 [本次设计和任务](../openspec/changes/consult-backend-analysis/design.md)。代码与包交付不代表已加载服务或跨应用流程已验收。
 
@@ -1407,11 +1410,12 @@ flowchart LR
     Mapping --> Runner[公共 runConversation 端口]
     Runner --> Native[Codex App Server start / resume]
     Policy[平台固定开发者指令] --> Native
+    Native --> Source[共用咨询源码工具]
     Native --> Result[动作 + 建议回复 + 业务结果]
     Result --> Archive[接入方保存并日终归并]
 ```
 
-平台指令每轮从服务端装配到 developerInstructions，IM 原文只作为数据。该分析入口继续禁用工具，不继承内部交互咨询的浏览器或资源权限。持久 thread 不执行临时线程删除；SDK 来源与 `-实施答疑` 标题可识别。结果 1.3 明确 REPLY/UPDATE_ONLY/IGNORE，闲聊不等于人工转交。接入方保留原消息、实际发送和知识库审核职责；连续模式明确持久保留任务与原生上下文，不适用旧无状态“不保留历史”描述。详细时区、迟到消息及统计口径见 [连续答疑图解](../sdk/forge-consult-client/EXTERNAL-USER-SESSIONS.md)；实施及真实加载状态见 [任务](../openspec/changes/consult-external-user-session/tasks.md)。
+平台指令每轮从服务端装配到 developerInstructions，IM 原文只作为数据。该分析入口复用页面咨询的只读源码工具与项目校验，范围来自应用已有项目授权。持久 thread 不执行临时线程删除；SDK 来源与 `-实施答疑` 标题可识别。结果 1.3 明确 REPLY/UPDATE_ONLY/IGNORE，闲聊不等于人工转交。接入方保留原消息、实际发送和知识库审核职责；连续模式明确持久保留任务与原生上下文，不适用旧无状态“不保留历史”描述。详细时区、迟到消息及统计口径见 [连续答疑图解](../sdk/forge-consult-client/EXTERNAL-USER-SESSIONS.md)；实施及真实加载状态见 [任务](../openspec/changes/consult-external-user-session/tasks.md)。
 
 ## 咨询建议整理与登记
 

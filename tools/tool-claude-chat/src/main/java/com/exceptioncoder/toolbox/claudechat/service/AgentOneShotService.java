@@ -102,8 +102,9 @@ public class AgentOneShotService implements AgentOneShotRunner {
     @Override
     public String runConversation(ExecutionRequest request, String executionId, Conversation conversation,
             List<ImageInput> images, Consumer<String> onThreadId) {
-        if (!"codex".equals(request.engine()) || !TOOL_POLICY_DISABLED.equals(request.toolPolicy())) {
-            throw new IllegalArgumentException("实施答疑会话仅支持禁用工具的 Codex 分析");
+        if (!"codex".equals(request.engine()) || !(TOOL_POLICY_DISABLED.equals(request.toolPolicy())
+                || TOOL_POLICY_CONSULT_READONLY.equals(request.toolPolicy()) && request.consultSource() != null)) {
+            throw new IllegalArgumentException("实施答疑会话需要受管 Codex 分析配置");
         }
         if (!images.isEmpty() && !supportsManagedImages(request)) {
             throw new UnsupportedOperationException("所选模型未声明图片输入能力");

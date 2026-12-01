@@ -9,7 +9,8 @@ import { fileURLToPath } from 'node:url'
 import { createInterface } from 'node:readline'
 import { sourceRouting, type SourceRouting } from './consultSourceProjects.js'
 
-test('automatic MCP scope reads multiple real roots, preserves provenance and never falls back after rejection', async () => {
+for (const external of [false, true]) {
+test(`${external ? 'external analysis' : 'interactive consultation'} shares scoped MCP reads across real roots`, async () => {
   const directory = mkdtempSync(join(tmpdir(), 'consult-sources-'))
   const a = join(directory, 'frontend'); const b = join(directory, 'backend')
   for (const root of [a, b]) { mkdirSync(join(root, 'src'), { recursive: true }) }
@@ -21,6 +22,7 @@ test('automatic MCP scope reads multiple real roots, preserves provenance and ne
   let selection: unknown
   const server = createServer(async (req, res) => {
     assert.equal(req.headers['x-consult-resource-token'], 'trusted-scope-token')
+    if (external) assert.equal(req.method, 'GET')
     if (unavailable) { res.writeHead(503).end(); return }
     if (req.url?.endsWith('/source-sync')) {
       writeFileSync(join(a, 'src/same.ts'), 'latest frontend marker')
@@ -39,7 +41,7 @@ test('automatic MCP scope reads multiple real roots, preserves provenance and ne
   const address = server.address() as { port: number }
   const child = spawn(process.execPath, [fileURLToPath(new URL('./readonlyMcp.js', import.meta.url))], {
     windowsHide: true, env: { ...process.env, TOOLBOX_API_BASE: `http://127.0.0.1:${address.port}`,
-      TOOLBOX_SOURCE_ROOT: a, TOOLBOX_SESSION_ID: 'runtime', CONSULT_RESOURCE_TOKEN: 'trusted-scope-token',
+      TOOLBOX_SOURCE_ROOT: external ? '' : a, TOOLBOX_SESSION_ID: external ? 'external-test' : 'runtime', CONSULT_RESOURCE_TOKEN: 'trusted-scope-token',
       CONSULT_ENABLED_TOOLS: '["source_projects","source_read","source_search","source_context"]' }, stdio: ['pipe', 'pipe', 'pipe'],
   })
   const exited = new Promise<void>(resolve => child.once('close', () => resolve()))
@@ -65,7 +67,8 @@ test('automatic MCP scope reads multiple real roots, preserves provenance and ne
       request('source_read', { project: 'front', path: 'src/same.ts' }),
       request('source_read', { project: 'back', path: 'src/same.ts' }),
     ])
-    assert.match(text(front), /来源项目：小程序/); assert.match(text(front), /latest frontend marker/)
+    assert.match(text(front), /来源项目：小程序/)
+    assert.match(text(front), external ? /frontend marker/ : /latest frontend marker/)
     assert.doesNotMatch(text(front), /backend marker/)
     assert.match(text(back), /来源项目：服务端/); assert.match(text(back), /backend marker/)
     assert.doesNotMatch(text(back), /frontend marker/)
@@ -78,9 +81,15 @@ test('automatic MCP scope reads multiple real roots, preserves provenance and ne
     assert.equal(escaped.isError, true)
     const search = await request('source_search', { project: 'back', path: 'src', query: 'backend marker' })
     assert.match(text(search), /backend marker/)
-    await request('source_projects', { action: 'select', project: 'back', evidencePath: 'src/same.ts', reason: '页面请求映射到服务端' })
-    assert.deepEqual(selection, { project: 'back', evidencePath: 'src/same.ts', reason: '页面请求映射到服务端' })
-    assert.match(text(await request('source_read', { path: 'src/same.ts' })), /backend marker/)
+    const choice = { project: 'back', evidencePath: 'src/same.ts', reason: '页面请求映射到服务端' }
+    const selected = await request('source_projects', { action: 'select', ...choice })
+    if (external) {
+      assert.equal(selected.isError, true)
+      assert.equal(selection, undefined)
+    } else {
+      assert.deepEqual(selection, choice)
+      assert.match(text(await request('source_read', { path: 'src/same.ts' })), /backend marker/)
+    }
     scope = { ...scope, projects: [scope.projects[0]], focusedProject: null }
     assert.equal((await request('source_read', { project: 'back', path: 'src/same.ts' })).isError, true)
     unavailable = true
@@ -93,6 +102,7 @@ test('automatic MCP scope reads multiple real roots, preserves provenance and ne
     rmSync(directory, { recursive: true, force: true })
   }
 })
+}
 
 test('missing trusted context preserves legacy scope and rejects metadata selection', async () => {
   assert.equal(await sourceRouting({ apiBase: '' }), null)

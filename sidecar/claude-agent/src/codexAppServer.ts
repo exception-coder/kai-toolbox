@@ -141,6 +141,7 @@ type AppServerTurnOptions = {
   requiredMcpTools?: RequiredMcpTool[]
   /** review-only 必须在 turn/start 前确认没有任何运行时 MCP Tool，发现旁路即失败关闭。 */
   forbidMcpTools?: boolean
+  enforceMcpToolAllowlist?: boolean
 }
 
 export class CodexAppServerTurnError extends Error {
@@ -1451,6 +1452,10 @@ async function executeCodexAppServerTurn(options: AppServerTurnOptions, runtime:
     }
     if ((options.mcpServers?.length ?? 0) > 0 || options.requiredMcpTools || options.forbidMcpTools) {
       if (options.requiredMcpTools) validateRequiredMcpTools(runtimeStatuses, options.requiredMcpTools)
+      if (options.enforceMcpToolAllowlist && runtimeStatuses.some(status => [...status.tools].some(tool =>
+        !options.requiredMcpTools?.some(allowed => allowed.server === status.name && allowed.tool === tool)))) {
+        throw new CodexAppServerTurnError('咨询分析检测到未授权的 MCP 能力，已停止本轮', false)
+      }
       if (options.forbidMcpTools) {
         const exposed = runtimeStatuses.filter(status => status.tools.size > 0)
         if (exposed.length > 0) {
