@@ -15,6 +15,8 @@ class ConsultPlainWritingSkillTest {
     @Test void packagedSkillIsInjectedExactlyOnceForEveryLegacyVersionAndFollowUp() throws Exception {
         String packaged = new ClassPathResource("fore-consult-skills/consult-plain-writing/SKILL.md")
                 .getContentAsString(StandardCharsets.UTF_8).strip();
+        assertThat(packaged).contains("权限疑点先替业务员核对", "只读库核对该账号",
+                "externalUserId 不能直接当成业务系统账号", "不能据此断言生产账号缺权限");
         for (String version : List.of("v1", "v2", "v3", "v4")) {
             for (boolean followUp : List.of(false, true)) {
                 for (String role : List.of("BIZ", "IT")) {
