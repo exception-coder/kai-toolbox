@@ -206,7 +206,7 @@ public class ConsultAnalysisModel {
             var request = new AgentOneShotRunner.ExecutionRequest(instruction, data, null,
                     conversation == null ? selected.model() : conversation.model(), "codex",
                     null, null, null, null, selected.codexHome(), source == null ? AgentOneShotRunner.TOOL_POLICY_DISABLED
-                            : AgentOneShotRunner.TOOL_POLICY_CONSULT_READONLY, source);
+                            : AgentOneShotRunner.TOOL_POLICY_CONSULT_READONLY, source, imageOutputSchema(input, images, conversation != null));
             execution.attribute("gen_ai.request.model", request.model());
             if (conversation != null) execution.attribute("consult.session.id", conversation.id());
             execution.attribute("consult.policy.version", selected.version());
@@ -274,6 +274,47 @@ public class ConsultAnalysisModel {
                 return result.toString();
             }
         }
+    }
+
+    private JsonNode imageOutputSchema(ConsultAnalysisInput input, ConsultAnalysisImages.Inputs images, boolean continuous) {
+        // The caller may define a free-form object for businessResult. It has no fixed strict schema.
+        if (images.metadata().isEmpty() || input.businessInstructions() != null) return null;
+        var text = Map.of("type", "string");
+        var flag = Map.of("type", "boolean");
+        var texts = schemaArray(text);
+        var properties = new java.util.LinkedHashMap<String, Object>();
+        boolean replies = input.forgeReplies();
+        boolean flexible = input.flexibleReplies();
+        properties.put("schemaVersion", schemaEnum(continuous ? "1.3" : flexible ? "1.2" : "1.1"));
+        properties.put("understanding", text);
+        properties.put("category", schemaEnum("ACCESS", "PRINTING", "DATA", "WORKFLOW", "INTEGRATION", "OTHER", "UNKNOWN"));
+        properties.put("facts", schemaArray(schemaObject(Map.of("text", text, "evidenceIds", texts))));
+        properties.put("possibleCauses", schemaArray(schemaObject(Map.of("description", text, "evidenceIds", texts,
+                "confidence", schemaEnum("POSSIBLE", "SUPPORTED")))));
+        properties.put("recommendations", texts);
+        properties.put("missingInformation", texts);
+        properties.put("unknowns", texts);
+        properties.put("humanHandoff", schemaObject(Map.of("recommended", flag, "reason", text)));
+        if (replies) properties.put("replyCandidates", schemaArray(schemaObject(Map.of("text", text, "evidenceIds", texts))));
+        if (flexible) properties.put("businessResult", Map.of("type", "null"));
+        if (continuous) properties.put("messageAction", schemaEnum("REPLY", "UPDATE_ONLY", "IGNORE"));
+        var attachmentIds = images.metadata().stream().map(ConsultImageStore.Image::attachmentId).toArray(String[]::new);
+        properties.put("imageObservations", schemaArray(schemaObject(Map.of(
+                "attachmentId", schemaEnum(attachmentIds), "readable", flag, "observation", text))));
+        return mapper.valueToTree(schemaObject(properties));
+    }
+
+    private static Map<String, Object> schemaObject(Map<String, ?> properties) {
+        return Map.of("type", "object", "properties", properties, "required", List.copyOf(properties.keySet()),
+                "additionalProperties", false);
+    }
+
+    private static Map<String, Object> schemaArray(Map<String, ?> items) {
+        return Map.of("type", "array", "items", items);
+    }
+
+    private static Map<String, Object> schemaEnum(String... options) {
+        return Map.of("type", "string", "enum", List.of(options));
     }
 
     public boolean cancel(String taskId) {
@@ -366,6 +407,10 @@ public class ConsultAnalysisModel {
             index = 0;
             for (var observation : array(value.get("imageObservations"), "imageObservations")) {
                 String field = "imageObservations[" + index++ + "]";
+                if (observation instanceof ObjectNode image && !image.has("attachmentId")
+                        && image.path("id").isTextual() && expected.contains(image.path("id").textValue())) {
+                    image.set("attachmentId", image.remove("id"));
+                }
                 keys(observation, Set.of("attachmentId", "readable", "observation"), field);
                 String id = observation.path("attachmentId").asText();
                 if (!expected.contains(id) || !received.add(id)) throw invalidOutput("INVALID_IMAGE_ID", field + ".attachmentId");

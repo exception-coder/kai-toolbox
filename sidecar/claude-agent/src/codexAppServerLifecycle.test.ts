@@ -149,6 +149,7 @@ function fixture(mode: 'resident' | 'skillPriority' | 'browserDenied' | 'consult
       } else if (m.method === 'turn/start') {
         send({id:m.id,result:{turn:{id:'lifecycle-turn'}}});
         process.send?.('turn-started');
+        if (m.params.outputSchema) process.send?.({ outputSchema: m.params.outputSchema, input: m.params.input });
         if (mode === 'externalSource') {
           send({method:'item/agentMessage/delta',params:{threadId:'lifecycle-thread',turnId:'lifecycle-turn',itemId:'comment',delta:'Inspecting image'}});
           send({method:'item/completed',params:{threadId:'lifecycle-thread',turnId:'lifecycle-turn',
@@ -234,10 +235,11 @@ test('external user resumes the exact native thread with independent instruction
   peer.child.on('message', message => { names.push(message) })
   const events: Record<string, unknown>[] = []
   let nativeId: string | undefined
+  const outputSchema = { type: 'object', properties: { answer: { type: 'string' } }, required: ['answer'] }
   await runCodexTurn({
     text: '手机端呢', cwd: home, codexHome: home, model: 'fixture', permissionMode: 'bypassPermissions',
     sdkSessionId: 'lifecycle-thread', strictThreadContinuity: true, threadTitle: 'user-a-实施答疑',
-    finalAnswerOnly: true,
+    finalAnswerOnly: true, outputSchema, images: [{ mediaType: 'image/png', data: 'aW1hZ2U=' }],
     developerInstructions: 'external-user-rules', toolPolicy: 'disabled', signal: new AbortController().signal,
     emit: event => events.push(event), setSdkSessionId: id => { nativeId = id },
   }, options => {
@@ -249,6 +251,11 @@ test('external user resumes the exact native thread with independent instruction
     assert.equal(options.input[0]?.text, '手机端呢')
     return runCodexAppServerTurn(options, peer.runtime)
   })
+  assert.ok(names.some(message => {
+    const sent = message as { outputSchema?: unknown; input?: Array<{ type: string; url?: string }> }
+    return JSON.stringify(sent?.outputSchema) === JSON.stringify(outputSchema)
+      && sent.input?.[1]?.type === 'image' && sent.input[1].url === 'data:image/png;base64,aW1hZ2U='
+  }))
   assert.equal(nativeId, 'lifecycle-thread')
   assert.deepEqual(events.filter(event => event.type === 'assistantSnapshot'),
     [{ type: 'assistantSnapshot', text: 'fixture answer' }])

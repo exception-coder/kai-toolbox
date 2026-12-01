@@ -398,6 +398,7 @@ wss.on('connection', (ws) => {
             codexHome: msg.codexHome as string | undefined,
             toolPolicy: msg.toolPolicy as string | undefined,
             consultSource: msg.consultSource,
+            outputSchema: msg.outputSchema,
             conversation: msg.conversation as { id: string; threadId?: string; title: string } | undefined,
           },
         )

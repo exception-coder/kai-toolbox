@@ -2034,6 +2034,7 @@ export class SessionManager {
       codexHome?: string
       toolPolicy?: string
       consultSource?: unknown
+      outputSchema?: unknown
       conversation?: { id: string; threadId?: string; title: string }
     },
   ): Promise<void> {
@@ -2081,6 +2082,7 @@ export class SessionManager {
           consultToolAssembly: assembly,
           externalSourceScope: Boolean(assembly),
           finalAnswerOnly: id.startsWith('oneshot:consult-backend:'),
+          outputSchema: options?.outputSchema,
           strictThreadContinuity: Boolean(conversation),
           threadTitle: conversation?.title,
           sdkSessionId: conversation?.threadId || undefined,

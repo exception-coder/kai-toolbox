@@ -166,8 +166,16 @@ public interface AgentOneShotRunner {
             String authToken,
             String codexHome,
             String toolPolicy,
-            ConsultSource consultSource
+            ConsultSource consultSource,
+            JsonNode outputSchema
     ) {
+        public ExecutionRequest(String systemPrompt, String userPrompt, String cwd, String model, String engine,
+                String reasoningEffort, String speed, String apiBaseUrl, String authToken, String codexHome,
+                String toolPolicy, ConsultSource consultSource) {
+            this(systemPrompt, userPrompt, cwd, model, engine, reasoningEffort, speed, apiBaseUrl, authToken,
+                    codexHome, toolPolicy, consultSource, null);
+        }
+
         public ExecutionRequest(String systemPrompt, String userPrompt, String cwd, String model, String engine,
                 String reasoningEffort, String speed, String apiBaseUrl, String authToken, String codexHome, String toolPolicy) {
             this(systemPrompt, userPrompt, cwd, model, engine, reasoningEffort, speed, apiBaseUrl, authToken,

@@ -158,6 +158,7 @@ export interface CodexTurnCtx {
   sdkSessionId?: string
   /** Persistent external analysis must never silently replace a missing/archived thread. */
   strictThreadContinuity?: boolean
+  outputSchema?: unknown
   externalSourceScope?: boolean
   finalAnswerOnly?: boolean
   threadTitle?: string
@@ -482,7 +483,8 @@ export async function runCodexTurn(ctx: CodexTurnCtx, runNative = runCodexAppSer
     let predictionThreadId: string | undefined
     let predictionTurnId: string | undefined
     let predictionEligible = false
-    const prepared = prepareCodexInput(ctx.text, ctx.images)
+    const inlineImages = ctx.strictThreadContinuity && ctx.images?.length ? ctx.images : undefined
+    const prepared = prepareCodexInput(ctx.text, inlineImages ? undefined : ctx.images)
     tempImageDir = prepared.tempDir
     const baseConfig = withCodexWritableRoots(buildCodexConfig(
       ctx.speed ?? 'default', ctx.toolPolicy ?? 'default', home, ctx.sessionId,
@@ -532,7 +534,11 @@ export async function runCodexTurn(ctx: CodexTurnCtx, runNative = runCodexAppSer
       sandbox: sandboxMode,
       approvalPolicy,
       config,
-      input: toAppServerInput(prepared.input),
+      input: inlineImages ? [
+        { type: 'text', text: ctx.text, text_elements: [] },
+        ...inlineImages.map(image => ({ type: 'image', url: 'data:' + image.mediaType + ';base64,' + image.data })),
+      ] : toAppServerInput(prepared.input),
+      outputSchema: ctx.outputSchema,
       consultReadonly: consultReadonly && !ctx.externalSourceScope,
       codexHome: home,
       signal: ctx.signal,

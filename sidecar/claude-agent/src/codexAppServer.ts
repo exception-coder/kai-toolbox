@@ -126,6 +126,7 @@ type AppServerTurnOptions = {
   approvalPolicy: 'never' | 'on-request' | 'on-failure' | 'untrusted'
   config?: Record<string, unknown>
   input: Array<Record<string, unknown>>
+  outputSchema?: unknown
   codexHome?: string
   signal: AbortSignal
   emit: (event: Record<string, unknown>) => void
@@ -1536,6 +1537,7 @@ async function executeCodexAppServerTurn(options: AppServerTurnOptions, runtime:
       const turnResult = await request('turn/start', {
         threadId,
         input: options.input,
+        ...(options.outputSchema != null ? { outputSchema: options.outputSchema } : {}),
         cwd: options.cwd,
         approvalPolicy: options.approvalPolicy,
         model: options.model ?? null,

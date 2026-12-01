@@ -288,7 +288,9 @@ ITCS 在原有分析任务请求传入 `imageRefs: [{id, sha256, mediaType}]`，
 
 由管理员配置 `toolbox.fore-consult.backend.image-source.endpoint`（以斜杠结尾的 HTTPS 目录）、`client-id`（现有 Forge 应用凭据 ID）和 `token`（保存在服务端私有配置中的 ITCS 只读访问票据，以上两项使用同一配置前缀）。ITCS 在该目录下提供 `GET <id>`，验证票据和图片归属，返回准确 Content-Type 及原始字节。Forge 禁止跟随重定向，执行时验证来源身份、大小、摘要和实际图片格式。
 
-此路径只在分析执行时读取，Forge 数据库只保存引用、图片元数据和分析结果，原图不进入附件表或上传配额。Codex 仍可能在执行期间使用临时文件并清理。ITCS 须在排队及重试期间保留原图。同一 requestId 查询原任务，终态失败须使用新 requestId 重试。真实 ITCS 接口及生产接线待联调。
+此路径只在分析执行时读取，Forge 数据库只保存引用、图片元数据和分析结果，原图不进入附件表或上传配额。即时与独立分析的临时图片在执行后清理。外部用户连续咨询将图片随原生 image 输入传给 Codex，其历史副本由 Codex 线程保留，独立于 Forge 附件保留期。Forge 不额外写入原图副本。ITCS 须在排队及重试期间保留原图。同一 requestId 查询原任务，终态失败须使用新 requestId 重试。真实 ITCS 接口及生产接线待联调。
+
+标准带图请求向 App Server 提交当轮结果 Schema，要求对每张本轮图片返回 attachmentId、readable 和 observation。自定义 businessInstructions 的任意业务对象沿用现有校验，纯文字轮无需图片字段。同轮图片 ID 的旧别名 id 可以归一；缺少 ID 或观察时仍返回明确字段，不自动重跑旧任务。
 
 ### 图片复用、配置与诊断（源码能力，待部署）
 

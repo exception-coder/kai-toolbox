@@ -14,6 +14,7 @@ import com.exceptioncoder.toolbox.foreconsult.api.dto.BusinessConsultModelPolicy
 import com.exceptioncoder.toolbox.foreconsult.service.BusinessConsultModelPolicyService;
 import com.exceptioncoder.toolbox.foreconsult.service.orchestration.ConsultPlainWritingSkill;
 import com.exceptioncoder.toolbox.llm.spi.AgentOneShotRunner;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -933,12 +934,18 @@ class ConsultBackendIntegrationTest {
 
         var continuousOutput = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(externalResult("REPLY"));
         continuousOutput.set("imageObservations", output.path("imageObservations").deepCopy());
+        var legacyObservation = (com.fasterxml.jackson.databind.node.ObjectNode) continuousOutput.path("imageObservations").get(0);
+        legacyObservation.set("id", legacyObservation.remove("attachmentId"));
         continuousOutput.set("facts", output.path("facts").deepCopy());
         when(runner.runConversation(any(), anyString(), any(), anyList(), any())).thenAnswer(call -> {
             var request = (AgentOneShotRunner.ExecutionRequest) call.getArgument(0);
             assertThat(request.systemPrompt()).containsOnlyOnce(ConsultPlainWritingSkill.instructions())
                     .contains("REPLY 最多一条回复", "imageObservations 必须是顶层字段")
                     .doesNotContain("0–8 条", "对外回复第一句给出已核实的结论");
+            var observationSchema = request.outputSchema().at("/properties/imageObservations/items");
+            assertThat(observationSchema.path("required")).extracting(JsonNode::asText)
+                    .containsExactlyInAnyOrder("attachmentId", "readable", "observation");
+            assertThat(observationSchema.at("/properties/attachmentId/enum/0").asText()).isEqualTo("external-itcs-picture");
             var contract = mapper.readTree(request.userPrompt()).path("forgeOutputContract");
             assertThat(contract.path("requiredField").asText()).isEqualTo("imageObservations");
             assertThat(contract.path("requiredImageObservationIds").get(0).asText()).isEqualTo("external-itcs-picture");
