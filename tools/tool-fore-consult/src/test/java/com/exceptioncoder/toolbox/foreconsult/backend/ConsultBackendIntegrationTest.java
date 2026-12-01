@@ -380,6 +380,40 @@ class ConsultBackendIntegrationTest {
         assertThatThrownBy(() -> sourceScope.resolve(issued.get().runtimeId(), null, null)).hasMessageContaining("已失效");
     }
 
+    @Test void externalDatabaseEvidenceRequiresAnActiveApplicationGrantAndScopedBinding() throws Exception {
+        var gateway = mock(com.exceptioncoder.toolbox.common.resource.ReadonlyResourceGateway.class);
+        var resources = new com.exceptioncoder.toolbox.foreconsult.service.ConsultResourceService(null, null, gateway);
+        org.springframework.test.util.ReflectionTestUtils.setField(resources, "externalScope", sourceScope);
+        var database = new com.exceptioncoder.toolbox.common.resource.ReadonlyResourceGateway.Entry(
+                "approved", "system", "ERP", "测试数据", "DEV", null, "AVAILABLE", null, "internal");
+        when(gateway.discover(anyString(), eq(List.of("approved")))).thenReturn(List.of(database));
+        when(gateway.query(anyString(), eq(List.of("approved")), eq("approved"), eq("select 1")))
+                .thenReturn(Map.of("rows", List.of(List.of(1))));
+        var runtime = new java.util.concurrent.atomic.AtomicReference<String>();
+        when(runner.runManaged(any(AgentOneShotRunner.ExecutionRequest.class), anyString())).thenAnswer(call -> {
+            AgentOneShotRunner.ExecutionRequest request = call.getArgument(0);
+            String id = request.consultSource().runtimeId();
+            runtime.set(id);
+            assertThat(resources.discover(id)).isEmpty();
+            assertThatThrownBy(() -> resources.query(id, "approved", "select 1")).hasMessageContaining("未获");
+            org.springframework.test.util.ReflectionTestUtils.setField(sourceScope, "databaseGrants",
+                    principal.id() + ":approved,other-client:private");
+            assertThat(resources.discover(id)).singleElement().satisfies(entry ->
+                    assertThat(entry.endpoint()).isNull());
+            assertThatThrownBy(() -> resources.query(id, "private", "select 1")).hasMessageContaining("未获");
+            var query = mapper.valueToTree(resources.query(id, "approved", "select 1"));
+            var answer = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(VALID_RESULT);
+            ((com.fasterxml.jackson.databind.node.ArrayNode) answer.path("facts").get(0).path("evidenceIds"))
+                    .add(query.path("evidenceId").asText());
+            return answer.toString();
+        });
+
+        var result = service.analyzeOnce(principal, input("external-database-01")).result();
+        assertThat(result.path("evidence").toString()).contains("SERVER_DATABASE_QUERY", "DEV").doesNotContain("rows", "internal");
+        assertThatThrownBy(() -> resources.discover(runtime.get())).hasMessageContaining("已失效");
+        verify(gateway).query(anyString(), eq(List.of("approved")), eq("approved"), eq("select 1"));
+    }
+
     @Test void cancellationKeepsPendingStateUntilWorkerExitsAndLateResultCannotWin() throws Exception {
         var entered = new CountDownLatch(1); var release = new CountDownLatch(1);
         when(runner.runManaged(any(AgentOneShotRunner.ExecutionRequest.class), anyString())).thenAnswer(call -> {

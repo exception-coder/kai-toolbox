@@ -49,7 +49,9 @@ public class ReadonlyResourceService implements ReadonlyResourceGateway {
             Object result = resources.execute(bindingId, new ResourceCall("QUERY", sql, null, null, null, null));
             log.info("consult_resource_query system={} binding={} environment={} status=OK",
                     resource.systemId(), resource.bindingId(), resource.environment());
-            return new QueryEvidence(resource, result);
+            var evidenceResource = new Entry(resource.bindingId(), resource.systemId(), resource.systemName(),
+                    resource.name(), resource.environment(), null, resource.state(), null);
+            return new QueryEvidence(evidenceResource, result);
         } catch (RuntimeException error) {
             log.warn("consult_resource_query system={} binding={} environment={} status=FAILED",
                     resource.systemId(), resource.bindingId(), resource.environment());

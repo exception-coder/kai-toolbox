@@ -26,7 +26,7 @@ public class ConsultAnalysisModel {
             当前任务分析本次 question、evidence 和原图。需要核对系统实现时，使用实际装配的咨询源码工具，只在授权候选中定位，不要求调用方先给源码行号。已核实的实现用业务语言概括。conversationId 不会自动恢复历史。
             SERVER_SCREENSHOT_SOURCE 是服务端找到的候选源码。先用实际可见的页面和控件核对是否对应；只引用确定适用的规则。
             源码只能说明实现条件，不能证明当前单据、用户权限或已部署版本。所有输出字段禁止复述源码片段、相对路径或内部标识，只用业务语言概括。
-            实际通过咨询工具核实的规则可直接用于回复或建议。evidenceIds 只引用已有包的 ID，不为工具结果编造 ID，也不把用户描述当作源码证据。
+            实际通过咨询工具核实的规则可直接用于回复或建议。evidenceIds 只引用已有包的 ID 或本轮数据库工具实际返回的 evidenceId，不编造 ID，也不把用户描述当作源码证据。
             question 保留任务身份、附件名称和业务输出规则；正文在 evidence 的 text 或结构化 content 中，按 kind 与 source 阅读并保留消息条目边界。
             结合 description、recentContext、errorText、businessContext 和原图识别当前问题、用户期望、已尝试动作及结果，understanding 聚焦当前诉求。
             同一对象有明确先后关系的补充或纠正时，以最新明确修正更新理解；历史猜测和已失败的建议不得继续当作当前结论。
@@ -195,6 +195,13 @@ public class ConsultAnalysisModel {
         }
         try (var lease = client == null ? null : sourceScope.open(taskId, client, input)) {
             var source = lease == null ? null : lease.source();
+            if (source != null) {
+                instruction += """
+                        需要核对单据数据时，先用 consult_resources 发现本应用授权的数据库，再用 consult_resource_query 按明确业务标识查询所需最少字段。
+                        只有本轮查询成功返回的 evidenceId 可以作为数据库证据引用。注明查询环境；测试数据不能证明线上事实，查不到时说明缺口。
+                        不查询无关数据、凭据或个人敏感信息，不在回复中输出 SQL 或连接信息。
+                        """;
+            }
             var request = new AgentOneShotRunner.ExecutionRequest(instruction, data, null,
                     conversation == null ? selected.model() : conversation.model(), "codex",
                     null, null, null, null, selected.codexHome(), source == null ? AgentOneShotRunner.TOOL_POLICY_DISABLED
@@ -236,6 +243,7 @@ public class ConsultAnalysisModel {
             }
             if (lease != null) {
                 lease.verifyCurrent();
+                packets.addAll(lease.databaseEvidence());
             }
             execution.attribute("consult.output.chars", raw == null ? 0 : raw.length());
             try (var stage = execution.stage("validation")) {
@@ -399,7 +407,9 @@ public class ConsultAnalysisModel {
             throw invalidOutput("UNSAFE_CONTENT", "$");
         }
         String limitation = "未独立核验系统源码、运行环境或数据库；调用方资料不代表系统事实已确认。";
-        if (!discovered.isEmpty()) {
+        if (evidence.stream().anyMatch(p -> "SERVER_DATABASE_QUERY".equals(p.kind()))) {
+            limitation = "已查询本轮授权的数据库。结论仅适用于查询环境、条件和返回范围。";
+        } else if (!discovered.isEmpty()) {
             limitation = "已检索候选源码，业务规则以相符证据为准。未核验运行版本或实际单据和权限。";
         } else if (evidence.stream().anyMatch(p -> "SERVER_SOURCE".equals(p.kind()))) {
             limitation = "仅核对给定源码片段；未核验完整调用链、运行环境或数据库。";

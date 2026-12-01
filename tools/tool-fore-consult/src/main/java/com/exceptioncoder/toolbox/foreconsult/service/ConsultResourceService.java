@@ -16,6 +16,8 @@ public class ConsultResourceService {
     private com.exceptioncoder.toolbox.common.resource.WebResourceGateway webResources;
     @org.springframework.beans.factory.annotation.Autowired
     private ConsultPersonalWebService personalWeb;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.exceptioncoder.toolbox.foreconsult.backend.ConsultAnalysisSourceScope externalScope;
     private final ConsultSessionRepository sessions;
     private final ConsultWorkflowRepository workflows;
     private final ReadonlyResourceGateway gateway;
@@ -65,16 +67,50 @@ public class ConsultResourceService {
     }
 
     public List<ReadonlyResourceGateway.Entry> discover(String runtimeId) {
+        if (runtimeId.startsWith("external-")) {
+            var bindings = externalScope.databaseBindings(runtimeId);
+            if (bindings.isEmpty()) return List.of();
+            return externalScope.resolve(runtimeId, null, null).projects().stream()
+                    .flatMap(project -> externalResources(project.path(), bindings).stream()).distinct().toList();
+        }
         var scope = scope(runtimeId, "consult_resources");
         return gateway.discover(scope.sourcePath(), scope.bindings());
     }
 
     public Object query(String runtimeId, String bindingId, String sql) {
+        if (runtimeId.startsWith("external-")) {
+            var bindings = externalScope.databaseBindings(runtimeId);
+            if (!bindings.contains(bindingId)) {
+                throw new IllegalArgumentException("该应用未获此数据库的查询授权");
+            }
+            var target = externalScope.resolve(runtimeId, null, null).projects().stream()
+                    .flatMap(project -> externalResources(project.path(), List.of(bindingId)).stream()
+                            .filter(resource -> "AVAILABLE".equals(resource.state()))
+                            .map(resource -> java.util.Map.entry(project.path(), resource)))
+                    .findFirst().orElseThrow(() -> new IllegalArgumentException("该数据库不属于本轮授权项目或当前不可查询"));
+            return externalScope.queryDatabase(runtimeId, target.getValue().environment(), () -> {
+                try {
+                    return gateway.query(target.getKey(), List.of(bindingId), bindingId, sql);
+                } catch (RuntimeException error) {
+                    throw new IllegalArgumentException("数据库只读查询未成功，请核对查询条件或请维护人员核对资源日志");
+                }
+            });
+        }
         var scope = scope(runtimeId, "consult_resource_query");
         if (!scope.bindings().contains(bindingId)) {
             throw new IllegalArgumentException("本咨询未选择该数据库；请到Agent管理的业务咨询流程节点配置资源后发布，新建咨询使用新选择");
         }
         return gateway.query(scope.sourcePath(), scope.bindings(), bindingId, sql);
+    }
+
+    private List<ReadonlyResourceGateway.Entry> externalResources(String sourcePath, List<String> bindings) {
+        try {
+            return gateway.discover(sourcePath, bindings).stream()
+                    .map(entry -> new ReadonlyResourceGateway.Entry(entry.bindingId(), entry.systemId(), entry.systemName(),
+                            entry.name(), entry.environment(), null, entry.state(), null)).toList();
+        } catch (IllegalArgumentException unavailable) {
+            return List.of();
+        }
     }
 
     private Scope scope(String runtimeId, String tool) {
