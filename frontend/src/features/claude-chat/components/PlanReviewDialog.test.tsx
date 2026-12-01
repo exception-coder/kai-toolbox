@@ -6,7 +6,8 @@ import { PlanReviewDialog } from './PlanReviewDialog'
 import * as api from '../lib/planReviewApi'
 
 vi.mock('../lib/planReviewApi', async importOriginal => ({ ...await importOriginal<typeof api>(),
-  listPlanReviews: vi.fn(), getPlanReview: vi.fn(), createPlanReview: vi.fn(), changePlanReview: vi.fn() }))
+  listPlanReviews: vi.fn(), getPlanReview: vi.fn(), createPlanReview: vi.fn(), changePlanReview: vi.fn(),
+  savePlanReviewDecisions: vi.fn() }))
 vi.mock('./Markdown', () => ({ Markdown: ({ text }: { text: string }) => <p>{text}</p> }))
 const batch: api.PlanReview = { id: 'batch', sessionId: 'session', sourceMessageId: 'message', material: '冻结的方案正文', focus: '权限边界', createdAt: 1,
   tasks: [{ engine: 'codex', attemptId: 'a', status: 'SUCCEEDED', result: '建议补充访问校验', error: null, model: 'actual-model' },
@@ -26,6 +27,43 @@ function mount(initial = true, engines: typeof api.REVIEW_ENGINES[number][] = ['
     engines={engines} onClose={onClose} onQuote={onQuote} returnFocus={vi.fn()} /></QueryClientProvider>)
   return { onQuote, onClose, client }
 }
+
+it('saves human decisions before quoting them into the development draft', async () => {
+  const structured: api.PlanReview = {
+    ...batch,
+    request: { schemaVersion: '1.0', inputRevision: 'revision', options: [], dimensions: [] },
+    summarizer: 'codex',
+    comparison: {
+      ...batch.tasks[0], attemptId: 'comparison',
+      structuredResult: { summary: '保留独有发现', issues: [
+        { id: 'I1', title: '访问校验', kind: 'unique', tradeoff: '需要补充权限场景', findingRefs: [], verification: '',
+          options: [{ id: 'check', title: '补校验', description: '只处理读取接口' }] },
+      ] },
+    },
+  }
+  vi.mocked(api.createPlanReview).mockResolvedValue(structured)
+  vi.mocked(api.getPlanReview).mockResolvedValue(structured)
+  vi.mocked(api.savePlanReviewDecisions).mockImplementation(async (_session, _id, record) => {
+    const saved = { ...structured, decisionRecord: record }
+    vi.mocked(api.getPlanReview).mockResolvedValue(saved)
+    return saved
+  })
+  const { onQuote } = mount(false)
+  await screen.findByRole('option', { name: /冻结的方案正文/ })
+  fireEvent.change(screen.getByLabelText('选择评审记录'), { target: { value: 'batch' } })
+  fireEvent.click(await screen.findByText('访问校验', { selector: 'summary' }))
+  fireEvent.change(await screen.findByRole('combobox', { name: '访问校验的决策' }), { target: { value: 'ACCEPT' } })
+  fireEvent.change(screen.getByLabelText('采纳选项'), { target: { value: 'check' } })
+  fireEvent.change(screen.getByLabelText('理由与范围'), { target: { value: '只处理读取接口' } })
+  expect(onQuote).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: '保存决策' }))
+  fireEvent.click(await screen.findByRole('button', { name: '引用已确认决策到草稿' }))
+  expect(api.savePlanReviewDecisions).toHaveBeenCalledWith('session', 'batch', {
+    schemaVersion: '1.0', inputRevision: 'revision', comparisonId: 'comparison', revision: 1,
+    decisions: [{ issueId: 'I1', outcome: 'ACCEPT', optionId: 'check', reason: '只处理读取接口' }],
+  })
+  expect(onQuote).toHaveBeenCalledWith(expect.stringContaining('只处理读取接口'))
+})
 
 it('shows the complete engine catalog with explicit availability and review restrictions', () => {
   mount()
@@ -55,7 +93,8 @@ it('confirms material and selected engines before dispatch, duplicate clicks do 
   const button = screen.getByRole('button', { name: '开始评审（2 个引擎）' })
   fireEvent.click(button); fireEvent.click(button)
   await waitFor(() => expect(api.createPlanReview).toHaveBeenCalledTimes(1))
-  expect(vi.mocked(api.createPlanReview).mock.calls[0][1]).toMatchObject({ material: '确认后的方案', focus: '权限边界', engines: ['claude', 'codex'] })
+  expect(vi.mocked(api.createPlanReview).mock.calls[0][1]).toMatchObject({ material: '确认后的方案', focus: '权限边界',
+    engines: ['claude', 'codex'], contractVersion: '1.0' })
   expect(await screen.findByText('建议补充访问校验')).toBeTruthy()
   expect(await screen.findByRole('heading', { name: '评审进度' })).toBeTruthy()
   expect(await screen.findByText('1 / 2 项成功 · 0 项进行中 · 1 项未完成')).toBeTruthy()

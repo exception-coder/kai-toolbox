@@ -8,16 +8,19 @@ import { useFullscreenPortalContainer } from '@/lib/fullscreen-portal'
 import type { Engine } from '../types'
 import { engineName } from './chatStatus'
 import { Markdown } from './Markdown'
+import { PlanReviewComparison, StructuredReview } from './PlanReviewComparison'
 import { changePlanReview, createPlanReview, getPlanReview, listPlanReviews, planReviewRequestId,
-  REVIEW_ENGINES, REVIEW_ENGINE_LIMITATIONS, reviewQuote, reviewUuid, type PlanReviewTask } from '../lib/planReviewApi'
+  REVIEW_ENGINES, REVIEW_ENGINE_LIMITATIONS, retryPlanReviewComparison, reviewQuote, reviewUuid,
+  savePlanReviewDecisions, type DecisionRecord, type PlanReview, type PlanReviewTask } from '../lib/planReviewApi'
 
 interface Props {
-  sessionId: string; initial?: { id: string; text: string }; engines: Engine[]
+  sessionId: string; initial?: { id: string; text: string }; engines: Engine[]; currentEngine?: Engine
   onClose: () => void; onQuote: (text: string) => void; returnFocus: () => void
 }
 const labels: Record<PlanReviewTask['status'], string> = {
-  QUEUED: '等待评审', RUNNING: '正在评审', SUCCEEDED: '评审完成', FAILED: '评审失败', CANCELLED: '已取消', INTERRUPTED: '结果未确认',
+  QUEUED: '等待评审', RUNNING: '正在评审', SUCCEEDED: '评审完成', FAILED: '评审失败', CANCELLED: '已取消', INTERRUPTED: '结果未确认', INCOMPLETE: '结构化结果不完整',
 }
+const active = (task?: { status: string } | null) => task?.status === 'QUEUED' || task?.status === 'RUNNING'
 type SubmitFeedback = { title: string; detail: string; action: 'engines' | 'history' | 'none' }
 function submissionFeedback(failure: unknown, dispatched: boolean): SubmitFeedback {
   const message = failure instanceof Error ? failure.message : '请求未正常返回。'
@@ -31,11 +34,14 @@ function submissionFeedback(failure: unknown, dispatched: boolean): SubmitFeedba
   return { title: '提交结果待确认', detail: '未收到明确的提交结果，请先查看历史记录，避免重复调用。材料已保留。', action: 'history' }
 }
 
-export function PlanReviewDialog({ sessionId, initial, engines, onClose, onQuote, returnFocus }: Props) {
+export function PlanReviewDialog({ sessionId, initial, engines, currentEngine, onClose, onQuote, returnFocus }: Props) {
   const portal = useFullscreenPortalContainer()
   const queries = useQueryClient()
   const available = REVIEW_ENGINES.filter(engine => engines.includes(engine) && !REVIEW_ENGINE_LIMITATIONS[engine])
   const [selected, setSelected] = useState<Engine[]>(available.slice(0, 2))
+  const [summarizer, setSummarizer] = useState<Engine | ''>(
+    currentEngine && available.includes(currentEngine) ? currentEngine : '',
+  )
   const [material, setMaterial] = useState(initial?.text ?? '')
   const [focus, setFocus] = useState('')
   const draftBaseline = useRef({ material: initial?.text ?? '', focus: '' })
@@ -46,6 +52,7 @@ export function PlanReviewDialog({ sessionId, initial, engines, onClose, onQuote
   const [error, setError] = useState<string | null>(null)
   const [submitFeedback, setSubmitFeedback] = useState<SubmitFeedback | null>(null)
   const [closeRequested, setCloseRequested] = useState(false)
+  const [decisionDirty, setDecisionDirty] = useState(false)
   const retryIds = useRef(new Map<string, string>())
   const contentRef = useRef<HTMLDivElement>(null)
   const enginesRef = useRef<HTMLFieldSetElement>(null)
@@ -56,19 +63,21 @@ export function PlanReviewDialog({ sessionId, initial, engines, onClose, onQuote
     refetchInterval: 3000, retry: false })
   const detail = useQuery({ queryKey: ['plan-review', sessionId, reviewId], enabled: !!reviewId,
     queryFn: ({ signal }) => getPlanReview(sessionId, reviewId!, signal), retry: false,
-    refetchInterval: query => query.state.data?.tasks.some(t => t.status === 'RUNNING' || t.status === 'QUEUED') ? 2000 : false })
+    refetchInterval: query => query.state.data?.tasks.some(active) || active(query.state.data?.comparison) ? 2000 : false })
 
   async function submit() {
     if (busyRef.current || !material.trim() || !selected.length) return
-    if (selected.some(engine => !available.includes(engine))) {
+    if (selected.some(engine => !available.includes(engine)) || summarizer && !available.includes(summarizer)) {
       setSubmitFeedback({ title: '评审未启动', detail: '所选引擎的可用状态已变化，请重新选择。', action: 'engines' })
       setSelected(selected.filter(engine => available.includes(engine)))
+      if (summarizer && !available.includes(summarizer)) setSummarizer('')
       return
     }
     busyRef.current = true; setBusy(true); setError(null); setSubmitFeedback(null)
     let dispatched = false
     try {
-      const input = { sourceMessageId: initial?.id ?? '', material: material.trim(), focus: focus.trim(), engines: selected }
+      const input = { sourceMessageId: initial?.id ?? '', material: material.trim(), focus: focus.trim(), engines: selected,
+        contractVersion: '1.0' as const, summarizer: selected.length > 1 && summarizer ? summarizer : undefined }
       const requestId = planReviewRequestId(sessionId, input)
       dispatched = true
       const result = await createPlanReview(sessionId, { ...input, requestId })
@@ -95,9 +104,30 @@ export function PlanReviewDialog({ sessionId, initial, engines, onClose, onQuote
     finally { busyRef.current = false; setBusy(false) }
   }
 
+  async function updateComparison(operation: (id: string) => Promise<PlanReview>) {
+    if (!reviewId || busyRef.current) return
+    busyRef.current = true; setBusy(true); setError(null)
+    try {
+      const result = await operation(reviewId)
+      queries.setQueryData(['plan-review', sessionId, reviewId], result)
+      setDecisionDirty(false)
+      void history.refetch()
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : '操作失败，请刷新核对状态')
+      void detail.refetch()
+    } finally { busyRef.current = false; setBusy(false) }
+  }
+
+  function retryComparison(attemptId: string) {
+    const key = `comparison:${reviewId}:${attemptId}`
+    const id = retryIds.current.get(key) ?? reviewUuid()
+    retryIds.current.set(key, id)
+    void updateComparison(review => retryPlanReviewComparison(sessionId, review, attemptId, id))
+  }
+
   function requestClose() {
     if (busy) return
-    if (material !== draftBaseline.current.material || focus !== draftBaseline.current.focus) setCloseRequested(true)
+    if (decisionDirty || material !== draftBaseline.current.material || focus !== draftBaseline.current.focus) setCloseRequested(true)
     else onClose()
   }
 
@@ -112,14 +142,14 @@ export function PlanReviewDialog({ sessionId, initial, engines, onClose, onQuote
       </header>
       <div className="shrink-0 space-y-2 border-b px-4 py-2">
         <div className="flex flex-wrap gap-2">
-          <Button className="min-h-11" variant={composing ? 'secondary' : 'ghost'} disabled={busy} onClick={() => setComposing(true)}>引用材料评审</Button>
+          <Button className="min-h-11" variant={composing ? 'secondary' : 'ghost'} disabled={busy || decisionDirty} onClick={() => setComposing(true)}>引用材料评审</Button>
           <Button className="min-h-11" variant={!composing ? 'secondary' : 'ghost'} disabled={busy} onClick={() => setComposing(false)}>历史评审{history.data ? `（${history.data.length}）` : ''}</Button>
         </div>
         {busy && !composing && <p role="status" className="text-sm">正在提交操作，请稍候…</p>}
         {error && <p role="alert" className="max-h-24 overflow-y-auto break-words text-sm text-[var(--color-destructive)]">{error}</p>}
       </div>
       <div ref={contentRef} role="region" aria-label="评审内容" className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
-        {closeRequested && <div role="alert" className="space-y-2 border-b pb-3 text-sm"><p>引用材料或关注点尚未提交，关闭后会丢失本次编辑。</p>
+        {closeRequested && <div role="alert" className="space-y-2 border-b pb-3 text-sm"><p>{decisionDirty ? '决策尚未保存，关闭后会丢失本次编辑。' : '引用材料或关注点尚未提交，关闭后会丢失本次编辑。'}</p>
           <div className="flex gap-2"><Button variant="outline" className="min-h-11" onClick={() => setCloseRequested(false)}>继续编辑</Button>
             <Button variant="ghost" className="min-h-11" onClick={onClose}>放弃编辑并关闭</Button></div></div>}
         {history.isError && <div role="alert" className="text-sm"><p>评审列表读取失败：{history.error.message}</p><Button variant="outline" onClick={() => void history.refetch()}>重试读取</Button></div>}
@@ -135,9 +165,17 @@ export function PlanReviewDialog({ sessionId, initial, engines, onClose, onQuote
               <span className="min-w-0 break-words">{engineName(engine)}{!available.includes(engine) && <span className="block text-xs text-[var(--color-muted-foreground)]">{REVIEW_ENGINE_LIMITATIONS[engine] || '运行检测未就绪，请在引擎设置中检查安装与登录'}</span>}</span>
             </label>)}</div>
           </fieldset>
-          <p className="text-xs text-[var(--color-muted-foreground)]">使用各引擎的原生默认模型，每个所选引擎会单独调用并计费/消耗额度。第一轮互不读取其他意见。</p>
+          {selected.length > 1 && <label className="block space-y-1 text-sm">
+            <span>汇总引擎</span>
+            <select value={summarizer} disabled={busy} className="min-h-11 w-full rounded-md border bg-[var(--color-background)] px-2"
+              onChange={e => setSummarizer(e.target.value as Engine | '')}>
+              <option value="">仅生成对比表</option>
+              {available.map(engine => <option key={engine} value={engine}>{engineName(engine)}{engine === currentEngine ? '（当前主引擎）' : ''}</option>)}
+            </select>
+          </label>}
+          <p className="text-xs text-[var(--color-muted-foreground)]">各引擎独立使用确认的材料，单独消耗额度。{selected.length > 1 && summarizer && '两份有效结果齐备且评审结束后，汇总引擎额外调用一次。'}</p>
         </div> : <>
-          <label className="block space-y-1 text-sm"><span>本会话最近 50 次评审</span><select aria-label="选择评审记录" className="min-h-11 w-full min-w-0 rounded-md border bg-[var(--color-background)] px-2" value={reviewId ?? ''} disabled={busy || history.isError} onChange={e => setReviewId(e.target.value || null)}>
+          <label className="block space-y-1 text-sm"><span>本会话最近 50 次评审</span><select aria-label="选择评审记录" className="min-h-11 w-full min-w-0 rounded-md border bg-[var(--color-background)] px-2" value={reviewId ?? ''} disabled={busy || decisionDirty || history.isError} onChange={e => setReviewId(e.target.value || null)}>
             <option value="">选择评审记录</option>{!history.isError && history.data?.map(item => <option key={item.id} value={item.id}>{new Date(item.createdAt).toLocaleString()} · {item.preview.replace(/\s+/g, ' ')}{item.activeCount ? ` · ${item.activeCount} 项进行中` : ''}</option>)}</select></label>
           {history.isPending && <p role="status">正在读取评审记录…</p>}
           {!history.isError && history.data?.length === 0 && <p className="text-sm text-[var(--color-muted-foreground)]">暂无评审。可从方案回复点击「多引擎评审」，或在此粘贴方案原文。</p>}
@@ -146,18 +184,25 @@ export function PlanReviewDialog({ sessionId, initial, engines, onClose, onQuote
           {!history.isError && !detail.isError && detail.data && <>
             <div role="status" className="space-y-1 border-b pb-3">
               <h2 className="text-sm font-semibold">评审进度</h2>
-              <p className="text-sm">{detail.data.tasks.filter(t => t.status === 'SUCCEEDED').length} / {detail.data.tasks.length} 项成功 · {detail.data.tasks.filter(t => t.status === 'RUNNING' || t.status === 'QUEUED').length} 项进行中 · {detail.data.tasks.filter(t => ['FAILED', 'CANCELLED', 'INTERRUPTED'].includes(t.status)).length} 项未完成</p>
+              <p className="text-sm">{detail.data.tasks.filter(t => t.status === 'SUCCEEDED').length} / {detail.data.tasks.length} 项成功 · {detail.data.tasks.filter(active).length} 项进行中 · {detail.data.tasks.filter(t => !active(t) && t.status !== 'SUCCEEDED').length} 项未完成</p>
               <p className="text-xs text-[var(--color-muted-foreground)]">状态自动更新，关闭窗口后可从历史评审返回。</p>
             </div>
             <details className="border-b pb-3"><summary className="min-h-11 cursor-pointer text-sm">查看本次引用材料与关注点</summary><pre className="whitespace-pre-wrap break-words text-sm">{detail.data.material}</pre><p className="mt-3 text-sm">关注点：{detail.data.focus || '通用方案评审'}</p></details>
+            {detail.data.request && <PlanReviewComparison
+              key={`${detail.data.id}:${detail.data.comparison?.attemptId}:${detail.data.decisionRecord?.revision}`}
+              review={detail.data} busy={busy} onRetry={retryComparison} onDirtyChange={setDecisionDirty}
+              onSave={(record: DecisionRecord) => void updateComparison(id => savePlanReviewDecisions(sessionId, id, record))}
+              onQuote={text => { onQuote(text); onClose() }} />}
             <p className="text-xs text-[var(--color-muted-foreground)]">仅依据以上材料；意见未经项目验证。关闭窗口后任务继续，可从「会话与分享 → 多引擎方案评审」返回。</p>
             {detail.data.tasks.map(task => <section key={task.engine} className="min-w-0 space-y-3 border-b pb-4">
               <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold">{engineName(task.engine)} · {labels[task.status]}</h3>
                 {(task.status === 'QUEUED' || task.status === 'RUNNING') ? <Button variant="outline" className="min-h-11" disabled={busy} onClick={() => void change(task, 'cancel')}>取消 {engineName(task.engine)}</Button>
-                  : task.status !== 'SUCCEEDED' && <Button variant="outline" className="min-h-11" disabled={busy} onClick={() => void change(task, 'retry')}>重试 {engineName(task.engine)}</Button>}</div>
+                  : task.status !== 'SUCCEEDED' && <Button variant="outline" className="min-h-11" disabled={busy || decisionDirty || !!detail.data?.decisionRecord || active(detail.data?.comparison)} onClick={() => void change(task, 'retry')}>重试 {engineName(task.engine)}</Button>}</div>
               <p className="text-xs text-[var(--color-muted-foreground)]">模型：{task.model || '原生默认（尚未报告具体型号）'}</p>
               {task.error && <p className="text-sm">{task.error}</p>}
-              {task.status === 'SUCCEEDED' && task.result && <><Markdown text={task.result} className="min-w-0 break-words" />
+              {task.structuredResult && <StructuredReview result={task.structuredResult} />}
+              {task.status === 'INCOMPLETE' && task.result && <details><summary>查看未通过校验的原文</summary><pre className="whitespace-pre-wrap break-words">{task.result}</pre></details>}
+              {task.status === 'SUCCEEDED' && !task.structuredResult && task.result && <><Markdown text={task.result} className="min-w-0 break-words" />
                 <Button variant="outline" className="min-h-11" disabled={busy} onClick={() => { onQuote(reviewQuote(detail.data!, task)); onClose() }}>引用 {engineName(task.engine)} 建议到草稿</Button></>}
             </section>)}
           </>}

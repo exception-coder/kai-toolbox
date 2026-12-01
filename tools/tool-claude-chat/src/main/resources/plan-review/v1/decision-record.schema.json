@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion","inputRevision","comparisonId","revision","decisions"],
+  "properties": {
+    "schemaVersion": {"const":"1.0"},
+    "inputRevision": {"type":"string","minLength":1,"maxLength":100},
+    "comparisonId": {"type":"string","minLength":1,"maxLength":100},
+    "revision": {"type":"integer","minimum":1},
+    "decisions": {"type":"array","items":{"type":"object","additionalProperties":false,"required":["issueId","outcome","optionId","reason"],"properties":{"issueId":{"type":"string","minLength":1,"maxLength":100},"outcome":{"type":"string","enum":["ACCEPT","REJECT","PARTIAL","VERIFY"]},"optionId":{"type":"string","maxLength":100},"reason":{"type":"string","minLength":1,"maxLength":1500}}},"maxItems":108,"minItems":1}
+  }
+}

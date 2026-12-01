@@ -2,6 +2,7 @@ package com.exceptioncoder.toolbox.claudechat.api;
 
 import com.exceptioncoder.toolbox.claudechat.service.PlanReviewService;
 import com.exceptioncoder.toolbox.common.auth.annotation.RequireAuth;
+import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
@@ -21,6 +22,16 @@ public class PlanReviewController {
     }
     @GetMapping("/{id}")
     public PlanReviewService.Batch get(@PathVariable String sessionId, @PathVariable String id) { return service.get(sessionId, id); }
+    @PostMapping("/{id}/comparison/retry")
+    public PlanReviewService.Batch retryComparison(@PathVariable String sessionId, @PathVariable String id,
+                                                  @RequestBody ComparisonRetry command) {
+        return service.retryComparison(sessionId, id, command.previousAttemptId(), command.requestId());
+    }
+    @PutMapping("/{id}/decisions")
+    public PlanReviewService.Batch saveDecisions(@PathVariable String sessionId, @PathVariable String id,
+                                                @RequestBody JsonNode record) {
+        return service.saveDecisions(sessionId, id, record);
+    }
     @PostMapping("/{id}/{engine}/retry")
     public PlanReviewService.Batch retry(@PathVariable String sessionId, @PathVariable String id,
                                         @PathVariable String engine, @RequestBody Retry command) {
@@ -31,4 +42,5 @@ public class PlanReviewController {
         return service.cancel(sessionId, id, engine);
     }
     public record Retry(String requestId) {}
+    public record ComparisonRetry(String previousAttemptId, String requestId) {}
 }

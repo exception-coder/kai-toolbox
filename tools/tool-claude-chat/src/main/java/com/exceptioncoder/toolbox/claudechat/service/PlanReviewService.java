@@ -3,6 +3,9 @@ package com.exceptioncoder.toolbox.claudechat.service;
 import com.exceptioncoder.toolbox.claudechat.domain.ClaudeChatSession;
 import com.exceptioncoder.toolbox.claudechat.repository.ClaudeChatSessionRepository;
 import com.exceptioncoder.toolbox.claudechat.repository.PlanReviewRepository;
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -10,6 +13,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Semaphore;
@@ -25,6 +29,7 @@ public class PlanReviewService {
     private final EngineCatalogService catalog;
     private final PlanReviewRunner runner;
     private final ObjectMapper mapper;
+    private final PlanReviewContract contract;
     private final String instance = UUID.randomUUID().toString();
     private final Semaphore slots = new Semaphore(3, true);
     private final Consumer<Runnable> dispatch;
@@ -41,6 +46,7 @@ public class PlanReviewService {
                       PlanReviewRunner runner, ObjectMapper mapper, Consumer<Runnable> dispatch) {
         this.reviews = reviews; this.sessions = sessions; this.access = access;
         this.catalog = catalog; this.runner = runner; this.mapper = mapper; this.dispatch = dispatch;
+        this.contract = new PlanReviewContract(mapper);
     }
 
     public synchronized List<Summary> list(String sessionId) {
@@ -48,7 +54,7 @@ public class PlanReviewService {
         return reviews.list(sessionId).stream().map(this::decode).map(this::recover).limit(50)
                 .map(b -> new Summary(b.id, b.sourceMessageId, b.createdAt,
                         b.material.substring(0, Math.min(70, b.material.length())),
-                        (int) b.tasks.stream().filter(t -> active(t.status)).count(), b.tasks.size())).toList();
+                        activeCount(b), b.tasks.size())).toList();
     }
 
     public synchronized Batch get(String sessionId, String id) {
@@ -65,6 +71,12 @@ public class PlanReviewService {
         String material = bounded(command.material(), 100_000, true);
         String focus = bounded(command.focus(), 4_000, false);
         String messageId = bounded(command.sourceMessageId(), 300, false);
+        boolean structured = PlanReviewContract.VERSION.equals(command.contractVersion());
+        String summarizer = command.summarizer();
+        if ((!structured && (command.contractVersion() != null || summarizer != null))
+                || (summarizer != null && !ENGINES.contains(summarizer))) {
+            throw bad("评审协议版本或汇总引擎无效。");
+        }
         List<String> engines = command.engines() == null ? List.of() : command.engines().stream().distinct().sorted().toList();
         if (engines.isEmpty() || engines.size() > ENGINES.size() || !ENGINES.containsAll(engines)) {
             throw bad("请选择已支持受限文字评审的引擎。");
@@ -73,19 +85,26 @@ public class PlanReviewService {
         if (existing.isPresent()) {
             Batch batch = recover(decode(existing.get()));
             if (!batch.material.equals(material) || !batch.focus.equals(focus) || !batch.sourceMessageId.equals(messageId)
-                    || !batch.tasks.stream().map(t -> t.engine).sorted().toList().equals(engines)) {
+                    || !batch.tasks.stream().map(t -> t.engine).sorted().toList().equals(engines)
+                    || structured != (batch.request != null) || !Objects.equals(summarizer, batch.summarizer)) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "请求身份对应的引用材料或引擎不同，请重新发起。");
             }
             return batch;
         }
         if (reviews.list(sessionId).stream().map(this::decode).map(this::recover)
-                .filter(b -> b.tasks.stream().anyMatch(t -> active(t.status))).count() >= 2) {
+                .filter(b -> activeCount(b) > 0).count() >= 2) {
             throw bad("本会话已有两批评审进行中，请等待或取消后再发起。");
         }
         for (String engine : engines) validateEngine(source, engine);
         Batch batch = new Batch();
         batch.id = id; batch.sessionId = sessionId; batch.sourceMessageId = messageId;
         batch.material = material; batch.focus = focus; batch.createdAt = System.currentTimeMillis();
+        if (structured) {
+            batch.request = contract.request(id, material, focus);
+            batch.summarizer = summarizer;
+            batch.route = reviewRoute(source);
+            if (summarizer != null) validateEngine(source, summarizer);
+        }
         for (String engine : engines) {
             Task task = new Task(); task.engine = engine; task.attemptId = UUID.randomUUID().toString();
             task.instance = instance; batch.tasks.add(task);
@@ -101,13 +120,17 @@ public class PlanReviewService {
         Batch batch = recover(load(sessionId, id));
         Task task = task(batch, engine);
         if (attemptId.equals(task.attemptId) || active(task.status) || "SUCCEEDED".equals(task.status)) return batch;
-        if (batch.tasks.stream().noneMatch(t -> active(t.status)) && reviews.list(sessionId).stream()
-                .map(this::decode).map(this::recover).filter(b -> b.tasks.stream().anyMatch(t -> active(t.status))).count() >= 2) {
+        if (batch.decisionRecord != null || (batch.comparison != null && active(batch.comparison.status))) {
+            throw bad("汇总进行中或决策已保存，暂不能重试原评审项。");
+        }
+        if (activeCount(batch) == 0 && reviews.list(sessionId).stream()
+                .map(this::decode).map(this::recover).filter(b -> activeCount(b) > 0).count() >= 2) {
             throw bad("本会话已有两批评审进行中，请等待或取消后再重试。");
         }
         validateEngine(source, engine);
+        validateRoute(batch, source);
         task.attemptId = attemptId; task.instance = instance; task.status = "QUEUED";
-        task.result = null; task.error = null; task.model = null;
+        task.result = null; task.error = null; task.model = null; task.structuredResult = null;
         save(batch); schedule(batch, task);
         return batch;
     }
@@ -118,7 +141,8 @@ public class PlanReviewService {
         Task task = task(batch, engine);
         if (active(task.status)) {
             task.status = "CANCELLED"; task.error = "已取消接收本次结果；正在请求停止引擎。";
-            save(batch); runner.cancel(task.attemptId);
+            saveAfterReview(batch);
+            runner.cancel(task.attemptId);
         }
         return batch;
     }
@@ -141,34 +165,159 @@ public class PlanReviewService {
                 source = sessions.findById(sessionId).orElseThrow();
                 access.requireProjectAllowed(source.getCwd());
                 validateEngine(source, engine);
+                validateRoute(batch, source);
                 task.status = "RUNNING"; save(batch);
             }
-            var result = runner.run(source, attemptId, engine, prompt(batch));
-            finish(sessionId, id, engine, attemptId, result, null);
+            var result = runner.run(source, attemptId, engine, batch.request == null
+                    ? prompt(batch) : contract.reviewerPrompt(batch.request));
+            completeOutput(batch, engine, attemptId, result, false);
         } catch (Exception error) {
             if (error instanceof InterruptedException) Thread.currentThread().interrupt();
             String reason = error instanceof PlanReviewRunner.ReviewFailure ? error.getMessage()
                     : error instanceof java.util.concurrent.TimeoutException ? "评审连接超时，结果未确认；未自动重试。"
                     : "评审未成功确认，请检查引擎连接或模型配置后重试。";
-            finish(sessionId, id, engine, attemptId, null, reason);
+            finish(sessionId, id, engine, attemptId, null, null, reason, false);
         } finally { if (acquired) slots.release(); }
     }
 
+    private void completeOutput(Batch batch, String engine, String attemptId, PlanReviewRunner.Result result,
+                                boolean comparison) {
+        JsonNode validated = null;
+        String error = null;
+        try {
+            if (batch.request != null) {
+                validated = comparison ? contract.comparison(result.text(), batch.request, findings(batch))
+                        : contract.result(result.text(), batch.request);
+            }
+        } catch (PlanReviewContract.InvalidOutput invalid) {
+            error = invalid.getMessage();
+        }
+        finish(batch.sessionId, batch.id, engine, attemptId, result, validated, error, comparison);
+    }
+
     private synchronized void finish(String sessionId, String id, String engine, String attemptId,
-                                      PlanReviewRunner.Result result, String error) {
+                                      PlanReviewRunner.Result result, JsonNode validated, String error, boolean comparison) {
         var saved = reviews.find(sessionId, id);
         if (saved.isEmpty()) return;
         Batch batch = decode(saved.get());
-        Task task = task(batch, engine);
-        if (!attemptId.equals(task.attemptId) || !active(task.status)) return;
-        task.status = result == null ? "FAILED" : "SUCCEEDED";
+        Task task = comparison ? batch.comparison : task(batch, engine);
+        if (task == null || !attemptId.equals(task.attemptId) || !active(task.status)) return;
+        task.status = result == null ? "FAILED" : error == null ? "SUCCEEDED" : "INCOMPLETE";
         task.error = error; task.result = result == null ? null : result.text(); task.model = result == null ? null : result.model();
+        task.structuredResult = validated;
+        if (comparison) {
+            save(batch);
+        } else {
+            // A retry only invalidates the last summary if it contributes new valid evidence.
+            if (validated != null) batch.comparison = null;
+            saveAfterReview(batch);
+        }
+    }
+
+    private void saveAfterReview(Batch batch) {
+        if (batch.summarizer != null && batch.comparison == null && readyToCompare(batch)) {
+            queueComparison(batch, UUID.randomUUID().toString());
+        } else {
+            save(batch);
+        }
+    }
+
+    private boolean readyToCompare(Batch batch) {
+        return batch.tasks.stream().noneMatch(t -> active(t.status))
+                && batch.tasks.stream().filter(t -> t.structuredResult != null).count() >= 2;
+    }
+
+    public synchronized Batch retryComparison(String sessionId, String id, String previousAttempt, String requestId) {
+        ClaudeChatSession source = requireSession(sessionId);
+        Batch batch = recover(load(sessionId, id));
+        String attempt = uuid(requestId);
+        Task current = batch.comparison;
+        if (current == null || batch.summarizer == null) throw bad("该批次没有可重试的汇总。");
+        if (attempt.equals(current.attemptId) || !Objects.equals(previousAttempt, current.attemptId)
+                || active(current.status) || "SUCCEEDED".equals(current.status)) return batch;
+        if (!readyToCompare(batch)) throw bad("汇总需要至少两份有效评审结果。");
+        if (reviews.list(sessionId).stream().map(this::decode).map(this::recover)
+                .filter(candidate -> activeCount(candidate) > 0).count() >= 2) {
+            throw bad("本会话已有两批评审进行中，请等待后再重试。");
+        }
+        validateEngine(source, batch.summarizer);
+        validateRoute(batch, source);
+        queueComparison(batch, attempt);
+        return batch;
+    }
+
+    private void queueComparison(Batch batch, String attemptId) {
+        Task task = new Task();
+        task.engine = batch.summarizer; task.attemptId = attemptId; task.instance = instance;
+        batch.comparison = task;
         save(batch);
+        dispatch.accept(() -> executeComparison(batch.sessionId, batch.id, task.engine, attemptId));
+    }
+
+    private void executeComparison(String sessionId, String id, String engine, String attemptId) {
+        boolean acquired = false;
+        try {
+            slots.acquire(); acquired = true;
+            Batch batch;
+            ClaudeChatSession source;
+            synchronized (this) {
+                batch = load(sessionId, id);
+                if (batch.comparison == null || !attemptId.equals(batch.comparison.attemptId)
+                        || !"QUEUED".equals(batch.comparison.status)) return;
+                source = sessions.findById(sessionId).orElseThrow();
+                access.requireProjectAllowed(source.getCwd());
+                validateEngine(source, engine);
+                validateRoute(batch, source);
+                batch.comparison.status = "RUNNING"; save(batch);
+            }
+            var result = runner.run(source, attemptId, engine, contract.comparisonPrompt(batch.request, findings(batch)));
+            completeOutput(batch, engine, attemptId, result, true);
+        } catch (Exception error) {
+            if (error instanceof InterruptedException) Thread.currentThread().interrupt();
+            String reason = error instanceof PlanReviewContract.InvalidOutput || error instanceof PlanReviewRunner.ReviewFailure
+                    ? error.getMessage() : "汇总未成功确认，原始评审可继续查看。";
+            finish(sessionId, id, engine, attemptId, null, null, reason, true);
+        } finally { if (acquired) slots.release(); }
+    }
+
+    private static List<PlanReviewContract.ReviewFinding> findings(Batch batch) {
+        List<PlanReviewContract.ReviewFinding> findings = new ArrayList<>();
+        for (Task task : batch.tasks) {
+            if (task.structuredResult == null) continue;
+            for (JsonNode item : task.structuredResult.path("findings")) {
+                findings.add(new PlanReviewContract.ReviewFinding(task.engine + ":" + item.path("id").asText(), task.engine, item));
+            }
+        }
+        return findings;
+    }
+
+    public synchronized Batch saveDecisions(String sessionId, String id, JsonNode input) {
+        requireSession(sessionId);
+        Batch batch = recover(load(sessionId, id));
+        Task comparison = batch.comparison;
+        if (batch.request == null || comparison == null || comparison.structuredResult == null || activeCount(batch) != 0) {
+            throw bad("需要有效的汇总结果才可保存决策。");
+        }
+        try {
+            JsonNode validated = contract.decisions(input, batch.request, comparison.attemptId, comparison.structuredResult);
+            if (validated.equals(batch.decisionRecord)) return batch;
+            int next = batch.decisionRecord == null ? 1 : batch.decisionRecord.path("revision").asInt() + 1;
+            if (validated.path("revision").asInt() != next) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "决策已更新，请重新加载后核对。");
+            }
+            batch.decisionRecord = validated;
+            save(batch);
+            return batch;
+        } catch (PlanReviewContract.InvalidOutput invalid) {
+            throw bad("决策不完整或与当前评审版本不匹配，请核对选项及理由。");
+        }
     }
 
     private Batch recover(Batch batch) {
         boolean changed = false;
-        for (Task task : batch.tasks) {
+        List<Task> attempts = new ArrayList<>(batch.tasks);
+        if (batch.comparison != null) attempts.add(batch.comparison);
+        for (Task task : attempts) {
             if (active(task.status) && !instance.equals(task.instance)) {
                 task.status = "INTERRUPTED"; task.error = "服务已重新连接，旧评审结果未确认；未自动重复调用，请核对后重试。";
                 runner.cancel(task.attemptId); changed = true;
@@ -176,6 +325,28 @@ public class PlanReviewService {
         }
         if (changed) save(batch);
         return batch;
+    }
+
+    private static int activeCount(Batch batch) {
+        return (int) batch.tasks.stream().filter(t -> active(t.status)).count()
+                + (batch.comparison != null && active(batch.comparison.status) ? 1 : 0);
+    }
+
+    private static String reviewRoute(ClaudeChatSession source) {
+        String route = Objects.toString(source.getApiBaseUrl(), "") + "\n" + Objects.toString(source.getCodexHome(), "");
+        try {
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(route.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return java.util.HexFormat.of().formatHex(digest);
+        } catch (java.security.NoSuchAlgorithmException error) {
+            throw new IllegalStateException(error);
+        }
+    }
+
+    private static void validateRoute(Batch batch, ClaudeChatSession source) {
+        if (batch.route != null && !batch.route.equals(reviewRoute(source))) {
+            throw bad("会话的评审连接配置已变化，请重新确认材料并创建评审。");
+        }
     }
 
     private ClaudeChatSession requireSession(String id) {
@@ -231,15 +402,26 @@ public class PlanReviewService {
     }
     private static ResponseStatusException bad(String message) { return new ResponseStatusException(HttpStatus.BAD_REQUEST, message); }
 
-    public record Create(String requestId, String sourceMessageId, String material, String focus, List<String> engines) {}
+    public record Create(String requestId, String sourceMessageId, String material, String focus, List<String> engines,
+                         String contractVersion, String summarizer) {
+        public Create(String requestId, String sourceMessageId, String material, String focus, List<String> engines) {
+            this(requestId, sourceMessageId, material, focus, engines, null, null);
+        }
+    }
     public record Summary(String id, String sourceMessageId, long createdAt, String preview, int activeCount, int total) {}
     public static class Batch {
         public String id, sessionId, sourceMessageId, material, focus;
         public long createdAt;
         public List<Task> tasks = new ArrayList<>();
+        @JsonSetter(nulls = Nulls.SKIP)
+        public JsonNode request, decisionRecord;
+        public String summarizer, route;
+        public Task comparison;
     }
     public static class Task {
         public String engine, attemptId, instance, result, error, model;
         public String status = "QUEUED";
+        @JsonSetter(nulls = Nulls.SKIP)
+        public JsonNode structuredResult;
     }
 }

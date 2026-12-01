@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion","inputRevision","verdict","summary","recommendedOption","evaluations","findings","assumptions","uncertainties","acceptanceCriteria"],
+  "properties": {
+    "schemaVersion": {"const":"1.0"},
+    "inputRevision": {"type":"string","minLength":1,"maxLength":100},
+    "verdict": {"type":"string","enum":["recommend","conditional_recommend","not_recommend","insufficient_evidence"]},
+    "summary": {"type":"string","minLength":1,"maxLength":1600},
+    "recommendedOption": {"type":"string","enum":["A","B","NONE"]},
+    "evaluations": {"type":"array","items":{"type":"object","additionalProperties":false,"required":["optionId","dimensionId","rating","basis","evidence"],"properties":{"optionId":{"type":"string","enum":["A","B"]},"dimensionId":{"type":"string","enum":["D01","D02","D03","D04","D05","D06","D07","D08"]},"rating":{"type":"string","enum":["1","2","3","4","5","U","N/A"]},"basis":{"type":"string","minLength":1,"maxLength":450},"evidence":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["quote","source"],"properties":{"quote":{"type":"string","minLength":1,"maxLength":350},"source":{"type":"string","enum":["material","focus"]}}},"maxItems":3,"minItems":0}}},"maxItems":16,"minItems":16},
+    "findings": {"type":"array","items":{"type":"object","additionalProperties":false,"required":["id","dimensionId","optionId","severity","kind","description","evidence","impact","recommendation","requiresHumanDecision"],"properties":{"id":{"type":"string","minLength":1,"maxLength":100},"dimensionId":{"type":"string","enum":["D01","D02","D03","D04","D05","D06","D07","D08"]},"optionId":{"type":"string","enum":["A","B"]},"severity":{"type":"string","enum":["P0","P1","P2","P3"]},"kind":{"type":"string","enum":["fact","inference","hypothesis","preference"]},"description":{"type":"string","minLength":1,"maxLength":1000},"evidence":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["quote","source"],"properties":{"quote":{"type":"string","minLength":1,"maxLength":350},"source":{"type":"string","enum":["material","focus"]}}},"maxItems":4,"minItems":0},"impact":{"type":"string","minLength":1,"maxLength":500},"recommendation":{"type":"string","minLength":1,"maxLength":700},"requiresHumanDecision":{"type":"boolean"}}},"maxItems":12,"minItems":0},
+    "assumptions": {"type":"array","items":{"type":"string","minLength":1,"maxLength":500},"maxItems":10,"minItems":0},
+    "uncertainties": {"type":"array","items":{"type":"string","minLength":1,"maxLength":500},"maxItems":10,"minItems":0},
+    "acceptanceCriteria": {"type":"array","items":{"type":"string","minLength":1,"maxLength":500},"maxItems":10,"minItems":0}
+  }
+}

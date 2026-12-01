@@ -32,3 +32,11 @@
 依据为本机固定 SDK 与原生协议源码：Harness `dsh-sdk-minimal/cordis.patch.yml`、ZCode `session/create` 与 `tool-allowlist.ts`、Hermes `session.py` 的 `disabled_toolsets`、Qwen SDK `ToolNames` 与 safe-mode 装配、OpenCode SDK 工具目录及会话 prompt 契约。公开入口：[Harness SDK](https://www.npmjs.com/package/@deepseek-ai/dsh-sdk-client)、[Qwen SDK](https://github.com/QwenLM/qwen-code/blob/main/docs/developers/sdk-typescript.md)、[Trae 参数](https://docs.trae.cn/cli_command-line-parameters)。Antigravity SDK 有策略接口但需要独立 API 凭据，不以它替换现有 CLI 账号或计费。
 
 本轮不更改数据库结构、不执行运行库 SQL。代码适配、模拟验证、真实模型调用和服务部署分别记录在 tasks.md。
+
+## Forge 内置评审协议 v1
+
+- 复用原方案回复入口与评审批次，适用 OBJ-01、CTX-01、FEED-01、CTRL-01、EVID-01、IDEM-01、DENS-01。先落地方案文字评审，固定「引用的方案」和「维持现状」两个候选及八个维度、1–5 / U / N/A 评价尺度。把请求原文与协议版本一起保存。专项评审从实际使用需要再扩充。
+- 四份 JSON Schema 放在 `tool-claude-chat/src/main/resources/plan-review/v1`，与引擎适配和 Team Standards 的发布生命周期独立。采用支持 Jackson 2 的 NetworkNT 1.5.x 校验标准 Draft 2020-12，由 Forge 校验候选和维度完整性、逐字材料引用、版本以及发现 ID。保留原始返回。格式或语义引用无效标为不完整，用户可显式重试。
+- 全部独立尝试结束且至少两份报告合格时，向已选择的引擎发起一次隔离汇总。前端默认当前主引擎且通过受限目录筛选，可改选或仅看程序矩阵。汇总只归并发现，要求每条来源恰好归入一个议题并核对单一来源分类。维度评分和模型身份保持独立显示。来源覆盖可程序校验，语义归并的准确性仍需人核对。
+- 汇总、原评审尝试和人工决策共用现有批次状态载荷及三槽调度。未确认尝试留给用户显式重试。决策通过当前输入 ID、汇总尝试 ID 和版本校验，按议题记结论、选项及理由；保存后可引用给主会话草稿，由用户发送。当前批次决策保存后锁定其上游评审报告。旧批次继续支持原有文字和重试。
+- 借鉴 [LangGraph 的独立汇总节点](https://docs.langchain.com/oss/python/langgraph/workflows-agents#orchestrator-worker) 和 [NetworkNT Draft 2020-12 校验](https://github.com/networknt/json-schema-validator)。现有 Java 批次已经处理调度、隔离和重试，本次只新增汇总阶段并内置协议。复用现有 JSON 列，运行库无需结构变更。

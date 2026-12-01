@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion","reviewId","inputRevision","material","focus","options","dimensions","scale"],
+  "properties": {
+    "schemaVersion": {"const":"1.0"},
+    "reviewId": {"type":"string","minLength":1,"maxLength":100},
+    "inputRevision": {"type":"string","minLength":1,"maxLength":100},
+    "material": {"type":"string","minLength":1,"maxLength":100000},
+    "focus": {"type":"string","maxLength":4000},
+    "options": {"type":"array","items":{"type":"object","additionalProperties":false,"required":["id","title"],"properties":{"id":{"type":"string","minLength":1,"maxLength":100},"title":{"type":"string","minLength":1,"maxLength":150}}},"maxItems":6,"minItems":2},
+    "dimensions": {"type":"array","items":{"type":"object","additionalProperties":false,"required":["id","title","criterion"],"properties":{"id":{"type":"string","minLength":1,"maxLength":100},"title":{"type":"string","minLength":1,"maxLength":70},"criterion":{"type":"string","minLength":1,"maxLength":160}}},"maxItems":8,"minItems":8},
+    "scale": {"type":"object","additionalProperties":{"type":"string","minLength":1,"maxLength":160}}
+  }
+}

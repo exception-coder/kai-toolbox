@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion","inputRevision","summary","issues"],
+  "properties": {
+    "schemaVersion": {"const":"1.0"},
+    "inputRevision": {"type":"string","minLength":1,"maxLength":100},
+    "summary": {"type":"string","minLength":1,"maxLength":1800},
+    "issues": {"type":"array","items":{"type":"object","additionalProperties":false,"required":["id","title","kind","findingRefs","tradeoff","options","verification"],"properties":{"id":{"type":"string","minLength":1,"maxLength":100},"title":{"type":"string","minLength":1,"maxLength":160},"kind":{"type":"string","enum":["agreement","difference","unique"]},"findingRefs":{"type":"array","items":{"type":"string","minLength":1,"maxLength":100},"maxItems":108,"minItems":1},"tradeoff":{"type":"string","minLength":1,"maxLength":1000},"options":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["id","title","description"],"properties":{"id":{"type":"string","minLength":1,"maxLength":100},"title":{"type":"string","minLength":1,"maxLength":160},"description":{"type":"string","minLength":1,"maxLength":500}}},"maxItems":5,"minItems":0},"verification":{"type":"string","maxLength":500}}},"maxItems":108,"minItems":0}
+  }
+}

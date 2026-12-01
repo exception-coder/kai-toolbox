@@ -7,20 +7,53 @@ export const REVIEW_ENGINE_LIMITATIONS: Partial<Record<Engine, string>> = {
   antigravity: '原生 CLI 尚未核验禁用全部工具的能力',
 }
 export interface PlanReviewTask {
-  engine: Engine; attemptId: string; status: 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'CANCELLED' | 'INTERRUPTED'
+  engine: Engine; attemptId: string; status: 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'CANCELLED' | 'INTERRUPTED' | 'INCOMPLETE'
   result: string | null; error: string | null; model: string | null
+  structuredResult?: ReviewResult | null
+}
+interface Evidence { source: 'material' | 'focus'; quote: string }
+interface ReviewFinding {
+  id: string; severity: string; kind: 'fact' | 'inference' | 'hypothesis' | 'preference'
+  description: string; impact: string; recommendation: string; evidence: Evidence[]
+}
+export interface ReviewResult {
+  summary: string; verdict: string; recommendedOption: string; findings: ReviewFinding[]
+  assumptions: string[]; uncertainties: string[]; acceptanceCriteria: string[]
+  evaluations: { optionId: string; dimensionId: string; rating: string; basis: string; evidence: Evidence[] }[]
+}
+export interface ReviewOption { id: string; title: string }
+export interface ReviewIssue {
+  id: string; title: string; kind: 'agreement' | 'difference' | 'unique'; findingRefs: string[]
+  tradeoff: string; options: (ReviewOption & { description: string })[]; verification: string
+}
+export interface Decision {
+  issueId: string; outcome: 'ACCEPT' | 'REJECT' | 'PARTIAL' | 'VERIFY'; optionId: string; reason: string
+}
+export interface DecisionRecord {
+  schemaVersion: '1.0'; inputRevision: string; comparisonId: string; revision: number; decisions: Decision[]
 }
 export interface PlanReview {
   id: string; sessionId: string; sourceMessageId: string; material: string; focus: string; createdAt: number; tasks: PlanReviewTask[]
+  request?: { schemaVersion: '1.0'; inputRevision: string; options: ReviewOption[]; dimensions: (ReviewOption & { criterion: string })[] } | null
+  summarizer?: Engine | null
+  comparison?: (Omit<PlanReviewTask, 'structuredResult'> & { structuredResult?: { summary: string; issues: ReviewIssue[] } | null }) | null
+  decisionRecord?: DecisionRecord | null
 }
 export interface PlanReviewSummary { id: string; sourceMessageId: string; createdAt: number; preview: string; activeCount: number; total: number }
-export interface PlanReviewInput { requestId: string; sourceMessageId: string; material: string; focus: string; engines: Engine[] }
+export interface PlanReviewInput {
+  requestId: string; sourceMessageId: string; material: string; focus: string; engines: Engine[]
+  contractVersion?: '1.0'; summarizer?: Engine
+}
 const base = (id: string) => `/claude-chat/sessions/${encodeURIComponent(id)}/plan-reviews`
 export const listPlanReviews = (id: string, signal?: AbortSignal) => http<PlanReviewSummary[]>(base(id), { signal })
 export const getPlanReview = (id: string, review: string, signal?: AbortSignal) => http<PlanReview>(`${base(id)}/${encodeURIComponent(review)}`, { signal })
 export const createPlanReview = (id: string, input: PlanReviewInput) => http<PlanReview>(base(id), { method: 'POST', body: JSON.stringify(input) })
 export const changePlanReview = (id: string, review: string, engine: Engine, action: 'cancel' | 'retry', requestId?: string) =>
   http<PlanReview>(`${base(id)}/${encodeURIComponent(review)}/${engine}/${action}`, { method: 'POST', body: JSON.stringify({ requestId }) })
+export const retryPlanReviewComparison = (id: string, review: string, previousAttemptId: string, requestId: string) =>
+  http<PlanReview>(`${base(id)}/${encodeURIComponent(review)}/comparison/retry`, { method: 'POST', body: JSON.stringify({ previousAttemptId, requestId }) })
+export const savePlanReviewDecisions = (id: string, review: string, record: DecisionRecord) =>
+  http<PlanReview>(`${base(id)}/${encodeURIComponent(review)}/decisions`, { method: 'PUT', body: JSON.stringify(record) })
 
 export function reviewUuid(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16))

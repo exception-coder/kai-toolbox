@@ -1747,6 +1747,7 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
       {planReviewEntry && planReviewEntry.sessionId === chat.sessionId && (
         <PlanReviewDialog key={`${planReviewEntry.sessionId}:${planReviewEntry.initial?.id ?? 'history'}`}
           sessionId={planReviewEntry.sessionId} initial={planReviewEntry.initial} engines={selectableEngines}
+          currentEngine={chat.currentEngine}
           onClose={() => setPlanReviewEntry(null)}
           returnFocus={() => (planReviewTrigger.current?.isConnected ? planReviewTrigger.current : sessionToolsTriggerRef.current)?.focus()}
           onQuote={text => { setDraft(current => current.trim() ? `${current}\n\n${text}` : text) }} />
