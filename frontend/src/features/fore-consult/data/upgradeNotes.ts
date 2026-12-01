@@ -10,6 +10,10 @@ export interface ConsultUpgradeNote {
 /** 仅登记业务人员直接受益的业务咨询重大变化；管理员配置、流程发布、开发排障及其他工具更新不收录。保留历史；日期使用YYYY-MM-DD，同日新增记录会重新提示纸签。 */
 export const CONSULT_UPGRADE_NOTES: readonly ConsultUpgradeNote[] = [
   {
+    id: '2026-12-01-consult-follow-up', date: '2026-12-01', title: '回答后可采纳续问建议',
+    summary: '待部署和实际会话验收：Codex 回答后如有续问建议，电脑按 Tab 或手机点「采纳建议」填入草稿，编辑后可自行发送。',
+  },
+  {
     id: '2026-12-01-mobile-consult-reading', date: '2026-12-01', title: '手机咨询首屏能看到更多回答',
     summary: '待部署及飞书真机验收：手机咨询把会话、系统和账号收在顶部摘要，点开标题可查看。阅读时可直接在底部输入，长内容自动展开；归档在更多菜单，回答依据和评价按需展开。',
   },

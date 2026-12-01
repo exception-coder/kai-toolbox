@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEventHandle
 import * as Dialog from '@radix-ui/react-dialog'
 import { ArrowUp, FileText, Paperclip, Plus, X } from 'lucide-react'
 import { useFullscreenPortalContainer } from '@/lib/fullscreen-portal'
+import { ComposerTextarea } from '@/features/claude-chat/public-api'
 import type { ConsultDraftAttachment } from '../consultAttachmentDispatch'
 import './mobile-consult.css'
 
@@ -27,6 +28,9 @@ interface Props {
   modelLabel?: string
   canConfigureModel?: boolean
   interrupt?: ReactNode
+  suggestion?: string | null
+  onAcceptSuggestion?: (value: string) => void
+  onDismissSuggestion?: () => void
 }
 
 function syncEditorViewport(element: HTMLDivElement | null) {
@@ -78,7 +82,9 @@ export function MobileConsultComposer(props: Props) {
         <div className="fc-phone-composer-row">
           <button type="button" aria-label="添加咨询附件" disabled={props.attachmentsDisabled}
             onClick={() => file.current?.click()}><Plus className="size-5" /></button>
-          <textarea ref={inlineText} rows={1} aria-label="咨询问题描述" value={props.value} disabled={props.disabled}
+          <ComposerTextarea ref={inlineText} rows={1} compact aria-label="咨询问题描述" value={props.value} disabled={props.disabled}
+            suggestion={editing ? null : props.suggestion} onAcceptSuggestion={value => { props.onAcceptSuggestion?.(value); inlineText.current?.focus() }}
+            onDismissSuggestion={() => props.onDismissSuggestion?.()}
             onChange={event => props.onChange(event.target.value)} onPaste={props.onPaste}
             placeholder="输入问题或粘贴截图…" />
           {props.voice}
@@ -111,7 +117,10 @@ export function MobileConsultComposer(props: Props) {
             </ul></details>}
             {props.notice && <p role="status" className="fc-mobile-notice">{props.notice}</p>}
           </div>
-          <textarea ref={text} aria-label="咨询问题描述" value={props.value} disabled={props.disabled} onChange={event => props.onChange(event.target.value)} onPaste={props.onPaste} placeholder="描述问题或粘贴截图…" />
+          <ComposerTextarea ref={text} compact aria-label="咨询问题描述" value={props.value} disabled={props.disabled}
+            suggestion={props.suggestion} onAcceptSuggestion={value => { props.onAcceptSuggestion?.(value); text.current?.focus() }}
+            onDismissSuggestion={() => props.onDismissSuggestion?.()}
+            onChange={event => props.onChange(event.target.value)} onPaste={props.onPaste} placeholder="描述问题或粘贴截图…" />
           {canConfigureModel && showOptions && <section aria-label="咨询模型配置" className="fc-mobile-options">{props.options}</section>}
           <footer className="fc-mobile-actions"><button type="button" aria-label="添加咨询附件" disabled={props.attachmentsDisabled} onClick={() => file.current?.click()}><Plus className="size-5" /></button>{!props.inline && modelControl}{props.interrupt}{sendButton}</footer>
         </Dialog.Content>

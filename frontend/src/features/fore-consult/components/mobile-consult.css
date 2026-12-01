@@ -52,7 +52,8 @@
 .fc-mobile-editor-meta { flex-shrink: 0; max-height: min(160px, 30%); overflow-y: auto; padding: 0 16px; }
 .fc-mobile-editor summary { min-height: 44px; padding: 12px 0; font-size: 13px; }
 .fc-mobile-editor input { min-height: 44px; width: 100%; border: 1px solid #e5e7eb; border-radius: 8px; padding: 8px; font-size: 16px; }
-.fc-mobile-editor > textarea { flex: 1; min-height: 48px; resize: none; overflow-y: auto; padding: 16px; background: transparent; font-size: 16px; line-height: 1.6; outline: none; overscroll-behavior: contain; }
+.fc-mobile-editor > .cc-composer-text { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: auto; }
+.fc-mobile-editor textarea { flex: 1; min-height: 48px; resize: none; overflow-y: auto; padding: 16px; background: transparent; font-size: 16px; line-height: 1.6; outline: none; overscroll-behavior: contain; }
 .fc-mobile-editor > footer { flex-shrink: 0; padding: 8px 12px max(8px, env(safe-area-inset-bottom)); border-top: 1px solid #e5e7eb; background: #fff; }
 .fc-mobile-attachments { max-height: 104px; overflow-y: auto; }
 .fc-mobile-attachments li { display: flex; min-height: 44px; align-items: center; gap: 8px; font-size: 12px; }
@@ -108,7 +109,9 @@
 
 .fc-mobile-composer.fc-phone-composer { padding: 4px 6px max(4px, env(safe-area-inset-bottom)); background: var(--color-background); border-color: var(--color-border); }
 .fc-phone-composer-row { display: flex; align-items: flex-end; min-width: 0; gap: 2px; border-radius: 12px; }
-.fc-phone-composer-row textarea { flex: 1 1 0; min-width: 0; min-height: 44px; max-height: 116px; padding: 11px 4px; resize: none; overflow-y: auto; font-size: 16px; line-height: 22px; background: transparent; color: var(--color-foreground); }
+.fc-phone-composer-row .cc-composer-text { flex: 1 1 0; min-width: 0; }
+.fc-phone-composer-row textarea { display: block; width: 100%; min-width: 0; min-height: 44px; max-height: 116px; padding: 11px 4px; resize: none; overflow-y: auto; font-size: 16px; line-height: 22px; background: transparent; color: var(--color-foreground); }
+.fc-mobile-composer .cc-composer-suggestion-text, .fc-mobile-editor .cc-composer-suggestion-text { max-height: 5rem; overflow-y: auto; overflow-wrap: anywhere; }
 .fc-phone-composer-row > button, .fc-phone-attachments { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 44px; min-height: 44px; border-radius: 8px; }
 .fc-phone-composer-row .fc-mobile-send { background: var(--color-primary); color: var(--color-primary-foreground); }
 .fc-phone-composer-row button:disabled { opacity: .45; }

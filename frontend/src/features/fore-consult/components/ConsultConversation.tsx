@@ -4,6 +4,7 @@ import {
 } from 'react'
 import { Archive, Bug, ChevronDown, CircleDashed, Database, GitBranch, Loader2, MessagesSquare, Paperclip, Send, ShieldAlert, Square, ThumbsDown, ThumbsUp, X } from 'lucide-react'
 import {
+  ComposerTextarea,
   Markdown,
   uploadAttachment,
   type ChatItem,
@@ -228,6 +229,14 @@ export function ConsultConversation({
     || conversationState.phase === 'running'
     || conversationState.phase === 'checking'
     || conversationState.phase === 'runtimeUnavailable'
+  const suggestion = !readOnly && !sendLocked && !busy && !pending && !archiving && !startupPending
+    && !text && !atts.length && !uploading && chat.currentEngine === 'codex'
+    && chat.followUpPrediction?.sessionId === chat.sessionId ? chat.followUpPrediction?.text : null
+  const acceptSuggestion = (value: string) => {
+    if (!suggestion || value !== suggestion) return
+    setText(value)
+    chat.dismissFollowUpPrediction()
+  }
   const sessionSendableRef = useRef(false)
   const runtimeTerminalRef = useRef(false)
   sessionSendableRef.current = sessionReady && !sendLocked
@@ -662,6 +671,7 @@ export function ConsultConversation({
 
         {/* 组合器 */}
         {readOnly ? <div className="shrink-0 border-t border-slate-200 px-4 py-3 text-xs leading-5 text-slate-500">已归档 · 仅供阅读。如需继续讨论，请新建咨询。</div> : compactComposer ? <MobileConsultComposer inline={phoneLayout} inputRef={textRef} value={text} onChange={setText} attachments={atts}
+          suggestion={suggestion} onAcceptSuggestion={acceptSuggestion} onDismissSuggestion={chat.dismissFollowUpPrediction}
           onFiles={handleFiles} onRemove={removeAtt} onPaste={onPaste} onSend={() => void send()} canSend={canSend}
           disabled={!sessionReady || archiving || startupPending} attachmentsDisabled={!sessionReady || atts.length + uploading >= MAX_ATT}
           busy={sendLocked} notice={attachmentError || (uploading ? '附件上传中…' : sendLocked ? '正在回答，可先准备下一条问题' : null)}
@@ -691,15 +701,18 @@ export function ConsultConversation({
             {attachmentError && (
               <p className="px-2 pb-1 text-xs text-red-600">{attachmentError}</p>
             )}
-            <textarea
+            <ComposerTextarea
               ref={textRef}
+              suggestion={suggestion}
+              onAcceptSuggestion={value => { acceptSuggestion(value); textRef.current?.focus() }}
+              onDismissSuggestion={chat.dismissFollowUpPrediction}
               rows={3}
               value={text}
               onChange={(e) => setText(e.target.value)}
               aria-label="追问草稿"
               onPaste={onPaste}
               onKeyDown={(e) => {
-                if (e.key !== 'Enter' || !e.shiftKey || e.nativeEvent.isComposing) return
+                if (e.key !== 'Enter' || !e.shiftKey) return
                 e.preventDefault()
                 void send()
               }}

@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Read native follow-up predictions for a completed Codex turn
-The system SHALL request native App Server predictions only after a successful official Codex development turn has released its writer, using the selected authorization directory, native thread ID and source turn ID.
+The system SHALL request native App Server predictions only after a successful official Codex development or interactive business consultation turn has released its writer, using the selected authorization directory, native thread ID and source turn ID. External analysis and archived read-only consultation SHALL have no prediction interaction.
 
 #### Scenario: Native prediction arrives after acknowledgement
 - **WHEN** App Server accepts the request and later reports a completed prediction for the requested thread and turn
@@ -90,3 +90,8 @@ The interface SHALL show a native suggestion as muted preview text only for an e
 - **WHEN** a signed-in collaborator with reply access receives a matching prediction in an idle shared composer
 - **THEN** the shared composer SHALL offer the same keyboard and touch acceptance, filling an editable draft without submitting it
 - **AND** saved suggestions SHALL be scoped to the collaborator account and shared session, restored only after matching authorized history, and cleared when the connection reports revoked or expired access
+
+#### Scenario: Business consultation follow-up
+- **WHEN** an editable consultation receives a matching native prediction after its Codex answer finishes and the composer is idle and empty
+- **THEN** desktop Tab or mobile acceptance SHALL fill only the current consultation draft
+- **AND** preview and dismissal SHALL reuse the existing composer, with consultation predictions kept in the live session only

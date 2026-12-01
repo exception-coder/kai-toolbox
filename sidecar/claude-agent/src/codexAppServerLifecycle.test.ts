@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { CODEX_WS_CONTEXT_BUDGET_BYTES, type CodexTransportSelection } from './codexTransportPolicy.js'
 import { callAppServer, createCodexPredictionProcess, runCodexAppServerTurn, steerCodexAppServerTurn, requestCodexAppServerCleanup, CodexAppServerTurnError } from './codexAppServer.js'
-import { CodexPredictionCoordinator, readCodexPrediction } from './codexPrediction.js'
+import { codexPredictions, CodexPredictionCoordinator, readCodexPrediction } from './codexPrediction.js'
 import { observeCodexProcess } from './codexProcessLifetime.js'
 import { CONSULT_READONLY_PROMPT } from './codexSecurity.js'
 import { buildCodexConfig, runCodexTurn } from './codexEngine.js'
@@ -224,6 +224,31 @@ const turnOptions = (sessionId: string, events: Record<string, unknown>[] = [], 
   sandbox: 'read-only' as const, approvalPolicy: 'never' as const,
   input: [{ type: 'text', text: 'fixture only' }], signal, emit: (event: Record<string, unknown>) => { events.push(event) },
   setThreadId: () => {},
+})
+
+test('only interactive consultation requests a prediction after a safe completed turn', async t => {
+  const home = await mkdtemp(join(tmpdir(), 'consult-prediction-'))
+  t.after(() => rm(home, { recursive: true, force: true }))
+  const start = t.mock.method(codexPredictions, 'start', () => {})
+  for (const [sessionId, externalSourceScope, queueReleaseSafe] of [
+    ['consult-interactive', false, true], ['consult-external', true, true], ['consult-unsafe', false, false],
+  ] as const) {
+    await runCodexTurn({
+      sessionId, externalSourceScope, text: '下一步在哪操作', cwd: home, codexHome: home,
+      toolPolicy: 'consult-readonly', permissionMode: 'bypassPermissions', signal: new AbortController().signal,
+      emit: () => {}, setSdkSessionId: () => {},
+    }, async options => {
+      options.setThreadId('consult-thread')
+      options.emit({ type: 'forkAnchor', anchor: 'consult-turn' })
+      options.emit({ type: 'result', usage: {}, stopReason: 'end_turn', queueReleaseSafe })
+    })
+  }
+  assert.equal(start.mock.callCount(), 1)
+  const [prediction] = start.mock.calls[0].arguments
+  assert.ok(prediction)
+  assert.equal(prediction.sessionId, 'consult-interactive')
+  assert.equal(prediction.threadId, 'consult-thread')
+  assert.equal(prediction.sourceTurnId, 'consult-turn')
 })
 
 test('external user resumes the exact native thread with independent instructions and a marked title', async t => {

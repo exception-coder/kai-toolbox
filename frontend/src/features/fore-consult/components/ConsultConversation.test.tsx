@@ -4,7 +4,8 @@ import type { UseClaudeChatSocket } from '@/features/claude-chat/public-api'
 import { ConsultConversation, type ConsultConversationDraft } from './ConsultConversation'
 
 const mocks = vi.hoisted(() => ({ phase: 'running', dispatch: vi.fn(), registerBug: vi.fn() }))
-vi.mock('@/features/claude-chat/public-api', () => ({
+vi.mock('@/features/claude-chat/public-api', async importOriginal => ({
+  ComposerTextarea: (await importOriginal<typeof import('@/features/claude-chat/public-api')>()).ComposerTextarea,
   Markdown: ({ text }: { text: string }) => <span>{text}</span>, uploadAttachment: vi.fn(),
 }))
 vi.mock('../api', () => ({
@@ -36,6 +37,26 @@ function setup() {
     onClose: vi.fn(), onArchive: vi.fn(), onStartNew: vi.fn(), archiving: false }
   return { chat, props }
 }
+
+it.each([false, true])('uses a native suggestion as an editable consultation draft (phone=%s)', phone => {
+  const { props, chat } = setup()
+  mocks.phase = 'idle'
+  chat.running = false
+  chat.dismissFollowUpPrediction = vi.fn()
+  chat.followUpPrediction = { sessionId: 'another-session', sdkSessionId: 'thread', sourceTurnId: 'turn', text: '在哪里查询审批记录？' }
+  const { rerender } = render(<ConsultConversation {...props} compactComposer={phone} phoneLayout={phone} />)
+  expect(screen.queryByRole('button', { name: '采纳续问建议' })).not.toBeInTheDocument()
+  chat.followUpPrediction = { ...chat.followUpPrediction, sessionId: 'dev-1' }
+  rerender(<ConsultConversation {...props} compactComposer={phone} phoneLayout={phone} />)
+  const input = screen.getByRole('textbox', { name: phone ? '咨询问题描述' : '追问草稿' })
+  expect(input).toHaveValue('')
+  if (phone) fireEvent.click(screen.getByRole('button', { name: '采纳续问建议' }))
+  else fireEvent.keyDown(input, { key: 'Tab' })
+  expect(input).toHaveValue('在哪里查询审批记录？')
+  expect(chat.dismissFollowUpPrediction).toHaveBeenCalledOnce()
+  expect(mocks.dispatch).not.toHaveBeenCalled()
+  expect(chat.send).not.toHaveBeenCalled()
+})
 
 it('reads the original archived messages without exposing follow-up, archive or bug writes', () => {
   const { props, chat } = setup()

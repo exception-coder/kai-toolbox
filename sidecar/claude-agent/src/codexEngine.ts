@@ -585,7 +585,9 @@ export async function runCodexTurn(ctx: CodexTurnCtx, runNative = runCodexAppSer
     if (voice) await runNative(appServerOptions)
     else await runAppServer(appServerOptions)
     if (!voice && ctx.sessionId && !ctx.sessionId.startsWith('ephemeral:') && !ctx.signal.aborted
-      && (!ctx.toolPolicy || ctx.toolPolicy === 'default') && predictionEligible && predictionThreadId && predictionTurnId) {
+      && (!ctx.toolPolicy || ctx.toolPolicy === 'default'
+        || (consultReadonly && !ctx.externalSourceScope && !ctx.strictThreadContinuity && !ctx.finalAnswerOnly))
+      && predictionEligible && predictionThreadId && predictionTurnId) {
       codexPredictions.start({ sessionId: ctx.sessionId, threadId: predictionThreadId,
         sourceTurnId: predictionTurnId, codexHome: home, cwd: safeCwd,
         model: ctx.model || undefined, config: baseConfig, resident, emit: ctx.emit })

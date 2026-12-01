@@ -31,6 +31,7 @@ export {
   uploadReviewAttachment,
 } from './api'
 export { useClaudeChatSocket } from './hooks/useClaudeChatSocket'
+export { ComposerTextarea } from './components/ComposerTextarea'
 export { useMobileViewport } from './hooks/useMobileViewport'
 export type { UseClaudeChatSocket } from './hooks/useClaudeChatSocket'
 export type { UploadedAttachment } from './api'
