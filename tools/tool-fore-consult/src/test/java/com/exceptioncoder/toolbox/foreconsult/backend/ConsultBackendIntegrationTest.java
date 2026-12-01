@@ -1044,7 +1044,7 @@ class ConsultBackendIntegrationTest {
     @Test void taskActuallyPassesOriginalBytesAndPersistsThreeStableCandidates() throws Exception {
         var image = images.upload(principal, "upload-model-01", "image/png", png());
         var output = replies();
-        output.putArray("imageObservations").addObject().put("readable", true).put("observation", "图中有一个黑色矩形，未显示打印错误文字");
+        output.putArray("imageObservations").addObject().put("readable", true);
         when(runner.supportsManagedImages(any())).thenReturn(true);
         when(runner.runManaged(any(), anyString(), anyList())).thenAnswer(call -> {
             AgentOneShotRunner.ExecutionRequest request = call.getArgument(0);
@@ -1070,6 +1070,8 @@ class ConsultBackendIntegrationTest {
         assertThat(complete.result().path("replyCandidates").get(2).path("id").asText()).isEqualTo("reply-3");
         assertThat(complete.result().path("imageInputs").get(0).path("sha256").asText()).isEqualTo(image.sha256());
         assertThat(complete.result().at("/imageObservations/0/attachmentId").asText()).isEqualTo(image.attachmentId());
+        assertThat(complete.result().at("/imageObservations/0/observation").asText()).isEqualTo("模型未提供图片观察正文。");
+        assertThat(complete.result().path("evidenceLimitations").asText()).contains("缺少模型观察正文");
         assertThat(complete.result().path("evidence").toString()).contains("CALLER_IMAGE");
         jdbc.update("UPDATE consult_analysis_attachment SET expires_at = 1"); images.clean();
         assertThat(service.submit(principal, json).result()).isEqualTo(complete.result());
@@ -1115,7 +1117,7 @@ class ConsultBackendIntegrationTest {
         assertThatThrownBy(() -> model.validate(raw.toString(), List.of(), false, List.of(image)))
                 .isInstanceOfSatisfying(ConsultBackendException.class, error ->
                         assertThat(error.details()).containsEntry("validationReason", "MISSING_IMAGE_OBSERVATIONS"));
-        raw.putArray("imageObservations").addObject().put("attachmentId", image.attachmentId()).put("readable", false).put("observation", "图像模糊无法读取");
+        raw.putArray("imageObservations").addObject().put("attachmentId", image.attachmentId()).put("readable", false);
         assertThatThrownBy(() -> model.validate(raw.toString(), evidence.collect(service.parse(input("no-model-read"))), false, List.of(image)))
                 .hasMessageContaining("无法读取");
         raw.putArray("imageObservations");

@@ -410,6 +410,7 @@ public class ConsultAnalysisModel {
         if (!value.path("humanHandoff").path("recommended").isBoolean()) throw invalidOutput("INVALID_TYPE", "humanHandoff.recommended");
         string(value.path("humanHandoff").get("reason"), 2000, "humanHandoff.reason");
         var result = (ObjectNode) value;
+        boolean missingImageDescription = false;
         if (!images.isEmpty()) {
             var received = new HashSet<String>();
             var expected = images.stream().map(ConsultImageStore.Image::attachmentId).collect(java.util.stream.Collectors.toSet());
@@ -430,6 +431,14 @@ public class ConsultAnalysisModel {
                             && image.path("attachmentId").textValue().isBlank())
                         && observations.size() == expected.size() && unassigned.size() == 1) {
                     image.put("attachmentId", unassigned.iterator().next());
+                }
+                if (observation instanceof ObjectNode image && image.path("readable").isBoolean()) {
+                    var description = image.path("observation");
+                    if (description.isMissingNode() || description.isNull()
+                            || description.isTextual() && description.textValue().isBlank()) {
+                        image.put("observation", "模型未提供图片观察正文。");
+                        missingImageDescription = true;
+                    }
                 }
                 keys(observation, Set.of("attachmentId", "readable", "observation"), field);
                 String id = observation.path("attachmentId").asText();
@@ -482,6 +491,7 @@ public class ConsultAnalysisModel {
         } else if (sourceTools) {
             limitation = "可按需查阅授权项目源码。实现规则不代表已核验部署版本、数据库或实际单据。";
         }
+        if (missingImageDescription) limitation += " 部分图片缺少模型观察正文。";
         result.put("evidenceLimitations", limitation);
         result.set("evidence", mapper.valueToTree(evidence.stream().map(packet ->
                 ConsultScreenshotSourceSearch.KIND.equals(packet.kind())
