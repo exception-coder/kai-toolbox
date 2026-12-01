@@ -40,3 +40,8 @@
 - 后端集成 37 项、统一表达 Skill 装配 2 项通过，零失败、零跳过，Maven exit 0。既有用例补充核对首轮/服务重建续接中统一规则与 SDK 约定各一份，规则不混入用户消息，以及旧 FORGE/FORGE_FLEX 合同兼容。
 - OpenSpec strict 校验通过；质量入口 PASSED、exit 0，executedCheckers 为空，仅 API-RUNTIME-001 检查既有服务 HTTP 200。没有据此宣称新版已加载或实际模型回答质量已验收。
 - 本次保持原指令分层与 API，不改 SDK 参数；未推送、未重启，加载新版后的真实模型验收仍待 2.1。
+
+## 2026-12-01 连续会话带图校验修复
+
+- 两次 ITCS 带图任务均返回了 1.3 JSON，但缺少顶层 `imageObservations`。Forge 在当前带图轮显式提供必填字段与实际图片 ID，并在开发者指令中要求按本轮字段返回真实观察。
+- 缺失字段时仍拒绝发布，并在服务端阶段日志记录 `MISSING_IMAGE_OBSERVATIONS`。目标实例加载修复后的真实模型带图回放仍待 2.1。

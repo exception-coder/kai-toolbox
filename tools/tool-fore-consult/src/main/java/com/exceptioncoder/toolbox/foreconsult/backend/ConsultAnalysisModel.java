@@ -138,7 +138,18 @@ public class ConsultAnalysisModel {
                 ((ObjectNode) packet).set("content", input.businessContext());
             }
         }
-        String data = mapper.writeValueAsString(Map.of("question", question, "evidence", modelEvidence, "imageInputs", images.metadata()));
+        var modelInput = mapper.createObjectNode();
+        modelInput.set("question", question);
+        modelInput.set("evidence", modelEvidence);
+        modelInput.set("imageInputs", mapper.valueToTree(images.metadata()));
+        if (conversation != null && !images.images().isEmpty()) {
+            var contract = modelInput.putObject("forgeOutputContract");
+            contract.put("schemaVersion", "1.3");
+            contract.put("requiredField", "imageObservations");
+            contract.set("requiredImageObservationIds", mapper.valueToTree(
+                    images.metadata().stream().map(ConsultImageStore.Image::attachmentId).toList()));
+        }
+        String data = mapper.writeValueAsString(modelInput);
         boolean extended = input.forgeReplies() || !images.images().isEmpty();
         String instruction = INSTRUCTION.replace("固定 \"1.0\"", "固定 \"" + (input.flexibleReplies() ? "1.2" : extended ? "1.1" : "1.0") + "\"");
         if (input.forgeReplies()) instruction += com.exceptioncoder.toolbox.foreconsult.service.orchestration.ConsultPlainWritingSkill.instructions();
@@ -173,6 +184,12 @@ public class ConsultAnalysisModel {
                     .replace("当前任务分析本次 question、evidence 和原图", "当前任务结合本轮 question、evidence、原图和同一会话历史")
                     .replace("固定 \"1.2\"", "固定 \"1.3\"")
                     + ExternalConsultInstructions.TEXT;
+            if (!images.images().isEmpty()) {
+                instruction += """
+                        本轮 forgeOutputContract 由 Forge 生成。按它核对当前回复，不沿用历史回复的字段清单。
+                        imageObservations 必须是顶层字段，不放入 businessResult。无论 messageAction 是什么，都要为本轮 requiredImageObservationIds 中的每个 ID 返回且只返回一条实际图片观察。
+                        """;
+            }
         }
         try (var lease = client == null ? null : sourceScope.open(taskId, client, input)) {
             var source = lease == null ? null : lease.source();
@@ -220,8 +237,16 @@ public class ConsultAnalysisModel {
             }
             execution.attribute("consult.output.chars", raw == null ? 0 : raw.length());
             try (var stage = execution.stage("validation")) {
-                var result = validate(raw, packets, input.forgeReplies(), images.metadata(), input.flexibleReplies(),
-                        conversation != null, source != null);
+                ObjectNode result;
+                try {
+                    result = validate(raw, packets, input.forgeReplies(), images.metadata(), input.flexibleReplies(),
+                            conversation != null, source != null);
+                } catch (ConsultBackendException error) {
+                    if (error.details().get("validationReason") instanceof String reason) {
+                        execution.attribute("consult.validation.reason", reason);
+                    }
+                    throw error;
+                }
                 if (conversation != null) {
                     var session = result.putObject("session");
                     session.put("id", conversation.id());
@@ -278,6 +303,10 @@ public class ConsultAnalysisModel {
         if (flexible) fields.add("businessResult");
         if (persistent) fields.add("messageAction");
         if (!images.isEmpty()) fields.add("imageObservations");
+        if (!images.isEmpty() && value != null && value.isObject() && !value.has("imageObservations")) {
+            throw new ConsultBackendException(502, "INVALID_ANALYSIS_OUTPUT", "分析结果缺少本轮图片观察", true,
+                    Map.of("validationReason", "MISSING_IMAGE_OBSERVATIONS"));
+        }
         keys(value, fields);
         if (!(persistent ? "1.3" : flexible ? "1.2" : replies || !images.isEmpty() ? "1.1" : "1.0").equals(value.path("schemaVersion").asText())) throw invalidOutput();
         String action = value.path("messageAction").asText();

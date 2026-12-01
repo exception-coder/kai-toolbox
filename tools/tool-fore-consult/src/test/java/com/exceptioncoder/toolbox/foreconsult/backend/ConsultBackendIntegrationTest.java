@@ -811,7 +811,11 @@ class ConsultBackendIntegrationTest {
         when(runner.runConversation(any(), anyString(), any(), anyList(), any())).thenAnswer(call -> {
             var request = (AgentOneShotRunner.ExecutionRequest) call.getArgument(0);
             assertThat(request.systemPrompt()).containsOnlyOnce(ConsultPlainWritingSkill.instructions())
-                    .contains("REPLY 最多一条回复").doesNotContain("0–8 条", "对外回复第一句给出已核实的结论");
+                    .contains("REPLY 最多一条回复", "imageObservations 必须是顶层字段")
+                    .doesNotContain("0–8 条", "对外回复第一句给出已核实的结论");
+            var contract = mapper.readTree(request.userPrompt()).path("forgeOutputContract");
+            assertThat(contract.path("requiredField").asText()).isEqualTo("imageObservations");
+            assertThat(contract.path("requiredImageObservationIds").get(0).asText()).isEqualTo("external-itcs-picture");
             assertThat(request.userPrompt()).contains("orderStatus", "screenshot-source-1")
                     .doesNotContain("FORBIDDEN_PROJECT_MARKER");
             ((java.util.function.Consumer<String>) call.getArgument(4)).accept("native-screenshot");
@@ -883,6 +887,9 @@ class ConsultBackendIntegrationTest {
         verify(runner, never()).runManaged(any(), anyString(), anyList());
         var raw = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(VALID_RESULT);
         raw.put("schemaVersion", "1.1");
+        assertThatThrownBy(() -> model.validate(raw.toString(), List.of(), false, List.of(image)))
+                .isInstanceOfSatisfying(ConsultBackendException.class, error ->
+                        assertThat(error.details()).containsEntry("validationReason", "MISSING_IMAGE_OBSERVATIONS"));
         raw.putArray("imageObservations").addObject().put("attachmentId", image.attachmentId()).put("readable", false).put("observation", "图像模糊无法读取");
         assertThatThrownBy(() -> model.validate(raw.toString(), evidence.collect(service.parse(input("no-model-read"))), false, List.of(image)))
                 .hasMessageContaining("无法读取");
