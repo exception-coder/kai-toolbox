@@ -9,6 +9,8 @@ import com.exceptioncoder.toolbox.llm.spi.AgentOneShotRunner;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import com.exceptioncoder.toolbox.foreconsult.service.ConsultResourceService.DatabaseQuery;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
@@ -48,13 +50,17 @@ public class ConsultAnalysisSourceScope {
         String runtimeId = "external-" + taskId;
         var historyProjects = input.externalUserId() == null ? ids : granted;
         if (active.putIfAbsent(runtimeId, new Grant(client.id(), client.version(), List.copyOf(ids),
-                List.copyOf(historyProjects))) != null) {
+                List.copyOf(historyProjects), new ConcurrentLinkedQueue<>())) != null) {
             throw new IllegalStateException("咨询分析源码范围已激活");
         }
         return new Lease(new AgentOneShotRunner.ConsultSource(runtimeId, signatures.issue(runtimeId)));
     }
 
     public ConsultSourceRouting resolve(String runtimeId, String projectId, String requestedPath) {
+        return routing(requireGrant(runtimeId), projectId, requestedPath);
+    }
+
+    private Grant requireGrant(String runtimeId) {
         var grant = active.get(runtimeId);
         var client = grant == null ? null : auth.active(grant.clientId());
         if (client == null || client.version() != grant.version()
@@ -62,6 +68,10 @@ public class ConsultAnalysisSourceScope {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "咨询分析源码授权已失效");
         }
         auth.validateProjects(grant.historyProjects());
+        return grant;
+    }
+
+    private ConsultSourceRouting routing(Grant grant, String projectId, String requestedPath) {
         var eligible = catalog.list(false).stream()
                 .filter(project -> grant.projects().contains(project.id()) && project.available() && !project.excluded())
                 .filter(project -> projectAccess.allowed(Path.of(project.path())))
@@ -87,13 +97,26 @@ public class ConsultAnalysisSourceScope {
         return projects.containsAll(auth.projectIds(client));
     }
 
-    private record Grant(String clientId, long version, List<String> projects, List<String> historyProjects) {}
+    public Object recordDatabaseQuery(String runtimeId, DatabaseQuery query) {
+        var grant = requireGrant(runtimeId);
+        String id = "database-query-" + java.util.UUID.randomUUID();
+        grant.databaseEvidence().add(new ConsultAnalysisEvidence.Packet(id, "SERVER_DATABASE_QUERY",
+                "Forge 只读查询", "查询环境：" + query.environment() + "。仅支持本轮返回的数据范围。"));
+        return java.util.Map.of("evidenceId", id, "result", query.result());
+    }
+
+    private record Grant(String clientId, long version, List<String> projects, List<String> historyProjects,
+                         ConcurrentLinkedQueue<ConsultAnalysisEvidence.Packet> databaseEvidence) {}
 
     final class Lease implements AutoCloseable {
         private final AgentOneShotRunner.ConsultSource source;
 
         private Lease(AgentOneShotRunner.ConsultSource source) { this.source = source; }
         AgentOneShotRunner.ConsultSource source() { return source; }
+
+        List<ConsultAnalysisEvidence.Packet> databaseEvidence() {
+            return source == null ? List.of() : List.copyOf(requireGrant(source.runtimeId()).databaseEvidence());
+        }
 
         void verifyCurrent() {
             if (source != null) {

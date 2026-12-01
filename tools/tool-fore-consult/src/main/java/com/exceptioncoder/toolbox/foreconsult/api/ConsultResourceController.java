@@ -37,7 +37,7 @@ public class ConsultResourceController {
     public List<ReadonlyResourceGateway.Entry> discover(@PathVariable String runtimeId,
             @RequestHeader(value = "X-Consult-Resource-Token", required = false) String token) {
         access.require(runtimeId, token);
-        return runtimeId.startsWith("external-") ? service.discover(analysisSource.resolve(runtimeId, null, null))
+        return runtimeId.startsWith("external-") ? service.discoverExternal(analysisSource.resolve(runtimeId, null, null))
                 : service.discover(runtimeId);
     }
 
@@ -46,7 +46,8 @@ public class ConsultResourceController {
                         @RequestHeader(value = "X-Consult-Resource-Token", required = false) String token) {
         access.require(runtimeId, token);
         return runtimeId.startsWith("external-")
-                ? service.query(analysisSource.resolve(runtimeId, null, null), request.bindingId(), request.sql())
+                ? analysisSource.recordDatabaseQuery(runtimeId, service.queryBound(
+                        analysisSource.resolve(runtimeId, null, null), request.bindingId(), request.sql()))
                 : service.query(runtimeId, request.bindingId(), request.sql());
     }
     public record Query(String bindingId, String sql) { }

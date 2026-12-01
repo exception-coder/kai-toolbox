@@ -85,7 +85,7 @@ public class ConsultResourceService {
         var session = session(runtimeId);
         var routing = routing(session);
         if (routing != null) {
-            return query(routing, bindingId, sql);
+            return queryBound(routing, bindingId, sql).result();
         }
         var scope = scope(session, "consult_resource_query");
         if (!scope.bindings().contains(bindingId)) {
@@ -98,10 +98,19 @@ public class ConsultResourceService {
         return bound(candidatePaths(scope), gateway::discoverBound).stream().map(Bound::entry).toList();
     }
 
-    public Object query(ConsultSourceRouting scope, String bindingId, String sql) {
-        var selected = requireBound(bound(candidatePaths(scope), gateway::discoverBound), bindingId);
-        return gateway.query(selected.path(), List.of(bindingId), bindingId, sql);
+    public List<ReadonlyResourceGateway.Entry> discoverExternal(ConsultSourceRouting scope) {
+        return discover(scope).stream()
+                .map(entry -> new ReadonlyResourceGateway.Entry(entry.bindingId(), entry.systemId(), entry.systemName(),
+                        entry.name(), entry.environment(), null, entry.state(), null, null, entry.kind())).toList();
     }
+
+    public DatabaseQuery queryBound(ConsultSourceRouting scope, String bindingId, String sql) {
+        var selected = requireBound(bound(candidatePaths(scope), gateway::discoverBound), bindingId);
+        return new DatabaseQuery(selected.entry().environment(),
+                gateway.query(selected.path(), List.of(bindingId), bindingId, sql));
+    }
+
+    public record DatabaseQuery(String environment, Object result) {}
 
     private ConsultSession session(String runtimeId) {
         return sessions.findByDevSessionId(runtimeId)

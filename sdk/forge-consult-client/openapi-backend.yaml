@@ -525,7 +525,7 @@ components:
             required: [id, kind, source, text]
             properties:
               id: { type: string }
-              kind: { type: string, enum: [CALLER_DESCRIPTION, CALLER_BUSINESS_CONTEXT, CALLER_ERROR, CALLER_ATTACHMENT_TEXT, CALLER_IMAGE, CALLER_HISTORY, SERVER_SOURCE, SERVER_SCREENSHOT_SOURCE] }
+              kind: { type: string, enum: [CALLER_DESCRIPTION, CALLER_BUSINESS_CONTEXT, CALLER_ERROR, CALLER_ATTACHMENT_TEXT, CALLER_IMAGE, CALLER_HISTORY, SERVER_SOURCE, SERVER_SCREENSHOT_SOURCE, SERVER_DATABASE_QUERY] }
               source: { type: string, description: Opaque caller reference or approved project ID plus relative source location. }
               text: { type: string }
         replyCandidatesGeneratedBy: { type: string, enum: [CALLER, FORGE] }
