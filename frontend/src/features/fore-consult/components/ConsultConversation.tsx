@@ -2,7 +2,7 @@ import {
   memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState,
   type ClipboardEvent as ReactClipboardEvent, type ReactNode,
 } from 'react'
-import { Archive, Bug, CheckCircle2, ChevronDown, CircleDashed, Database, GitBranch, Loader2, MessagesSquare, Paperclip, Send, ShieldAlert, Square, ThumbsDown, ThumbsUp, X } from 'lucide-react'
+import { Archive, Bug, ChevronDown, CircleDashed, Database, GitBranch, Loader2, MessagesSquare, Paperclip, Send, ShieldAlert, Square, ThumbsDown, ThumbsUp, X } from 'lucide-react'
 import {
   Markdown,
   uploadAttachment,
@@ -605,7 +605,7 @@ export function ConsultConversation({
                         onCopy={() => void copyMessage(it.id, quotable)}
                       />
                       {phoneLayout && showRating && !readOnly && <>
-                        {turnAudits.get(it.id) && <details><summary>查看依据</summary><ConsultAuditRow audit={turnAudits.get(it.id)!} /></details>}
+                        {turnAudits.get(it.id) && <ConsultAuditRow audit={turnAudits.get(it.id)!} />}
                         <details><summary>{ratings.has(turnIdx) ? '已评价' : '评价'}</summary>
                           <RatingRow rating={ratings.get(turnIdx)} onGood={() => rateGood(turnIdx)} onBad={() => setBadDialog(turnIdx)} />
                         </details>
@@ -828,32 +828,34 @@ const AUDIT_TONE: Record<AuditState, string> = {
 }
 
 function ConsultAuditRow({ audit }: { audit: ConsultTurnAudit }) {
+  const { domain, graphify, bug, database } = audit
+  if (!domain.evidence.length && !graphify.evidence.length && !database.evidence.length && bug.state !== 'warn') return null
+
   return (
-    <div className="flex flex-wrap gap-1.5 pl-1 pt-0.5">
-      <AuditBadge
-        icon={<GitBranch className="size-3" />}
-        label={audit.domain.state === 'pass' ? `业务图 · ${audit.domain.evidence.length} 次` : audit.domain.state === 'running' ? '业务图 · 检查中' : '业务图 · 未查询'}
-        state={audit.domain.state}
-        evidence={audit.domain.evidence}
-      />
-      <AuditBadge
-        icon={<GitBranch className="size-3" />}
-        label={audit.graphify.state === 'pass' ? `代码图 · ${audit.graphify.evidence.length} 次` : audit.graphify.state === 'running' ? '代码图 · 检查中' : '代码图 · 未查询'}
-        state={audit.graphify.state}
-        evidence={audit.graphify.evidence}
-      />
-      <AuditBadge
-        icon={audit.bug.state === 'warn' ? <Bug className="size-3" /> : <CheckCircle2 className="size-3" />}
-        label={audit.bug.label}
-        state={audit.bug.state}
-      />
-      <AuditBadge
-        icon={audit.database.state === 'warn' ? <ShieldAlert className="size-3" /> : <Database className="size-3" />}
-        label={audit.database.label}
-        state={audit.database.state}
-        evidence={audit.database.evidence}
-      />
-    </div>
+    <details className="fc-answer-evidence">
+      <summary className="cursor-pointer px-1 text-xs text-muted-foreground">查看依据</summary>
+      <div className="flex flex-wrap gap-1.5 pl-1 pt-0.5">
+        {domain.evidence.length > 0 && <AuditBadge
+          icon={<GitBranch className="size-3" />}
+          label={`业务图 · ${domain.evidence.length} 次`}
+          state={domain.state}
+          evidence={domain.evidence}
+        />}
+        {graphify.evidence.length > 0 && <AuditBadge
+          icon={<GitBranch className="size-3" />}
+          label={`代码图 · ${graphify.evidence.length} 次`}
+          state={graphify.state}
+          evidence={graphify.evidence}
+        />}
+        {bug.state === 'warn' && <AuditBadge icon={<Bug className="size-3" />} label={bug.label} state={bug.state} />}
+        {database.evidence.length > 0 && <AuditBadge
+          icon={database.state === 'warn' ? <ShieldAlert className="size-3" /> : <Database className="size-3" />}
+          label={database.label}
+          state={database.state}
+          evidence={database.evidence}
+        />}
+      </div>
+    </details>
   )
 }
 

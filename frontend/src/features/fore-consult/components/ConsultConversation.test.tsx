@@ -181,3 +181,23 @@ it('restores the unsent question on account preparation failure without automati
   expect(draft).toHaveValue('按原规则继续\n\n准备下一条')
   expect(chat.send).toHaveBeenCalledTimes(1)
 })
+
+it.each([false, true])('shows only recorded evidence in the disclosure (phone=%s)', phoneLayout => {
+  const { props, chat } = setup()
+  mocks.phase = 'idle'
+  chat.running = false
+  const answer = { kind: 'assistant' as const, id: 'answer', text: '操作已核对。' }
+  chat.items = [answer]
+  const view = render(<ConsultConversation {...props} embedded={phoneLayout} phoneLayout={phoneLayout} />)
+  expect(screen.queryByText('查看依据')).not.toBeInTheDocument()
+  chat.items = [
+    { kind: 'tool', id: 'lookup', toolName: 'mcp__consult-readonly__source_context', input: {},
+      output: '【Graphify 代码图谱】\nCustomerCredit → SaveCustomer\n【有界结构线索】' },
+    answer,
+  ]
+  view.rerender(<ConsultConversation {...props} embedded={phoneLayout} phoneLayout={phoneLayout} />)
+  expect(screen.getByText('查看依据')).toBeVisible()
+  expect(screen.getByText('代码图 · 1 次')).not.toBeVisible()
+  expect(screen.queryByText(/业务图/)).not.toBeInTheDocument()
+  expect(screen.queryByText(/未查询/)).not.toBeInTheDocument()
+})

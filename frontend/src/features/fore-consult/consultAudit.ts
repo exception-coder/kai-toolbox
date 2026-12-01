@@ -47,6 +47,12 @@ function commandFrom(input: unknown): string {
   return compact(record.command ?? record.cmd ?? record.script ?? record.input ?? input, 800)
 }
 
+function hasGraphifyContext(item: Extract<ChatItem, { kind: 'tool' }>): boolean {
+  if (!/(?:^|__)source_context$/.test(item.toolName) || item.isError) return false
+  const graph = item.output?.match(/【Graphify 代码图谱】([\s\S]*?)【有界结构线索】/)?.[1].trim()
+  return Boolean(graph && !/^(?:当前项目未找到|Graphify (?:代码图谱正在|正在处理|在本次总预算内|CLI 不可用))/.test(graph))
+}
+
 function evidenceOf(item: Extract<ChatItem, { kind: 'tool' }>): AuditEvidence {
   return {
     toolName: item.toolName || '未知工具',
@@ -88,7 +94,7 @@ export function buildConsultTurnAudits(items: ChatItem[], running: boolean): Map
     const isLastUnfinished = running && !items.slice(index + 1).some((next) => next.kind === 'user')
     const domainEvidence = tools.filter((tool) => DOMAIN_TOOL_RE.test(tool.toolName)).map(evidenceOf)
     const graphifyEvidence = tools
-      .filter((tool) => GRAPHIFY_TOOL_RE.test(tool.toolName)
+      .filter((tool) => GRAPHIFY_TOOL_RE.test(tool.toolName) || hasGraphifyContext(tool)
         || (SHELL_TOOL_RE.test(tool.toolName) && GRAPHIFY_COMMAND_RE.test(commandFrom(tool.input))))
       .map(evidenceOf)
     const databaseEvidence = tools.filter((tool) => DATABASE_TOOL_RE.test(tool.toolName)).map(evidenceOf)
