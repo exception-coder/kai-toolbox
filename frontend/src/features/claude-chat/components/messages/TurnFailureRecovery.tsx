@@ -19,6 +19,7 @@ const RECOVERY_HINTS = {
   refusal: '引擎拒绝了当前请求，请调整需求后重新发送。',
   limit: '本轮已达到执行次数或输出上限。核对当前进度后可以继续。',
   incomplete: '尚未确认原任务全部完成。可继续核对剩余工作，待发送队列保持原状态。',
+  empty_response: '本轮已结束。重试前可先核对已执行的操作。',
   unknown: '当前记录没有足够的失败分类证据，请先查看详情再决定如何继续。',
 }
 
@@ -37,7 +38,7 @@ export function TurnFailureRecovery({ item, actions }: {
         {actions.canCompact && <button type="button" className={button} onClick={() => actions.onDraft('/compact ')}>准备压缩指令</button>}
         {actions.onNewSession && <button type="button" className={button} onClick={actions.onNewSession}>新建会话（同目录）</button>}
       </>}
-      {['network', 'quota', 'unknown'].includes(failure.category) && <button type="button" className={button}
+      {['network', 'quota', 'empty_response', 'unknown'].includes(failure.category) && <button type="button" className={button}
         onClick={() => actions.onDraft('请先核对上一轮实际执行到了哪一步及已产生的结果，再处理未完成部分；不要重复已经成功的操作，保持原权限边界。')}>准备核对与重试</button>}
       {['request', 'refusal'].includes(failure.category) && <button type="button" className={button}
         onClick={() => actions.onDraft('请结合上一轮的错误，先说明需要调整的请求或配置；保持原权限边界。')}>调整需求</button>}

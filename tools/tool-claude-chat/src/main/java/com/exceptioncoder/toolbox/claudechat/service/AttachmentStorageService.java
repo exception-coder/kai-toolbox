@@ -182,6 +182,20 @@ public class AttachmentStorageService {
         return new ArchivedAttachment(attachment, file, mime);
     }
 
+    List<String> validatedAttachmentPaths(String sessionId, List<ImageReference> references) {
+        String cwd = repo.findById(sessionId).orElseThrow().getCwd();
+        Path root = Path.of(cwd, ATTACH_DIR, sessionId).toAbsolutePath().normalize();
+        return references.stream().map(reference -> {
+            Path file = resolveAttachmentFile(sessionId, root, reference);
+            try {
+                if (!isSessionAttachment(sessionId, file)) throw new IllegalArgumentException("附件不属于当前会话");
+                return file.toRealPath().toString();
+            } catch (IOException e) {
+                throw new IllegalArgumentException("附件文件不可用", e);
+            }
+        }).toList();
+    }
+
     private Path resolveAttachmentFile(String sessionId, Path allowedRoot, ImageReference reference) {
         if (reference.id() != null && !reference.id().isBlank()) {
             ClaudeChatAttachment attachment = attachmentRepository.find(sessionId, reference.id())

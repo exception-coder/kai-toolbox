@@ -84,7 +84,7 @@ export interface NativeSessionStatus {
 }
 
 export interface TurnFailure {
-  category: 'quota' | 'context' | 'authentication' | 'network' | 'request' | 'refusal' | 'limit' | 'incomplete' | 'unknown'
+  category: 'quota' | 'context' | 'authentication' | 'network' | 'request' | 'refusal' | 'limit' | 'incomplete' | 'empty_response' | 'unknown'
   code?: string | null
 }
 

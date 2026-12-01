@@ -11,7 +11,7 @@ const result = (category: TurnFailure['category']): Extract<ChatItem, { kind: 'r
 const actions = () => ({ onDraft: vi.fn(), onContinue: vi.fn(), onConfigure: vi.fn(), onNewSession: vi.fn(),
   canContinue: true, canCompact: true })
 
-it.each(['quota', 'context', 'authentication', 'network', 'request', 'refusal', 'limit', 'incomplete', 'unknown'] as const)(
+it.each(['quota', 'context', 'authentication', 'network', 'request', 'refusal', 'limit', 'incomplete', 'empty_response', 'unknown'] as const)(
   '%s keeps a failed result distinct from success and provides bounded recovery', category => {
     const callbacks = actions()
     render(<TurnFailureRecovery item={result(category)} actions={callbacks} />)

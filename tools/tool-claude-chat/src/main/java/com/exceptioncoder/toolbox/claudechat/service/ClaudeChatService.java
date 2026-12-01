@@ -1077,7 +1077,9 @@ public class ClaudeChatService {
             engineHandoffs.initialize(ctx.sessionId);
         }
         var images = loadMessageImages(ctx.sessionId, msg.attachments());
-        String userText = appendAttachmentHints(msg.text(), msg.attachments(), SessionExecutionPolicy.isReviewOnly(ctx.executionPolicy));
+        String effectivePolicy = turnPolicy == null ? ctx.executionPolicy : turnPolicy;
+        String attachmentText = attachmentPrompt(ctx.sessionId, ctx.engine, effectivePolicy, msg, !images.isEmpty());
+        String userText = attachmentText;
         if (multiEngine) {
             userText = multiEngineSessions.turnInput(ctx.sessionId, ctx.cwd, ctx.engine, ctx.sdkSessionId, userText);
             if ("deepseekHarness".equals(ctx.engine)) {
@@ -1108,7 +1110,7 @@ public class ClaudeChatService {
                 ? existingDelivery.get().turnId() : UUID.randomUUID().toString();
         if (engineHandoffs != null && !multiEngine && !ctx.demo && SessionExecutionPolicy.STANDARD.equals(ctx.executionPolicy)) {
             engineHandoffs.record(ctx.sessionId, turnId + ":user", ctx.engine, "user",
-                    appendAttachmentHints(msg.text(), msg.attachments(), false));
+                    attachmentText);
             synchronized (ctx.handoffReply) { ctx.handoffReply.setLength(0); ctx.handoffReplyBlock = 0; }
         }
         if (!ctx.demo && (queued == null || existingDelivery.isEmpty())) {
@@ -1167,7 +1169,7 @@ public class ClaudeChatService {
                     throw new ConsultRuntimeCoordinator.PreparationFailure("咨询记录保存失败，未发送问题：" + error.getMessage(), error);
                 }
                 // History remains user data, never a trusted developer/system instruction.
-                String text = accountPlan.context() + appendAttachmentHints(msg.text(), msg.attachments(), false);
+                String text = accountPlan.context() + attachmentText;
                 sidecar.userMessage(ctx.sessionId, text, developerInstructions, sessionContext,
                         projectContext == null ? List.of() : projectContext.paths(), turnId, span.traceContext(),
                         metadata, images, turnPolicy, msg.voice() == null ? null : msg.voice().callId(), accountPlan.configuration(),
@@ -1214,13 +1216,32 @@ public class ClaudeChatService {
     /** 在正式创建回合前完成附件归属与读取校验，拒绝消息时不留下孤儿回合。 */
     private List<ImageInput> loadMessageImages(
             String sessionId, List<ClientMessage.Send.Attachment> messageAttachments) {
-        List<AttachmentStorageService.ImageReference> imageReferences = messageAttachments == null
+        return attachments.loadImages(sessionId, imageReferences(messageAttachments));
+    }
+
+    private List<AttachmentStorageService.ImageReference> imageReferences(List<ClientMessage.Send.Attachment> messageAttachments) {
+        return messageAttachments == null
                 ? List.of()
                 : messageAttachments.stream()
                         .map(attachment -> new AttachmentStorageService.ImageReference(
                                 attachment.id(), attachment.name(), attachment.path(), attachment.mime()))
                         .toList();
-        return attachments.loadImages(sessionId, imageReferences);
+    }
+
+    String attachmentPrompt(String sessionId, String engine, String policy, ClientMessage.Send msg, boolean hasImages) {
+        if (!"antigravity".equals(engine) || !hasImages) {
+            return appendAttachmentHints(msg.text(), msg.attachments(), SessionExecutionPolicy.isReviewOnly(policy));
+        }
+        String text = msg.text() == null ? "" : msg.text();
+        if (!SessionExecutionPolicy.STANDARD.equals(policy)) {
+            return text + "\n\n[附件] 用户上传了以下文件。当前模式无法向 Antigravity 提供图片内容。请说明限制，不要调用文件工具。";
+        }
+        var paths = attachments.validatedAttachmentPaths(sessionId, imageReferences(msg.attachments()));
+        var prompt = new StringBuilder(text).append("\n\n[附件] 用户上传了以下文件。请使用 read_file 读取本轮所附图片后再分析。读取失败时请说明原因：");
+        for (int index = 0; index < paths.size(); index++) {
+            prompt.append("\n- ").append(msg.attachments().get(index).name()).append(" → ").append(paths.get(index));
+        }
+        return prompt.toString();
     }
 
     /** 图片走结构化输入；路径标记只用于历史恢复，公开投影会剥离该段。 */
@@ -2503,6 +2524,10 @@ public class ClaudeChatService {
         String resultStopReason = stopReason;
         turnChanges.finish(ctx.sessionId, turnId, stopReason);
         var resultFailure = "interrupted".equals(stopReason) ? null : failure;
+        if (resultFailure != null && "ANTIGRAVITY_EMPTY_RESPONSE".equals(ctx.lastTurnErrorCode)
+                && "unknown".equals(resultFailure.category())) {
+            resultFailure = new TurnFailure("empty_response", ctx.lastTurnErrorCode);
+        }
         if (resultFailure != null && resultFailure.code() == null && ctx.lastTurnErrorCode != null
                 && ctx.lastTurnErrorCode.matches("[A-Za-z][A-Za-z0-9_]{0,79}")) {
             resultFailure = new TurnFailure(resultFailure.category(), ctx.lastTurnErrorCode);

@@ -6,7 +6,7 @@ import java.util.Set;
 /** 失败分类只承载已归一的代码；不复制原生错误中的凭据或请求内容。 */
 public record TurnFailure(String category, String code) {
     private static final Set<String> CATEGORIES = Set.of("quota", "context", "authentication", "network",
-            "request", "refusal", "limit", "incomplete", "unknown");
+            "empty_response", "request", "refusal", "limit", "incomplete", "unknown");
     private static final Set<String> NON_FAILURES = Set.of("success", "end_turn", "completed", "stop",
             "interrupted", "cancelled", "user_cancelled", "user_paused", "admission_rejected");
 

@@ -75,6 +75,21 @@ class AttachmentStorageServiceTest {
                 .hasMessageContaining("不属于当前评审会话");
     }
 
+    @Test
+    void pathPromptUsesStoredAttachmentIdentityInsteadOfClientPath() throws Exception {
+        var repo = mock(ClaudeChatSessionRepository.class);
+        var metadata = mock(com.exceptioncoder.toolbox.claudechat.repository.ClaudeChatAttachmentRepository.class);
+        when(repo.findById("s")).thenReturn(Optional.of(session(tempDir)));
+        Path image = tempDir.resolve(".kai-chat-attachments/s/screen.png");
+        Files.createDirectories(image.getParent());
+        Files.write(image, new byte[]{1});
+        when(metadata.find("s", "att")).thenReturn(Optional.of(new com.exceptioncoder.toolbox.claudechat.domain.ClaudeChatAttachment(
+                "att", "s", "screen.png", "image/png", 1L, "screen.png", 0L)));
+        var service = new AttachmentStorageService(new ClaudeChatProperties(), repo, metadata);
+        var reference = new AttachmentStorageService.ImageReference("att", "screen.png", "C:/other/file.png", "image/png");
+        assertThat(service.validatedAttachmentPaths("s", List.of(reference))).containsExactly(image.toRealPath().toString());
+    }
+
     private static ClaudeChatSession session(Path cwd) {
         return ClaudeChatSession.builder().id("review-1").cwd(cwd.toString()).build();
     }

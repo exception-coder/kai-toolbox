@@ -572,6 +572,34 @@ class QueueReliabilityTest {
         assertThat(sends()).isZero();
     }
 
+    @Test void antigravityPromptsForValidatedPathsOnlyInStandardChat() {
+        var msg = new ClientMessage.Send("分析", List.of(new ClientMessage.Send.Attachment(
+                "att", "test.png", "untrusted-path", "image/png")), null, null, "submission");
+        when(dep(AttachmentStorageService.class).validatedAttachmentPaths(eq("s"), anyList()))
+                .thenReturn(List.of("verified-path"));
+        assertThat(chat.attachmentPrompt("s", "antigravity", "standard", msg, true))
+                .contains("read_file", "verified-path").doesNotContain("untrusted-path", "已直接提供");
+        assertThat(chat.attachmentPrompt("s", "antigravity", "review-only", msg, true))
+                .contains("不要调用文件工具").doesNotContain("read_file", "verified-path", "untrusted-path");
+        assertThat(chat.attachmentPrompt("s", "codex", "standard", msg, true)).contains("图片内容已直接提供");
+    }
+
+    @Test void antigravityEmptyResponseSurvivesGenericTerminalError() throws Exception {
+        when(dep(ClaudeChatProperties.class).getEventBufferSize()).thenReturn(128);
+        store.begin("s", "empty", "q1", "epoch", "task");
+        SessionCtx ctx = ReflectionTestUtils.invokeMethod(chat, "restoreQueueContext", "s");
+        chat.onSidecarEvent("s", mapper.readTree("""
+                {"type":"error","turnId":"empty","code":"ANTIGRAVITY_EMPTY_RESPONSE","message":"empty"}
+                """));
+        chat.onSidecarEvent("s", mapper.readTree("""
+                {"type":"result","turnId":"empty","stopReason":"error","failure":{"category":"unknown","code":"error"}}
+                """));
+        var result = ctx.buffer.stream().filter(ServerMessage.Result.class::isInstance)
+                .map(ServerMessage.Result.class::cast).findFirst().orElseThrow();
+        assertThat(result.failure().category()).isEqualTo("empty_response");
+        assertThat(result.failure().code()).isEqualTo("ANTIGRAVITY_EMPTY_RESPONSE");
+    }
+
     @Test void classifiedFailureReachesBrowserWithoutReleasingQueueOrNotifyingSuccess() throws Exception {
         when(dep(ClaudeChatProperties.class).getEventBufferSize()).thenReturn(128);
         new ResourceDatabasePopulator(new ClassPathResource("db/claude-chat-last-outcome-schema.sql")).execute(source);

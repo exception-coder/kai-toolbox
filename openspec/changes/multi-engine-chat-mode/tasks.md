@@ -7,3 +7,6 @@
 - [ ] 使用目标版本和真实引擎账号走一轮 Codex → Claude Code → Antigravity → DeepSeek Harness → Codex，核对前文、来源与刷新。
 
 临时工作区的真实适配器验证通过 Codex 首次与切回、DeepSeek Harness 默认工作区权限下的执行及原生日志回读。Claude Code 返回认证错误，Antigravity 拒绝当前网络出口地区。运行中的 Forge 尚未加载本次改动，桌面及手机浏览器端到端验收待完成。
+
+- [x] 普通会话向 Antigravity 提供经会话归属校验的图片路径并提示读取；受限模式不请求文件工具。空回复轮次显示引擎错误原因。
+- [ ] 运行版本通过手机带图提问验收。

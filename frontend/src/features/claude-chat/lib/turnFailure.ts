@@ -4,6 +4,7 @@ type Result = Extract<ChatItem, { kind: 'result' }>
 
 export const FAILURE_LABELS: Record<TurnFailure['category'], string> = {
   quota: '额度或限流', context: '上下文超限', authentication: '鉴权失效', network: '服务或网络异常',
+  empty_response: 'Antigravity 未返回回复正文',
   request: '请求或工具错误', refusal: '请求被拒绝', limit: '达到执行上限', incomplete: '未确认完成', unknown: '原因待核对',
 }
 
