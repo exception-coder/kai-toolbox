@@ -24,6 +24,9 @@ test(`${external ? 'external analysis' : 'interactive consultation'} shares scop
     assert.equal(req.headers['x-consult-resource-token'], 'trusted-scope-token')
     if (external) assert.equal(req.method, 'GET')
     if (unavailable) { res.writeHead(503).end(); return }
+    const target = new URL(req.url ?? '/', 'http://localhost').searchParams
+    if (target.get('project') === 'unregistered') { res.writeHead(403).end(); return }
+    if (target.get('path') === 'README.md') { res.writeHead(404).end(); return }
     if (req.url?.endsWith('/source-sync')) {
       writeFileSync(join(a, 'src/same.ts'), 'latest frontend marker')
       res.setHeader('Content-Type', 'application/json')
@@ -77,6 +80,10 @@ test(`${external ? 'external analysis' : 'interactive consultation'} shares scop
     assert.match(text(structure), /src\//)
     const wrong = await request('source_read', { project: 'unregistered', path: 'src/same.ts' })
     assert.equal(wrong.isError, true)
+    assert.match(text(wrong), /无权访问/)
+    const missing = await request('source_read', { project: 'back', path: 'README.md' })
+    assert.equal(missing.isError, true)
+    assert.match(text(missing), /找不到指定文件.*source_search/)
     const escaped = await request('source_read', { project: 'front', path: '../backend/src/same.ts' })
     assert.equal(escaped.isError, true)
     const search = await request('source_search', { project: 'back', path: 'src', query: 'backend marker' })

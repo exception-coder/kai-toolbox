@@ -485,6 +485,10 @@ class ConsultBackendIntegrationTest {
                     .extracting(com.exceptioncoder.toolbox.foreconsult.domain.ConsultSourceRouting.Project::id).containsExactly("erp");
             assertThatThrownBy(() -> sourceScope.resolve(source.runtimeId(), "other", null)).hasMessageContaining("本轮授权");
             assertThatThrownBy(() -> sourceScope.resolve(source.runtimeId(), "erp", "../test.db")).hasMessageContaining("超出");
+            assertThatThrownBy(() -> sourceScope.resolve(source.runtimeId(), "erp", "README.md"))
+                    .isInstanceOfSatisfying(org.springframework.web.server.ResponseStatusException.class, error ->
+                            assertThat(error.getStatusCode().value()).isEqualTo(404));
+            assertThat(request.systemPrompt()).contains("至少尝试一次 source_search");
             return VALID_RESULT;
         });
         var text = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(input("text-source"));

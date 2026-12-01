@@ -180,12 +180,24 @@ public class ConsultSourceRoutingService {
 
     public static void requireSourcePath(ProjectAccess access, String rootPath, String requestedPath) {
         try {
-            var root = Path.of(rootPath).toRealPath();
-            var file = root.resolve(requestedPath).toRealPath();
+            var declaredRoot = Path.of(rootPath).toAbsolutePath().normalize();
+            var target = declaredRoot.resolve(requestedPath).normalize();
+            if (!target.startsWith(declaredRoot)) {
+                throw new IllegalArgumentException("源码请求超出候选根目录");
+            }
+            access.requireAllowed(target);
+            var root = declaredRoot.toRealPath();
+            access.requireAllowed(root);
+            java.nio.file.Path file;
+            try {
+                file = target.toRealPath();
+            } catch (java.nio.file.NoSuchFileException missing) {
+                throw new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.NOT_FOUND, "候选源码文件不存在");
+            }
             if (!file.startsWith(root)) {
                 throw new IllegalArgumentException("源码请求超出候选根目录");
             }
-            access.requireAllowed(root);
             access.requireAllowed(file);
         } catch (java.io.IOException error) {
             throw new IllegalArgumentException("源码目标不可用", error);
