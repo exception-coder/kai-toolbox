@@ -1,6 +1,7 @@
-import { Code2, Github, Pi, SquareTerminal, Bot, Zap } from 'lucide-react'
+import { Code2, Github, Pi, Zap } from 'lucide-react'
 import { RiOpenaiFill, SiClaude, SiDeepseek, SiGoogle, SiOpencode, SiQwen } from '../assets/icons/engineBrandIcons'
-import type { IconType } from 'react-icons'
+import { HermesBrandIcon, ZCodeBrandIcon } from '../assets/icons/customEngineIcons'
+import type { ComponentType } from 'react'
 import { cn } from '@/lib/utils'
 import type { Engine } from '../types'
 
@@ -12,15 +13,15 @@ import type { Engine } from '../types'
  * 窄屏下也能把文字标签整个省掉。之前 SessionList 用 Bot / Code2 / Sparkles 顶替，
  * 各引擎均使用独立品牌图标，窄屏下也能省略文字标签。
  */
-const ENGINE_ICONS: Record<Engine, IconType> = {
+const ENGINE_ICONS: Record<Engine, ComponentType<{ className?: string }>> = {
   claude: SiClaude,
   codex: RiOpenaiFill,
   qwen: SiQwen,
   pi: Pi,
   copilot: Github,
   trae: Code2,
-  zcode: SquareTerminal,
-  hermes: Bot,
+  zcode: ZCodeBrandIcon,
+  hermes: HermesBrandIcon,
   antigravity: SiGoogle,
   opencode: SiOpencode,
   deepseekHarness: SiDeepseek,
@@ -41,7 +42,7 @@ const ENGINE_COLORS: Record<Engine, string> = {
   deepseekHarness: 'text-[#4d6bfe] dark:text-[#7f96ff]',
 }
 
-export function engineIconOf(engine: string): IconType {
+export function engineIconOf(engine: string): ComponentType<{ className?: string }> {
   return ENGINE_ICONS[engine as Engine] ?? SiClaude
 }
 
