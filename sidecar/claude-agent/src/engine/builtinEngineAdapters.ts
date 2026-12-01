@@ -49,8 +49,8 @@ const descriptors = [
   descriptor('trae', 'TraeCode CLI', [
     'resume', 'interrupt', 'runtimeState',
   ]),
-  descriptor('zcode', 'ZCode', ['resume', 'interrupt', 'runtimeState']),
-  descriptor('hermes', 'Hermes Agent', ['resume', 'interrupt', 'runtimeState']),
+  descriptor('zcode', 'ZCode', ['resume', 'interrupt', 'runtimeState', 'attachments']),
+  descriptor('hermes', 'Hermes Agent', ['resume', 'interrupt', 'runtimeState', 'attachments']),
   descriptor('antigravity', 'Antigravity', [
     'resume', 'interrupt', 'attachments', 'modelCatalog',
   ]),

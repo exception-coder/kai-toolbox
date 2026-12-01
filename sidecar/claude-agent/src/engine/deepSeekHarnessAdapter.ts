@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import {
   HarnessClient,
-  type ContentBlock,
+  type SdkPromptContentBlock,
   type HarnessClientOptions,
   type HarnessNotification,
   type NotificationSubscription,
@@ -53,7 +53,7 @@ interface HarnessClientLike {
     maxTokens?: number
     approvalRequests?: boolean
   }): Promise<{ serverInfo: { name: string; version: string } }>
-  prompt(sessionId: string, contentBlocks: ContentBlock[]): Promise<string>
+  prompt(sessionId: string, contentBlocks: SdkPromptContentBlock[]): Promise<string>
   subscribeSessionTree(sessionId: string): NotificationSubscription
   close(): Promise<void>
   onRequest(handler: (method: string, params: Record<string, unknown>) => Promise<unknown>): void
@@ -69,9 +69,11 @@ export interface DeepSeekHarnessAdapterDependencies {
 const descriptor: EngineDescriptor = {
   id: 'deepseekHarness',
   displayName: 'DeepSeek Harness',
-  capabilities: new Set(['resume', 'interrupt', 'runtimeState', 'subagents']),
+  capabilities: new Set(['resume', 'interrupt', 'runtimeState', 'subagents', 'attachments']),
   availability: 'experimental',
 }
+
+export class HarnessEmptyResponseError extends Error {}
 
 /**
  * Experimental DeepSeek Harness adapter.
@@ -190,9 +192,6 @@ export class DeepSeekHarnessAdapter implements AgentEngineAdapter {
       if (readiness.status !== 'ready') {
         throw new Error(`DeepSeek Harness is not ready: ${readiness.detail ?? readiness.status}`)
       }
-      if (request.images?.length) {
-        throw new Error('DeepSeek Harness image attachments are not enabled until the official content-block contract is verified')
-      }
       const client = this.ensureClient()
       if (this.boundSession !== request.sessionId) {
         await bindHarnessSession(client, this.config.home ?? harnessHome(), request.sessionId, this.config.cwd)
@@ -245,7 +244,15 @@ export class DeepSeekHarnessAdapter implements AgentEngineAdapter {
 
   private async collectTurn(client: HarnessClientLike, subscription: NotificationSubscription,
                             request: EngineTurnRequest): Promise<void> {
-    const messageId = await client.prompt(request.sessionId, [{ type: 'text', text: composePrompt(request) }])
+    const blocks: SdkPromptContentBlock[] = [{ type: 'text', text: composePrompt(request) }]
+    for (const { mediaType, data } of request.images ?? []) {
+      if (mediaType !== 'image/png' && mediaType !== 'image/jpeg' && mediaType !== 'image/webp' && mediaType !== 'image/gif') {
+        throw new Error('DeepSeek Harness 不支持该图片格式')
+      }
+      blocks.push({ type: 'image', mimeType: mediaType, data })
+    }
+    const messageId = await client.prompt(request.sessionId, blocks)
+    let hasRootReply = false
     let received = false
     const streamedSteps = new Set<string>()
     const toolNames = new Map<string, string>()
@@ -262,6 +269,9 @@ export class DeepSeekHarnessAdapter implements AgentEngineAdapter {
       if (notification.method === 'session.event' && notification.params.sessionId === request.sessionId) {
         const event = asRecord(notification.params.event)
         const data = asRecord(event?.data)
+        const chunk = asRecord(data?.chunk)
+        if ((event?.type === 'assistant/chunk' && chunk?.type === 'text-delta' && typeof chunk.text === 'string' && chunk.text.trim())
+          || (event?.type === 'assistant/message' && assistantText(event).trim())) hasRootReply = true
         if (event?.type === 'turn/end') {
           const reason = asRecord(data?.reason)
           terminal = stringValue(reason?.kind)
@@ -271,6 +281,7 @@ export class DeepSeekHarnessAdapter implements AgentEngineAdapter {
       }
       if (isIdle(notification, request.sessionId)) {
         if (terminal !== 'completed') throw new Error(`Harness 轮次未成功结束（${failureCode ?? terminal ?? '缺少结束证据'}），未自动重试`)
+        if (!hasRootReply) throw new HarnessEmptyResponseError('DeepSeek Harness 未返回回复正文')
         return
       }
     }
@@ -318,7 +329,7 @@ export class DeepSeekHarnessAdapter implements AgentEngineAdapter {
     if (eventType === 'assistant/chunk') {
       const chunk = asRecord(data?.chunk)
       if (chunk?.type === 'text-delta' && typeof chunk.text === 'string') {
-        streamedSteps.add(stepKey)
+        if (chunk.text.trim()) streamedSteps.add(stepKey)
         request.emit(this.event(request, 'assistant.delta', { text: chunk.text }, notification))
       } else if (chunk?.type === 'reasoning-delta' && typeof chunk.text === 'string') {
         request.emit(this.event(request, 'reasoning.delta', { text: chunk.text }, notification))

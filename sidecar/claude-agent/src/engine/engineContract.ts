@@ -63,6 +63,7 @@ export type EngineProbeStatus = 'ready' | 'disabled' | 'dependencyMissing' | 'in
 export interface EngineProbeResult {
   status: EngineProbeStatus
   engine: EngineId
+  imagePrompts?: boolean
   channel?: string
   sdkVersion?: string
   runtimeName?: string

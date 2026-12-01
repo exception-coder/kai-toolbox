@@ -8,7 +8,7 @@
 
 HERMES_CLI_PATH 选择官方二进制并追加 acp；HERMES_PYTHON_PATH 优先选择原生虚拟环境解释器执行 -m acp_adapter。无 Shell、参数拼接、自动安装或登录，不复制 Forge/Codex 认证。探活仅 initialize，须协议1、hermes-agent 身份与 loadSession；握手不证明账号、模型和 gateway 就绪。
 
-首版跟随原生模型，不伪造目录/强度/速度。权限只映射 default 与 accept_edits；dont_ask 只对应文件编辑策略，不映射全工具绕过。原生审批转现有 Permissions，允许时只选当前请求声明的 allow_once；受限会话、显式模型覆盖与图片输入拒绝，不静默降级或丢弃。原生 MCP/插件工具属于原生环境，本次不注入 Forge MCP，也不声明子 Agent 或后台任务生命周期能力。
+首版跟随原生模型，不伪造目录/强度/速度。权限只映射 default 与 accept_edits；dont_ask 只对应文件编辑策略，不映射全工具绕过。原生审批转现有 Permissions，允许时只选当前请求声明的 allow_once；不支持的会话策略和显式模型覆盖会被拒绝；图片按 ACP 握手声明的能力传递，未声明时拒绝发送，不静默降级或丢弃。原生 MCP/插件工具属于原生环境，本次不注入 Forge MCP，也不声明子 Agent 或后台任务生命周期能力。
 
 精确 session/load 不存在即失败，不使用 latest/resume 的隐式重建；回放阶段不转发旧回复。原生ID写入既有会话身份。发送前原生ID的SHA256在用户私有目录以wx建立标记，已有标记在原生load或设置前拒绝，防并发和崩溃重放。只有合法 prompt 终态才解除；未发送的初始化失败可解除自己取得的标记。未知结果保留并要求原生核对，不能换新ID重试。
 

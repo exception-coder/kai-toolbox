@@ -3,7 +3,7 @@ import test from 'node:test'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { HarnessClientOptions, HarnessNotification, NotificationSubscription } from '@deepseek-ai/dsh-sdk-client'
+import type { SdkPromptContentBlock, HarnessClientOptions, HarnessNotification, NotificationSubscription } from '@deepseek-ai/dsh-sdk-client'
 import {
   DEEPSEEK_HARNESS_SDK_VERSION,
   DeepSeekHarnessAdapter,
@@ -63,6 +63,7 @@ function dependencies(options: {
   sdkVersion?: string
   notifications?: HarnessNotification[]
   initialize?: () => Promise<{ serverInfo: { name: string; version: string } }>
+  onPrompt?: (blocks: SdkPromptContentBlock[]) => void
   onClose?: () => void
   } = {}): DeepSeekHarnessAdapterDependencies {
   return {
@@ -74,7 +75,7 @@ function dependencies(options: {
         initialize: options.initialize ?? (async () => ({
           serverInfo: { name: 'deepseek-harness-sdk-runtime', version: '0.0.1' },
         })),
-        prompt: async () => 'message-1',
+        prompt: async (_id, blocks) => { options.onPrompt?.(blocks); return 'message-1' },
         onRequest: () => undefined,
         resumeSession: async () => undefined,
         getWorkingDirectory: async () => process.cwd(),
@@ -154,9 +155,12 @@ test('adapter streams normalized events and completes only after the authoritati
     { method: 'session.status', params: { sessionId: 'session-1', status: 'idle' } },
   ]
   const events: AgentEvent[] = []
-  const adapter = new DeepSeekHarnessAdapter(config(), dependencies({ notifications }))
+  const image = { mediaType: 'image/png', data: 'AQID' }
+  const adapter = new DeepSeekHarnessAdapter(config(), dependencies({ notifications, onPrompt(blocks) {
+    assert.deepEqual(blocks[1], { type: 'image', mimeType: 'image/png', data: 'AQID' })
+  } }))
 
-  await adapter.runTurn(turn(events))
+  await adapter.runTurn({ ...turn(events), images: [image] })
 
   assert.deepEqual(events.map(event => event.type), [
     'turn.started',
@@ -226,7 +230,7 @@ test('adapter publishes replacement subagent snapshots with normalized terminal 
   const events: AgentEvent[] = []
   const adapter = new DeepSeekHarnessAdapter(config(), dependencies({ notifications }))
 
-  await adapter.runTurn(turn(events))
+  await assert.rejects(adapter.runTurn(turn(events)), /未返回回复正文/)
 
   const snapshots = events.filter(event => event.type === 'subagents.snapshot')
   assert.equal(snapshots.length, 2)

@@ -58,9 +58,23 @@ test('streaming uses exact native identity and never bills cumulative session us
   assert.equal(f.calls.find(call => call.method === 'session/set_mode')?.params.modeId, 'default')
 })
 
+test('image prompts require an advertised ACP capability and carry the original bytes', async () => {
+  for (const supported of [false, true]) {
+    const c = context(), f = fake()
+    const original = f.client.request.bind(f.client)
+    f.client.request = (method, params, timeout) => method === 'initialize'
+      ? Promise.resolve({ ...initialized, agentCapabilities: { loadSession: true, promptCapabilities: { image: supported } } })
+      : original(method, params, timeout)
+    await runHermesTurn({ ...c.ctx, images: [{ mediaType: 'image/png', data: 'AQID' }] }, f.factory, async () => async () => {})
+    const sent = f.calls.find(call => call.method === 'session/prompt')
+    if (supported) assert.deepEqual(sent?.params.prompt, [{ type: 'text', text: c.ctx.text }, { type: 'image', mimeType: 'image/png', data: 'AQID' }])
+    else { assert.equal(sent, undefined); assert.match(String(c.events.at(-2)?.message), /图片未发送/) }
+  }
+})
+
 test('restricted policies, unsupported model/mode and pre-cancelled turn never launch', async () => {
   for (const override of [{ toolPolicy: 'consult-readonly' }, { toolPolicy: 'review-only' },
-    { model: 'inherited-codex-model' }, { images: [{ mediaType: 'image/png', data: 'x' }] }, { permissionMode: 'bypassPermissions' }, { permissionMode: 'plan' }]) {
+    { model: 'inherited-codex-model' }, { permissionMode: 'bypassPermissions' }, { permissionMode: 'plan' }]) {
     const c = context()
     await runHermesTurn({ ...c.ctx, ...override }, () => { assert.fail('must not launch') })
     assert.equal(c.events.at(-1)?.stopReason, 'error')
@@ -158,11 +172,12 @@ test('cancel without an authoritative native terminal stays unconfirmed and keep
 })
 
 test('native refusal or limits cannot report success; authoritative terminal can release guard', async () => {
-  for (const reason of ['refusal', 'max_tokens', 'max_turn_requests', 'unexpected']) {
+  for (const reason of ['end_turn', 'refusal', 'max_tokens', 'max_turn_requests', 'unexpected']) {
     const c = context(), f = fake(async method => method === 'session/new' ? session : method === 'session/prompt' ? { stopReason: reason } : {})
     let released = false
     await runHermesTurn(c.ctx, f.factory, async () => async () => { released = true })
     assert.equal(c.events.at(-1)?.stopReason, 'error')
+    assert.equal(c.events.at(-2)?.code === 'HERMES_EMPTY_RESPONSE', reason === 'end_turn')
     assert.equal(released, reason !== 'unexpected')
   }
 })

@@ -71,7 +71,7 @@ import {
 import { createBuiltinEngineRegistry } from './engine/builtinEngineAdapters.js'
 import { isEngineId, publicAgentEvent, type EngineId, type EngineImageInput } from './engine/engineContract.js'
 import type { EngineAdapterRegistry } from './engine/engineRegistry.js'
-import { DeepSeekHarnessAdapter, deepSeekHarnessConfigFromEnv } from './engine/deepSeekHarnessAdapter.js'
+import { DeepSeekHarnessAdapter, HarnessEmptyResponseError, deepSeekHarnessConfigFromEnv } from './engine/deepSeekHarnessAdapter.js'
 import { RUNTIME_PROBED_ENGINES, RUNTIME_PROBED_ENGINE_LABELS, type EngineCatalog } from './engine/engineCatalog.js'
 import {
   claudeModelsByProvider,
@@ -295,7 +295,10 @@ export class Session {
       pi: request => this.runEmbeddedTurn(runPiTurn, request.text, request.developerInstructions),
       copilot: request => this.runEmbeddedTurn(runCopilotTurn, request.text, request.developerInstructions, [...request.additionalDirectories]),
       trae: request => this.runTraeTurn(request.text, request.developerInstructions, [...request.additionalDirectories]),
-      zcode: request => this.runZCodeTurn(request.text, request.developerInstructions),
+      zcode: request => {
+        if (request.images?.length) throw new Error('ZCode 需要本轮已校验的附件路径；当前入口无法直接发送图片')
+        return this.runZCodeTurn(request.text, request.developerInstructions)
+      },
       hermes: request => this.runHermesTurn(request.text, request.developerInstructions, request.images),
       antigravity: request => this.runAntigravityTurn(
         request.text,
@@ -588,7 +591,7 @@ export class Session {
       console.error(`[sidecar] turn failed session=${this.id} turn=${turn.turnId}:`, error)
       this.emitTurn({
         type: 'error',
-        code: 'TURN_FAILED',
+        code: error instanceof HarnessEmptyResponseError ? 'DEEPSEEK_HARNESS_EMPTY_RESPONSE' : 'TURN_FAILED',
         message: error instanceof Error ? error.message : String(error),
       })
     } finally {

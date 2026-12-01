@@ -86,6 +86,11 @@ export async function runZCodeReview(ctx: ZCodeTurnContext, launch: typeof spawn
         if (['tool.updated', 'permission.requested', 'turn.failed'].includes(String(event.type))) throw new Error('ZCode 文字评审未完整完成')
         if (event.type === 'turn.completed') {
           if (payload.resultType !== 'success' || payload.toolCallCount !== 0 || typeof payload.response !== 'string') throw new Error('ZCode 评审未成功结束')
+          if (!payload.response.trim()) {
+            ctx.emit({ type: 'error', code: 'ZCODE_EMPTY_RESPONSE', message: 'ZCode 未返回回复正文' })
+            ctx.emit({ type: 'result', usage: {}, stopReason: 'error' })
+            return
+          }
           ctx.emit({ type: 'assistantSnapshot', text: payload.response })
           ctx.emit({ type: 'result', stopReason: 'end_turn', usage: {} })
           return

@@ -10,7 +10,7 @@
 - 目录缓存读取保持只读。管理员主动重新检测时通过 `POST /api/claude-chat/sessions/engine-catalog/refresh` 按需启动 Forge 管理的 Sidecar，再由 SDK 拉起并回收同版本 `dsh` 探测进程；不依赖全局 CLI 或独立常驻服务。旧 GET 路由保留原有目录读取与现存 Sidecar 刷新语义。默认 SDK 握手 90 秒，完整目录最多等待 100 秒，DeepSeek 新建界面最多等待 120 秒，覆盖 Windows 高负载时的冷启动、子进程收尾及目录回传；成功即返回。
 - 内容和工具事件继续映射既有消息流，原生调试数据不越过 Sidecar。关闭界面不取消任务；没有新增自动发送动作。
 
-验证版本为 SDK/dsh `0.2.2-alpha.2`（实验选项），Runtime wire identity 另为 `0.0.1`，不能把包版本与协议版本误作同一字段。原 SDK `0.1.0-rc.6` 无宿主审批入口，`0.2.1-rc.5` 仍缺少此入口，故选择实际可处理审批和提问的精确 alpha 版本；未使用 `--force` 或 `--legacy-peer-deps`。从原 lock 增量解析以保留其他依赖，新 dsh 引入完整原生工具及其依赖，根 ws 因依赖收敛从 8.21.0 到 8.22.1。官方 SDK 仅推送原生落盘步骤消息，不保证逐 Token；图片、非默认权限与咨询/评审/演示仍明确拒绝，不以 native workspace-write 冒充这些安全模式。
+验证版本为 SDK/dsh `0.2.2-alpha.2`（实验选项），Runtime wire identity 另为 `0.0.1`，不能把包版本与协议版本误作同一字段。原 SDK `0.1.0-rc.6` 无宿主审批入口，`0.2.1-rc.5` 仍缺少此入口，故选择实际可处理审批和提问的精确 alpha 版本；未使用 `--force` 或 `--legacy-peer-deps`。从原 lock 增量解析以保留其他依赖，新 dsh 引入完整原生工具及其依赖，根 ws 因依赖收敛从 8.21.0 到 8.22.1。官方 SDK 仅推送原生落盘步骤消息，不保证逐 Token；当前版本通过 SDK 的 SdkPromptContentBlock 传递图片字节和 MIME，实际识图取决于运行时与模型；非默认权限与咨询/评审/演示仍明确拒绝，不以 native workspace-write 冒充这些安全模式。
 
 WorkBuddy 5.6.2 安装目录内确有 `@genie/agent-cli` 和 WorkBuddy 专属 `product.json`。使用产品配置、关闭全部工具进行独立只读 Headless 探测，返回 `Authentication required` 并要求 `/login`；没有要求 clientSecret。证明存在可探测的本地 CLI 登录路径，但不证明桌面账号缓存可直接复用，也不据此开放未验证的 WorkBuddy 引擎。
 

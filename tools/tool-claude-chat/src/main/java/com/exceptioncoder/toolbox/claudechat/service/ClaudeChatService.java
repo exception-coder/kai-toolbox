@@ -1079,6 +1079,8 @@ public class ClaudeChatService {
         var images = loadMessageImages(ctx.sessionId, msg.attachments());
         String effectivePolicy = turnPolicy == null ? ctx.executionPolicy : turnPolicy;
         String attachmentText = attachmentPrompt(ctx.sessionId, ctx.engine, effectivePolicy, msg, !images.isEmpty());
+        // ZCode consumes validated workspace paths through its native Read tool.
+        if ("zcode".equals(ctx.engine) && msg.voice() == null) images = List.of();
         String userText = attachmentText;
         if (multiEngine) {
             userText = multiEngineSessions.turnInput(ctx.sessionId, ctx.cwd, ctx.engine, ctx.sdkSessionId, userText);
@@ -1229,15 +1231,17 @@ public class ClaudeChatService {
     }
 
     String attachmentPrompt(String sessionId, String engine, String policy, ClientMessage.Send msg, boolean hasImages) {
-        if (!"antigravity".equals(engine) || !hasImages) {
+        if (!("antigravity".equals(engine) || "zcode".equals(engine)) || !hasImages) {
             return appendAttachmentHints(msg.text(), msg.attachments(), SessionExecutionPolicy.isReviewOnly(policy));
         }
         String text = msg.text() == null ? "" : msg.text();
         if (!SessionExecutionPolicy.STANDARD.equals(policy)) {
-            return text + "\n\n[附件] 用户上传了以下文件。当前模式无法向 Antigravity 提供图片内容。请说明限制，不要调用文件工具。";
+            return text + "\n\n[附件] 用户上传了以下文件。当前模式无法向此引擎提供图片内容。请说明限制，不要调用文件工具。";
         }
         var paths = attachments.validatedAttachmentPaths(sessionId, imageReferences(msg.attachments()));
-        var prompt = new StringBuilder(text).append("\n\n[附件] 用户上传了以下文件。请使用 read_file 读取本轮所附图片后再分析。读取失败时请说明原因：");
+        String reader = "zcode".equals(engine) ? "Read" : "read_file";
+        var prompt = new StringBuilder(text).append("\n\n[附件] 用户上传了以下文件。请使用 ").append(reader)
+                .append(" 读取本轮所附图片后再分析。读取失败时请说明原因：");
         for (int index = 0; index < paths.size(); index++) {
             prompt.append("\n- ").append(msg.attachments().get(index).name()).append(" → ").append(paths.get(index));
         }
@@ -2524,7 +2528,9 @@ public class ClaudeChatService {
         String resultStopReason = stopReason;
         turnChanges.finish(ctx.sessionId, turnId, stopReason);
         var resultFailure = "interrupted".equals(stopReason) ? null : failure;
-        if (resultFailure != null && "ANTIGRAVITY_EMPTY_RESPONSE".equals(ctx.lastTurnErrorCode)
+        if (resultFailure != null && ctx.lastTurnErrorCode != null
+                && Set.of("ANTIGRAVITY_EMPTY_RESPONSE", "ZCODE_EMPTY_RESPONSE", "HERMES_EMPTY_RESPONSE",
+                        "DEEPSEEK_HARNESS_EMPTY_RESPONSE").contains(ctx.lastTurnErrorCode)
                 && "unknown".equals(resultFailure.category())) {
             resultFailure = new TurnFailure("empty_response", ctx.lastTurnErrorCode);
         }

@@ -120,7 +120,7 @@ export async function probeHermesRuntime(createClient: () => Pick<HermesAcpClien
   try {
     client = createClient()
     const result = await initializeHermes(client)
-    return { engine: 'hermes', status: 'ready', runtimeName: 'Hermes ACP', runtimeVersion: String(record(result.agentInfo).version || ''),
+    return { engine: 'hermes', status: 'ready', imagePrompts: record(record(result.agentCapabilities).promptCapabilities).image === true, runtimeName: 'Hermes ACP', runtimeVersion: String(record(result.agentInfo).version || ''),
       detail: 'ACP 握手兼容；原生账号、模型及后台执行器仍需实际会话验证' }
   } catch (error) {
     return { engine: 'hermes', status: (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'dependencyMissing' : 'incompatible',
@@ -185,7 +185,6 @@ export async function runHermesTurn(ctx: HermesTurnContext,
     if (ctx.signal.aborted) { ctx.emit({ type: 'result', usage: {}, stopReason: 'interrupted' }); return }
     if (ctx.toolPolicy && !['default', 'disabled'].includes(ctx.toolPolicy)) throw new Error('Hermes 不支持此受限会话策略')
     if (ctx.model) throw new Error('Hermes 首版跟随原生模型配置；不接受 Forge 模型覆盖')
-    if (ctx.images?.length) throw new Error('Hermes 首版未接入图片输入，拒绝静默忽略附件')
     const mode = ({ default: 'default', acceptEdits: 'accept_edits' } as Record<string, string>)[ctx.permissionMode]
     if (!mode) throw new Error('Hermes 首版仅支持原生审批与接受工作区编辑，不映射不等价的规划或完全访问权限')
     const prompt = [ctx.developerInstructions, ctx.text].filter(Boolean).join('\n\n')
@@ -224,7 +223,10 @@ export async function runHermesTurn(ctx: HermesTurnContext,
       const once = options.find(option => option.kind === 'allow_once' && typeof option.optionId === 'string')
       return once ? { outcome: { outcome: 'selected', optionId: once.optionId } } : denied
     })
-    await initializeHermes(client)
+    const initialized = await initializeHermes(client)
+    if (ctx.images?.length && record(record(initialized.agentCapabilities).promptCapabilities).image !== true) {
+      throw new Error('当前 Hermes ACP 未声明图片输入能力；图片未发送')
+    }
     const session = await client.request(nativeId ? 'session/load' : 'session/new', { cwd: ctx.cwd, mcpServers: [], ...(nativeId ? { sessionId: nativeId } : {}) })
     if (!nativeId) {
       if (typeof session.sessionId !== 'string' || !session.sessionId.trim()) throw new Error('Hermes 未返回原生会话身份')
@@ -240,11 +242,14 @@ export async function runHermesTurn(ctx: HermesTurnContext,
     if (controller.signal.aborted) { ctx.emit({ type: 'result', usage: {}, stopReason: 'interrupted' }); return }
     prompting = true
     const result = await Promise.race([client.request('session/prompt', { sessionId: nativeId,
-      prompt: [{ type: 'text', text: prompt }] }, TURN_TIMEOUT), cancellation])
+      prompt: [{ type: 'text', text: prompt }, ...(ctx.images ?? []).map(image => ({ type: 'image', mimeType: image.mediaType, data: image.data }))] }, TURN_TIMEOUT), cancellation])
     if (!['end_turn', 'cancelled', 'max_tokens', 'max_turn_requests', 'refusal'].includes(String(result.stopReason))) throw new Error('Hermes 未返回可信轮次终态')
     terminal = true
     if (result.stopReason === 'cancelled') ctx.emit({ type: 'result', usage: {}, stopReason: 'interrupted' })
-    else if (result.stopReason !== 'end_turn' || !text.trim()) throw new Error(`Hermes 未完整完成（${String(result.stopReason)}）`)
+    else if (result.stopReason === 'end_turn' && !text.trim()) {
+      ctx.emit({ type: 'error', code: 'HERMES_EMPTY_RESPONSE', message: 'Hermes 未返回回复正文' })
+      ctx.emit({ type: 'result', usage: {}, stopReason: 'error' })
+    } else if (result.stopReason !== 'end_turn') throw new Error(`Hermes 未完整完成（${String(result.stopReason)}）`)
     else {
       // Hermes gateway may return cumulative session counters; do not count them as this turn's usage.
       ctx.emit({ type: 'assistantSnapshot', text })

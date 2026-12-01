@@ -4,8 +4,18 @@ type Result = Extract<ChatItem, { kind: 'result' }>
 
 export const FAILURE_LABELS: Record<TurnFailure['category'], string> = {
   quota: '额度或限流', context: '上下文超限', authentication: '鉴权失效', network: '服务或网络异常',
-  empty_response: 'Antigravity 未返回回复正文',
+  empty_response: '引擎未返回回复正文',
   request: '请求或工具错误', refusal: '请求被拒绝', limit: '达到执行上限', incomplete: '未确认完成', unknown: '原因待核对',
+}
+
+export function failureLabel(failure: TurnFailure): string {
+  if (failure.category === 'empty_response') {
+    const engines: Record<string, string> = { ANTIGRAVITY_EMPTY_RESPONSE: 'Antigravity', ZCODE_EMPTY_RESPONSE: 'ZCode',
+      HERMES_EMPTY_RESPONSE: 'Hermes', DEEPSEEK_HARNESS_EMPTY_RESPONSE: 'DeepSeek Harness' }
+    const engine = engines[failure.code ?? '']
+    if (engine) return engine + ' 未返回回复正文'
+  }
+  return FAILURE_LABELS[failure.category] ?? FAILURE_LABELS.unknown
 }
 
 /** Old transcripts may lack native error codes. Do not infer a cause from assistant prose. */
@@ -24,7 +34,7 @@ export function turnResultLabel(item: Result): string {
   if (item.stopReason === 'task_incomplete') return '原任务未完成'
   if (item.stopReason === 'outcome_unknown') return '原任务待核对'
   const failure = resultFailure(item)
-  if (failure) return `此轮未完成 · ${FAILURE_LABELS[failure.category]}`
+  if (failure) return `此轮未完成 · ${failureLabel(failure)}`
   if (['interrupted', 'cancelled', 'user_cancelled'].includes(item.stopReason)) return '此轮已中断'
   if (item.stopReason === 'user_paused') return '此轮已暂停'
   if (item.stopReason === 'admission_rejected') return '未开始 · 会话忙'
@@ -44,6 +54,6 @@ export function latestSettledResult(items: ChatItem[]): Result | null {
 /** 运行状态与上一轮结果分离；重连不把已失败轮次重新标为运行。 */
 export function restoredTurnFailureMessage(status: string | undefined, failure?: TurnFailure | null): string | null {
   if (status === 'RUNNING' || !failure) return null
-  const label = FAILURE_LABELS[failure.category] ?? FAILURE_LABELS.unknown
+  const label = failureLabel(failure)
   return `上一轮未完成：${label}。请核对上一条消息及会话状态，修正问题后可重新发送。`
 }

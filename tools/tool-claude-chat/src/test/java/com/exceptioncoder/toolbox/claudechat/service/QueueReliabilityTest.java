@@ -581,6 +581,9 @@ class QueueReliabilityTest {
                 .contains("read_file", "verified-path").doesNotContain("untrusted-path", "已直接提供");
         assertThat(chat.attachmentPrompt("s", "antigravity", "review-only", msg, true))
                 .contains("不要调用文件工具").doesNotContain("read_file", "verified-path", "untrusted-path");
+        assertThat(chat.attachmentPrompt("s", "zcode", "standard", msg, true))
+                .contains("Read", "verified-path").doesNotContain("untrusted-path", "已直接提供");
+        assertThat(chat.attachmentPrompt("s", "zcode", "review-only", msg, true)).doesNotContain("verified-path", "Read");
         assertThat(chat.attachmentPrompt("s", "codex", "standard", msg, true)).contains("图片内容已直接提供");
     }
 

@@ -102,8 +102,8 @@ export function parseZCodeLine(line: string): { sessionId?: string; final?: stri
 }
 
 export async function runZCodeTurn(ctx: ZCodeTurnContext, launch: typeof spawn = spawn): Promise<void> {
-  const fail = (message: string) => {
-    ctx.emit({ type: 'error', code: 'ZCODE_QUERY_FAILED', message })
+  const fail = (message: string, code = 'ZCODE_QUERY_FAILED') => {
+    ctx.emit({ type: 'error', code, message })
     ctx.emit({ type: 'result', usage: {}, stopReason: 'error' })
   }
   if (ctx.signal.aborted) { ctx.emit({ type: 'result', usage: {}, stopReason: 'interrupted' }); return }
@@ -180,7 +180,9 @@ export async function runZCodeTurn(ctx: ZCodeTurnContext, launch: typeof spawn =
   ctx.signal.removeEventListener('abort', abort)
   consume(buffer)
   if (ctx.signal.aborted || nativeInterrupted) ctx.emit({ type: 'result', usage: {}, stopReason: 'interrupted' })
-  else if (outcome.error || outcome.code !== 0 || failure || !finalText?.trim() || !nativeId) {
+  else if (!timedOut && !outcome.error && outcome.code === 0 && !failure && nativeId && finalText !== undefined && !finalText.trim()) {
+    fail('ZCode 未返回回复正文', 'ZCODE_EMPTY_RESPONSE')
+  } else if (outcome.error || outcome.code !== 0 || failure || !finalText?.trim() || !nativeId) {
     fail(timedOut ? 'ZCode 执行超过 15 分钟；已请求终止，未报告成功'
       : failure || `ZCode 未完整完成（退出码 ${outcome.code ?? 'unknown'}）；请检查原生 CLI 登录、模型配置与运行日志`)
   } else {

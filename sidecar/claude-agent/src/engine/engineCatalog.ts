@@ -119,7 +119,7 @@ export class EngineCatalog {
     const deepSeekDescriptor = deepSeek.adapter?.descriptor ?? {
       id: 'deepseekHarness' as const,
       displayName: 'DeepSeek Harness',
-      capabilities: new Set<EngineCapability>(['resume', 'interrupt', 'runtimeState', 'subagents']),
+      capabilities: new Set<EngineCapability>(['resume', 'interrupt', 'runtimeState', 'subagents', 'attachments']),
       availability: 'experimental' as const,
     }
     await deepSeek.adapter?.dispose()
@@ -132,7 +132,8 @@ export class EngineCatalog {
     return {
       id: descriptor.id,
       displayName: descriptor.displayName,
-      capabilities: [...descriptor.capabilities],
+      capabilities: [...descriptor.capabilities].filter(capability =>
+        capability !== 'attachments' || descriptor.id !== 'hermes' || probe.imagePrompts === true),
       availability: descriptor.availability,
       selectable: probe.status === 'ready',
       probe,

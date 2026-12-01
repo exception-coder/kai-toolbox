@@ -21,6 +21,12 @@ it.each(['quota', 'context', 'authentication', 'network', 'request', 'refusal', 
     expect(callbacks.onContinue).not.toHaveBeenCalled()
   })
 
+it.each([['HERMES', 'Hermes'], ['ZCODE', 'ZCode'], ['DEEPSEEK_HARNESS', 'DeepSeek Harness'], ['ANTIGRAVITY', 'Antigravity']])(
+  '%s empty reply names its engine', (prefix, label) => {
+    expect(turnResultLabel({ ...result('empty_response'), failure: { category: 'empty_response', code: prefix + '_EMPTY_RESPONSE' } }))
+      .toContain(label + ' 未返回回复正文')
+  })
+
 it('compaction is advertised by engine and writes only a draft, never sends', () => {
   const callbacks = actions()
   const view = render(<TurnFailureRecovery item={result('context')} actions={{ ...callbacks, canCompact: false }} />)

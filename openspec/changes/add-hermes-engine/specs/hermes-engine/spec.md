@@ -11,8 +11,12 @@ Forge SHALL expose Hermes as experimental only after its own ACP initialization 
 Forge SHALL map only verified permission modes and load only its bound native session.
 
 #### Scenario: Unsupported request
-- **WHEN** restricted policy, model override or image input is requested
+- **WHEN** unsupported policy, model override or image input without the ACP image prompt capability is requested
 - **THEN** no native prompt starts and the unsupported capability is reported
+
+#### Scenario: Supported image input
+- **WHEN** the ACP handshake advertises image prompts and a turn includes images
+- **THEN** Forge sends the original bytes and MIME types alongside text in the same prompt
 
 #### Scenario: Missing original session
 - **WHEN** session/load fails

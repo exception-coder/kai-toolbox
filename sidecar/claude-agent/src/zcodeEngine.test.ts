@@ -64,6 +64,13 @@ test('routes streaming, tool lifecycle and final result through existing Forge e
   assert.equal(captured.args?.includes('--continue'), false)
 })
 
+test('an empty final reply preserves its specific failure code', async () => {
+  const ctx = context()
+  await runZCodeTurn(ctx, launcher(['{"type":"result","sessionId":"sess_1","response":"  "}']))
+  assert.equal(ctx.events.at(-2)?.code, 'ZCODE_EMPTY_RESPONSE')
+  assert.equal(ctx.events.at(-1)?.stopReason, 'error')
+})
+
 test('zero exit without final result and malformed JSONL cannot report success', async () => {
   for (const lines of [['{"type":"model.streaming","sessionId":"sess_1","payload":{"kind":"text_delta","delta":"partial"}}'], ['not-json'], ['{"type":"result","response":"missing identity"}']]) {
     const ctx = context()
