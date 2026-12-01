@@ -17,12 +17,24 @@ public class ConsultBackendAdminController {
     private final ConsultBackendAuth auth;
     private final ObjectMapper mapper;
     private final ConsultAnalysisImages images;
+    private final ConsultAnalysisService analysis;
 
-    public ConsultBackendAdminController(ConsultBackendAuth auth, ObjectMapper mapper, ConsultAnalysisImages images) {
+    public ConsultBackendAdminController(ConsultBackendAuth auth, ObjectMapper mapper, ConsultAnalysisImages images,
+                                         ConsultAnalysisService analysis) {
         this.images = images;
+        this.analysis = analysis;
         this.auth = auth; this.mapper = mapper.copy().enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
         this.mapper.disable(com.fasterxml.jackson.databind.MapperFeature.ALLOW_COERCION_OF_SCALARS);
         this.mapper.enable(com.fasterxml.jackson.core.JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
+    }
+
+    public record VerifiedSessionRecovery(String threadId, String outcome, String evidenceRef) {}
+
+    @PostMapping("/{id}/tasks/{taskId}/recover-session")
+    public Map<String, Boolean> recoverSession(@PathVariable String id, @PathVariable String taskId,
+                                               @RequestBody VerifiedSessionRecovery request) {
+        analysis.releaseVerifiedSession(id, taskId, request.threadId(), request.outcome(), request.evidenceRef());
+        return Map.of("released", true);
     }
 
     @GetMapping("/image-storage")

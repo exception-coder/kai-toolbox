@@ -1385,6 +1385,8 @@ flowchart LR
     SOURCE --> BOUND["共用只读资源绑定<br/>IT 客服 API 查 UAT 数据库"]
     AGENT --> BOUND
     AGENT --> CHECK["分析 图片回执 候选校验<br/>明确未知和信息缺口"]
+    AGENT --> OCCUPANCY["连续会话占用<br/>未发送或已停止可释放，未知终态待核对"]
+    ADMIN --> OCCUPANCY
     CHECK --> APP
     APP --> HUMAN["FLEX按需回复与业务结果<br/>调用方保存 人工确认发送"]
     REPLAY["SDK 私有案例回放<br/>原请求恢复 人工核对"] --> AUTH

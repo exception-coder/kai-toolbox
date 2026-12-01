@@ -3,6 +3,20 @@
 
 ## ADDED Requirements
 
+### Requirement: 连续会话确认未发送后的恢复
+
+当原生执行器确认本轮尚未发送且失败已收口时，Forge SHALL 只释放本轮任务占用，保留原线程及失败记录。状态未知时 SHALL 继续拒绝重放，并向同应用返回占用任务 ID。Forge 管理员可凭已核实的未发送或已停止结论、原线程及证据引用，释放仍由该失败任务持有的占用。
+
+#### Scenario: 线程准备失败
+
+- **WHEN** 原生线程恢复报错，执行器确认尚未发出轮次
+- **THEN** Forge 记录准备失败并提示人工重试，后续请求可继续使用原线程
+
+#### Scenario: 旧占用由管理员核对后释放
+
+- **WHEN** 管理员提交证据引用、原线程和未发送或已停止的核对结论
+- **THEN** Forge 核对应用、线程和占用任务一致后释放，保留原失败任务并记录操作者
+
 ### Requirement: Scoped persistent user conversation
 服务 SHALL 将可选 externalUserId 与认证 clientId、授权 tenantId 共同绑定稳定 Codex 会话，不接受调用方提供原生 thread 身份。省略参数保持无状态分析。
 

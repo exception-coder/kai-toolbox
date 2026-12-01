@@ -40,6 +40,12 @@ const task = await client.submit(input);
 
 账号目录和模型在首次创建时固化；改变默认账号或授权系统范围会明确失败，不偷偷换线程。恢复失败、断线终态未知或持久化线程身份失败时保留执行占用，须由维护者核对原始 thread/任务终态；本版本不提供强制解锁或自动重放接口。已归档/删除的原生线程不能自动当作新线程继续。
 
+## 连续会话占用恢复
+
+会话准备阶段失败且执行器确认本轮尚未发送时，Forge 释放本任务占用。任务返回 `EXTERNAL_SESSION_WRITER_BUSY` 或 `EXTERNAL_SESSION_PREPARE_FAILED`，附 `manualRetryAllowed: true`。处理原线程的占用或准备错误后，可人工使用新请求号提交一次。未知终态的 409 回执通过 `details.blockingTaskId` 指出占用任务。
+
+旧任务仍占用时，维护人员可先对照 Sidecar 日志与原生线程记录确认本轮未发送或已停止，再以 Forge 管理员身份调用 `POST /api/fore-consult/backend-clients/{clientId}/tasks/{taskId}/recover-session`。请求包含 `threadId`、`outcome`（`NOT_STARTED` 或 `STOPPED`）和用于关联核对记录的 `evidenceRef`。此入口记录维护人员的核对结论，校验仍由该终态失败任务占用的同一原生线程，然后仅释放该任务的占用。保留原任务与上下文，ITCS 应在收到释放确认后才发起一次人工重试。已完成或仍无法核实的原生轮次不适用此入口。
+
 ## 系统提示词为什么每轮仍装配
 
 平台在每次 start/resume 时通过 `developerInstructions` 提供版本化固定规则，消息正文只含当轮资料。固定规则负责理解新问题、简短追问、纠正、解决反馈和闲聊；用户附言不能覆盖它。

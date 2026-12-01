@@ -227,6 +227,7 @@ public class AgentOneShotService implements AgentOneShotRunner {
             Throwable cause = e.getCause() != null ? e.getCause() : e;
             span.fail(cause.getMessage(), cause);
             if (cause instanceof ConversationTurnStoppedException stopped) throw stopped;
+            if (cause instanceof ConversationNotStartedException notStarted) throw notStarted;
             throw new RuntimeException(cause.getMessage(), cause);
         } finally {
             calls.remove(id);
@@ -306,7 +307,10 @@ public class AgentOneShotService implements AgentOneShotRunner {
                 call.text.append(node.path("text").asText(""));
             }
             case "result" -> {
-                if (call.onThreadId != null && call.error == null && "interrupted".equals(node.path("stopReason").asText())) {
+                if (call.onThreadId != null && call.error == null && "not_started".equals(node.path("stopReason").asText())) {
+                    call.future.completeExceptionally(new ConversationNotStartedException(
+                            "CODEX_THREAD_WRITER_BUSY".equals(node.path("code").asText())));
+                } else if (call.onThreadId != null && call.error == null && "interrupted".equals(node.path("stopReason").asText())) {
                     call.future.completeExceptionally(new ConversationTurnStoppedException());
                 } else if (call.managed && (call.error != null || !"end_turn".equals(node.path("stopReason").asText()))) {
                     call.future.completeExceptionally(new IllegalStateException("受管分析引擎未正常完成"));

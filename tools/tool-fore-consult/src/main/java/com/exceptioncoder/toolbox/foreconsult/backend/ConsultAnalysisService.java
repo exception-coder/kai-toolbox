@@ -166,6 +166,29 @@ public class ConsultAnalysisService {
         return new DirectResult(task.requestId(), task.result());
     }
 
+    synchronized void releaseVerifiedSession(String clientId, String taskId, String threadId, String outcome, String evidenceRef) {
+        String actor = auth.administrator();
+        ConsultBackendAuth.identifier(threadId, "threadId");
+        ConsultBackendAuth.identifier(evidenceRef, "evidenceRef");
+        if (!"NOT_STARTED".equals(outcome) && !"STOPPED".equals(outcome)) {
+            throw ConsultBackendException.invalid("原生轮次必须已核实未发送或已停止");
+        }
+        var task = store.task(taskId).filter(candidate -> clientId.equals(candidate.clientId()))
+                .orElseThrow(() -> new ConsultBackendException(404, "TASK_NOT_FOUND", "任务不存在或不属于该应用", false));
+        if (!"FAILED".equals(task.status()) || !"EXTERNAL_SESSION_UNCERTAIN".equals(task.errorCode()) || running.containsKey(taskId)) {
+            throw new ConsultBackendException(409, "EXTERNAL_SESSION_RECOVERY_CONFLICT", "任务状态不允许释放会话", false);
+        }
+        var input = parse(task.input());
+        var session = store.findExternalSession(clientId, input.tenantId(), input.externalUserId())
+                .filter(value -> taskId.equals(value.activeTaskId()) && threadId.equals(value.threadId()))
+                .orElseThrow(() -> new ConsultBackendException(409, "EXTERNAL_SESSION_RECOVERY_CONFLICT", "线程或占用任务已变化", false));
+        if (!store.releaseStoppedExternalSession(session.id(), taskId)) {
+            throw new ConsultBackendException(409, "EXTERNAL_SESSION_RECOVERY_CONFLICT", "任务已不再占用会话", false);
+        }
+        LOG.info("Consult external session manually reconciled task={} thread={} operator={} outcome={} evidenceRef={}",
+                taskId, threadId, actor, outcome, evidenceRef);
+    }
+
     public synchronized TaskView submit(ConsultBackendStore.Client client, String raw) {
         var input = parse(raw);
         authorize(client, input);
@@ -182,9 +205,11 @@ public class ConsultAnalysisService {
             if (store.externalUserPending(client.id(), input)) {
                 throw new ConsultBackendException(409, "EXTERNAL_SESSION_BUSY", "该用户已有进行中任务，请先查询原任务", true);
             }
-            if (store.findExternalSession(client.id(), input.tenantId(), input.externalUserId())
-                    .map(session -> session.activeTaskId() != null).orElse(false)) {
-                throw new ConsultBackendException(409, "EXTERNAL_SESSION_UNCERTAIN", "原生会话仍有结果待核对的任务，禁止自动重放", false);
+            var blockingTask = store.findExternalSession(client.id(), input.tenantId(), input.externalUserId())
+                    .map(ConsultBackendStore.ExternalSession::activeTaskId);
+            if (blockingTask.isPresent()) {
+                throw new ConsultBackendException(409, "EXTERNAL_SESSION_UNCERTAIN", "原生会话仍有结果待核对的任务，禁止自动重放", false,
+                        Map.of("blockingTaskId", blockingTask.get(), "reason", "NATIVE_TURN_OUTCOME_UNCONFIRMED"));
             }
         }
         // Existing request IDs are resolved above against the original caller input, before applying a new default.
@@ -346,6 +371,9 @@ public class ConsultAnalysisService {
             if (code != null) {
                 error = new java.util.LinkedHashMap<>(Map.of("code", code, "message", message(code),
                         "retryable", List.of("ANALYSIS_FAILED", "ANALYSIS_TIMEOUT", "EXECUTION_INTERRUPTED", "ANALYSIS_NOT_CONFIGURED").contains(code)));
+                if ("EXTERNAL_SESSION_WRITER_BUSY".equals(code) || "EXTERNAL_SESSION_PREPARE_FAILED".equals(code)) {
+                    error.put("manualRetryAllowed", true);
+                }
                 if (parts.length == 3) {
                     error.put("validationReason", parts[1]);
                     error.put("validationField", parts[2]);
@@ -364,6 +392,8 @@ public class ConsultAnalysisService {
     private static String message(String code) {
         return switch (code) {
             case "EXTERNAL_SESSION_UNCERTAIN" -> "原生执行或线程身份未确认，请核对原任务与线程，不要自动重发";
+            case "EXTERNAL_SESSION_WRITER_BUSY" -> "原生会话被其他连接占用，本轮未发送；释放该连接后可手动重试";
+            case "EXTERNAL_SESSION_PREPARE_FAILED" -> "原生会话准备失败，本轮未发送；请核对原线程后手动重试";
             case "EXTERNAL_SESSION_ACCOUNT_CHANGED" -> "咨询默认账号已变化，原生历史未跨账号续接";
             case "EXTERNAL_SESSION_SCOPE_CHANGED" -> "应用授权系统已变化，历史上下文需核对后再使用";
             case "ANALYSIS_TIMEOUT" -> "分析超时，问题已保留；重试须使用新 requestId";

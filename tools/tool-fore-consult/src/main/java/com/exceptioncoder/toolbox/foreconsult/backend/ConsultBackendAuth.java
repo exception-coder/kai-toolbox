@@ -86,7 +86,7 @@ public class ConsultBackendAuth {
         if (!enabled || !authEnabled) throw new ConsultBackendException(503, "INTEGRATION_DISABLED", "业务咨询后端接入尚未启用", true);
     }
 
-    private String administrator() {
+    String administrator() {
         if (!authEnabled) throw new ConsultBackendException(503, "INTEGRATION_DISABLED", "应用授权管理要求开启平台认证", false);
         return AuthContext.current().filter(p -> p.hasAnyRole("ADMIN"))
                 .map(p -> String.valueOf(p.userId())).orElseThrow(() -> new ConsultBackendException(403, "ADMIN_REQUIRED", "仅管理员可管理应用凭据", false));

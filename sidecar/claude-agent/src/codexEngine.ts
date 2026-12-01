@@ -580,7 +580,7 @@ export async function runCodexTurn(ctx: CodexTurnCtx, runNative = runCodexAppSer
           message: mcpInitializationRetryMessage(initializationMessage),
         })
       },
-      { maxWriterRetries: THREAD_WRITER_MAX_RETRIES, signal: ctx.signal },
+      { maxWriterRetries: ctx.strictThreadContinuity ? 1 : THREAD_WRITER_MAX_RETRIES, signal: ctx.signal },
     )
     if (voice) await runNative(appServerOptions)
     else await runAppServer(appServerOptions)
@@ -605,6 +605,12 @@ export async function runCodexTurn(ctx: CodexTurnCtx, runNative = runCodexAppSer
     if (error instanceof CodexResidentRotationTimeout) {
       ctx.emit({ type: 'error', code: 'CODEX_RESIDENT_WAIT_TIMEOUT', message: error.message })
       ctx.emit({ type: 'result', usage: {}, stopReason: 'admission_rejected', queueReleaseSafe: false })
+      return
+    }
+    if (ctx.strictThreadContinuity && error instanceof CodexAppServerTurnError && error.retrySafe) {
+      const writerBusy = isRetryableThreadWriterConflict(error)
+      ctx.emit({ type: 'result', usage: {}, stopReason: 'not_started',
+        code: writerBusy ? 'CODEX_THREAD_WRITER_BUSY' : 'CODEX_SESSION_PREPARE_FAILED' })
       return
     }
     if (emitCodexThreadWriterConflict(error, ctx.emit)) return

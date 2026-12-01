@@ -86,7 +86,7 @@ class ConsultBackendIntegrationTest {
         credential = auth.create(new ConsultBackendAuth.GrantRequest("yoooni-agent", "tenant-a", List.of("erp"), System.currentTimeMillis() + 86400000));
         AuthContext.clear();
         principal = store.client(credential.clientId()).orElseThrow();
-        mvc = MockMvcBuilders.standaloneSetup(new ConsultBackendController(auth, service, images), new ConsultBackendAdminController(auth, mapper, images))
+        mvc = MockMvcBuilders.standaloneSetup(new ConsultBackendController(auth, service, images), new ConsultBackendAdminController(auth, mapper, images, service))
                 .setControllerAdvice(new ConsultBackendErrors()).addInterceptors(new RequireAuthInterceptor()).build();
     }
 
@@ -244,8 +244,20 @@ class ConsultBackendIntegrationTest {
         assertThat(service.get(principal, first.taskId()).status()).isEqualTo("FAILED");
         service.recover();
         assertThatThrownBy(() -> service.submit(principal, externalInput("external-103", "user-a")))
-                .isInstanceOfSatisfying(ConsultBackendException.class, e -> assertThat(e.code()).isEqualTo("EXTERNAL_SESSION_UNCERTAIN"));
+                .isInstanceOfSatisfying(ConsultBackendException.class, e -> {
+                    assertThat(e.code()).isEqualTo("EXTERNAL_SESSION_UNCERTAIN");
+                    assertThat(e.details()).containsEntry("blockingTaskId", first.taskId());
+                });
         verify(runner, times(1)).runConversation(any(), anyString(), any(), anyList(), any());
+        assertThatThrownBy(() -> service.releaseVerifiedSession(principal.id(), first.taskId(), "native-unknown",
+                "NOT_STARTED", "evidence-01")).isInstanceOf(ConsultBackendException.class);
+        admin();
+        assertThatThrownBy(() -> service.releaseVerifiedSession(principal.id(), first.taskId(), "another-thread",
+                "NOT_STARTED", "evidence-01")).hasMessageContaining("线程或占用任务已变化");
+        service.releaseVerifiedSession(principal.id(), first.taskId(), "native-unknown", "NOT_STARTED", "evidence-01");
+        AuthContext.clear();
+        assertThat(store.findExternalSession(principal.id(), principal.tenantId(), "user-a").orElseThrow().activeTaskId()).isNull();
+        assertThat(service.get(principal, first.taskId()).status()).isEqualTo("FAILED");
         org.mockito.Mockito.doAnswer(call -> {
             ((java.util.function.Consumer<String>) call.getArgument(4)).accept("native-stopped");
             throw new AgentOneShotRunner.ConversationTurnStoppedException();
@@ -256,6 +268,23 @@ class ConsultBackendIntegrationTest {
         assertThat(session.activeTaskId()).isNull();
         assertThat(session.threadId()).isEqualTo("native-stopped");
         assertThat(service.submit(principal, externalInput("external-105", "user-b")).status()).isEqualTo("QUEUED");
+    }
+
+    @Test void externalPreparationFailureReleasesOnlyItsOwnOccupancy() throws Exception {
+        when(runner.runConversation(any(), anyString(), any(), anyList(), any())).thenAnswer(call -> {
+            ((java.util.function.Consumer<String>) call.getArgument(4)).accept("native-before-send");
+            throw new AgentOneShotRunner.ConversationNotStartedException(true);
+        });
+        var first = service.submit(principal, externalInput("preparation-01", "user-a"));
+        service.recover(); service.tick(); awaitTerminal(first.taskId());
+        var failed = service.get(principal, first.taskId());
+        assertThat(failed.status()).isEqualTo("FAILED");
+        assertThat(failed.error()).containsEntry("code", "EXTERNAL_SESSION_WRITER_BUSY")
+                .containsEntry("retryable", false).containsEntry("manualRetryAllowed", true);
+        var session = store.findExternalSession(principal.id(), principal.tenantId(), "user-a").orElseThrow();
+        assertThat(session.activeTaskId()).isNull();
+        assertThat(session.threadId()).isEqualTo("native-before-send");
+        assertThat(service.submit(principal, externalInput("preparation-02", "user-a")).status()).isEqualTo("QUEUED");
     }
 
     @Test void externalActionsSeparateChatterFromHandoffAndRejectContradictoryResponses() throws Exception {
@@ -607,7 +636,7 @@ class ConsultBackendIntegrationTest {
         var tokens = mock(com.exceptioncoder.toolbox.common.auth.service.TokenService.class);
         when(jwt.parse(anyString())).thenThrow(com.exceptioncoder.toolbox.common.auth.AuthException.tokenInvalid());
         var filter = new com.exceptioncoder.toolbox.common.auth.web.JwtAuthFilter(jwt, tokens, properties, mapper);
-        var protectedMvc = MockMvcBuilders.standaloneSetup(new ConsultBackendController(auth, service, images), new ConsultBackendAdminController(auth, mapper, images))
+        var protectedMvc = MockMvcBuilders.standaloneSetup(new ConsultBackendController(auth, service, images), new ConsultBackendAdminController(auth, mapper, images, service))
                 .setControllerAdvice(new ConsultBackendErrors()).addFilters(filter).addInterceptors(new RequireAuthInterceptor()).build();
         String bearer = "Bearer " + token();
         protectedMvc.perform(post("/api/fore-consult/v1/analysis-tasks").header("Authorization", bearer)

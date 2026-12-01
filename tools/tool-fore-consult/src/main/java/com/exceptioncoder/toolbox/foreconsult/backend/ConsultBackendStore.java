@@ -68,9 +68,9 @@ public class ConsultBackendStore {
         }
     }
 
-    public void releaseStoppedExternalSession(String sessionId, String taskId) {
-        jdbc.update("UPDATE consult_external_session SET active_task_id = NULL WHERE session_id = ? AND active_task_id = ?",
-                sessionId, taskId);
+    public boolean releaseStoppedExternalSession(String sessionId, String taskId) {
+        return jdbc.update("UPDATE consult_external_session SET active_task_id = NULL WHERE session_id = ? AND active_task_id = ?",
+                sessionId, taskId) == 1;
     }
 
     public boolean externalUserPending(String clientId, ConsultAnalysisInput input) {

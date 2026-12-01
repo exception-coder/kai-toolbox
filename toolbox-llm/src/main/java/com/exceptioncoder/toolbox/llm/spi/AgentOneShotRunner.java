@@ -104,6 +104,17 @@ public interface AgentOneShotRunner {
         public ConversationTurnStoppedException() { super("原生会话已确认中断，未返回有效答案"); }
     }
 
+    final class ConversationNotStartedException extends RuntimeException {
+        private final boolean writerBusy;
+
+        public ConversationNotStartedException(boolean writerBusy) {
+            super("原生会话在发送本轮前准备失败");
+            this.writerBusy = writerBusy;
+        }
+
+        public boolean writerBusy() { return writerBusy; }
+    }
+
     /** Native thread identity must be persisted before accepting later turns. No stateless fallback. */
     default String runConversation(ExecutionRequest request, String executionId, Conversation conversation,
             List<ImageInput> images, Consumer<String> onThreadId) {

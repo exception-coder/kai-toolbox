@@ -236,6 +236,10 @@ public class ConsultAnalysisModel {
                     } catch (AgentOneShotRunner.ConversationTurnStoppedException stopped) {
                         store.releaseStoppedExternalSession(session.id(), taskId);
                         throw stopped;
+                    } catch (AgentOneShotRunner.ConversationNotStartedException notStarted) {
+                        store.releaseStoppedExternalSession(session.id(), taskId);
+                        throw new ConsultBackendException(409, notStarted.writerBusy() ? "EXTERNAL_SESSION_WRITER_BUSY"
+                                : "EXTERNAL_SESSION_PREPARE_FAILED", "原生会话尚未发送本轮，请处理会话准备异常后重试", false);
                     } catch (RuntimeException unconfirmed) {
                         throw new ConsultBackendException(409, "EXTERNAL_SESSION_UNCERTAIN", "原生执行或会话身份未确认，请核对原任务与线程，不要自动重发", false);
                     }

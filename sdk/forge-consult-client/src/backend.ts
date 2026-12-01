@@ -80,7 +80,7 @@ export interface AnalysisTask {
   conversationId: string | null;
   status: 'QUEUED' | 'RUNNING' | 'CANCEL_REQUESTED' | 'SUCCEEDED' | 'NEEDS_INFORMATION' | 'FAILED' | 'CANCELLED' | 'TIMED_OUT' | 'INTERRUPTED';
   result: AnalysisResult | null;
-  error: { code: string; message: string; retryable: boolean; validationReason?: string; validationField?: string } | null;
+  error: { code: string; message: string; retryable: boolean; manualRetryAllowed?: boolean; validationReason?: string; validationField?: string } | null;
   createdAt: number;
   startedAt: number | null;
   finishedAt: number | null;
