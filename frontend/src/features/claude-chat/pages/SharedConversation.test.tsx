@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
+import { saveDrafts } from '../lib/draftPref'
 import { readWorkbenchTheme, setWorkbenchTheme } from '../lib/workbenchTheme'
 import { SharedConversation } from './SharedConversation'
 
@@ -12,7 +13,7 @@ vi.mock('../sessionSharingApi', async importOriginal => ({
   getSharedSession: async (id: string) => ({ id, title: '共享测试会话', projectName: '协作主工程', collaborate: true }),
 }))
 
-afterEach(() => { cleanup(); runtime.chat = null; localStorage.clear(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); runtime.chat = null; saveDrafts({}); localStorage.clear(); vi.unstubAllGlobals() })
 
 it.each([null, 'tokyo-night'] as const)('only overrides global appearance for a saved theme (%s)', async (savedTheme) => {
   if (savedTheme) setWorkbenchTheme(savedTheme)
@@ -57,7 +58,7 @@ it('leaves Shift+Enter, IME confirmation and touch keyboard Enter to the editor'
   expect(fireEvent.keyDown(input, { key: 'Enter', shiftKey: true })).toBe(true)
   expect(fireEvent.keyDown(input, { key: 'Enter', isComposing: true })).toBe(true)
   expect(fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 })).toBe(true)
-  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })))
+  vi.stubGlobal('matchMedia', vi.fn(query => ({ matches: query === '(pointer: coarse)', addEventListener: vi.fn(), removeEventListener: vi.fn() })))
   expect(fireEvent.keyDown(input, { key: 'Enter' })).toBe(true)
   expect(send).not.toHaveBeenCalled()
   expect(enqueue).not.toHaveBeenCalled()
@@ -84,16 +85,47 @@ it('queues follow-up while background agents outlive the main reply', async () =
   expect(input).toHaveValue('')
 })
 
-async function renderComposer(running: boolean, background = false) {
+it.each([false, true])('accepts shared predictions as a draft only (mobile=%s)', async mobile => {
+  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: mobile, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
+  const { input, send, enqueue, dismiss } = await renderComposer(false, false, '复核这份报告')
+  expect(input).toHaveValue('')
+  expect(screen.getByRole('button', { name: '发送' })).toBeDisabled()
+  if (mobile) {
+    expect(screen.getByRole('group', { name: '续问建议' })).toHaveTextContent('复核这份报告')
+    fireEvent.click(screen.getByRole('button', { name: '采纳续问建议' }))
+  } else {
+    expect(input).toHaveAttribute('placeholder', '复核这份报告')
+    fireEvent.keyDown(input, { key: 'Tab' })
+  }
+  expect(input).toHaveValue('复核这份报告')
+  expect(input).toHaveFocus()
+  expect(dismiss).toHaveBeenCalledOnce()
+  expect(send).not.toHaveBeenCalled()
+  expect(enqueue).not.toHaveBeenCalled()
+})
+
+it('keeps the regular input while the shared session is running', async () => {
+  const { input, dismiss } = await renderComposer(true, false, '过期建议')
+  expect(input).toHaveAttribute('placeholder', '输入消息…')
+  expect(screen.queryByRole('button', { name: '采纳续问建议' })).not.toBeInTheDocument()
+  expect(dismiss).not.toHaveBeenCalled()
+})
+
+async function renderComposer(running: boolean, background = false, prediction?: string) {
   const send = vi.fn(), enqueue = vi.fn()
-  runtime.chat = { sessionId: 'shared-keyboard', state: 'ready', running, backgroundTasks: background ? [{ taskId: 'agent' }] : [], items: [], queued: [], send, enqueue }
+  const dismiss = vi.fn()
+  runtime.chat = { sessionId: 'shared-keyboard', state: 'ready', running, backgroundTasks: background ? [{ taskId: 'agent' }] : [],
+    items: [], queued: [], send, enqueue, currentEngine: 'codex', currentProviderKind: 'official',
+    followUpPrediction: prediction ? { sessionId: 'shared-keyboard', text: prediction } : null, dismissFollowUpPrediction: dismiss }
   render(<MemoryRouter><QueryClientProvider client={new QueryClient()}>
     <SharedConversation sessionId="shared-keyboard" />
   </QueryClientProvider></MemoryRouter>)
   expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
   const input = await screen.findByRole('textbox', { name: '消息输入' })
   expect(screen.getByText('协作主工程 · 可回复')).toBeVisible()
-  expect(input).toHaveAttribute('rows', '1')
-  fireEvent.change(input, { target: { value: '继续检查' } })
-  return { input, send, enqueue }
+  if (!prediction) {
+    expect(input).toHaveAttribute('rows', '1')
+    fireEvent.change(input, { target: { value: '继续检查' } })
+  }
+  return { input, send, enqueue, dismiss }
 }

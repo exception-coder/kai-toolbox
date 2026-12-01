@@ -438,7 +438,9 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
   const { token: sessionToken, user: sessionUser } = useAuth()
   const predictionScopeRef = useRef<string | null>(null)
   const verifiedPredictionHistoryRef = useRef<{ account: string | null; sessionId: string | null } | null>(null)
-  predictionScopeRef.current = channel === 'admin' && !demo && sessionUser ? String(sessionUser.userId) : null
+  predictionScopeRef.current = !demo && sessionUser && (channel === 'admin' || channel === 'collaboration')
+    ? channel === 'collaboration' ? `collaboration:${sessionUser.userId}` : String(sessionUser.userId)
+    : null
   const dismissFollowUpPrediction = useCallback(() => {
     saveFollowUpPrediction(predictionScopeRef.current, sessionIdRef.current, null)
     setFollowUpPrediction(null)
@@ -1338,6 +1340,8 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
       }
       if (channel === 'collaboration' && event?.code === 4003) {
         setCollaborationAccessLost(true)
+        dismissFollowUpPrediction()
+        verifiedPredictionHistoryRef.current = null
         intentRef.current = null
         pendingSendsRef.current = []
         historyRequestIdRef.current++
@@ -1391,7 +1395,7 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
         setState(previous => previous === 'error' && !sessionIdRef.current ? 'error' : 'closed')
       }
     }
-  }, [applyEvent, failOpen, flushIntent, flushPendingSends, demo, channel, prdSessionId, reviewToken, collaborationSessionId, publicWithoutLogin, confirmAuthOrKeepRetrying])
+  }, [applyEvent, failOpen, flushIntent, flushPendingSends, demo, channel, prdSessionId, reviewToken, collaborationSessionId, publicWithoutLogin, confirmAuthOrKeepRetrying, dismissFollowUpPrediction])
 
   const connect = useCallback(() => {
     // 幂等：已有在连/已连的 socket，或正处于「续期+建连」异步窗口时，不再叠一条。

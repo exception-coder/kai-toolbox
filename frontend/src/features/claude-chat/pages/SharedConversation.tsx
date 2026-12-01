@@ -1,16 +1,18 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Plus, Send, Square } from 'lucide-react'
 import { Link, Navigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { ApiError } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
+import { ComposerTextarea } from '../components/ComposerTextarea'
 import { MessageList } from '../components/MessageList'
 import { PermissionDialog } from '../components/PermissionDialog'
 import { QuestionDialog } from '../components/QuestionDialog'
 import { ReceivedShareNavigation } from '../components/ReceivedShareNavigation'
 import { SharedConversationHeader } from '../components/SharedConversationHeader'
 import { useComposerFileUpload } from '../hooks/useComposerFileUpload'
+import { useMobileViewport } from '../hooks/useMobileViewport'
 import { useDraftAttachments, useDraftAttachmentUploads } from '../lib/attachmentDraftPref'
 import { useDraft } from '../lib/draftPref'
 import { useWorkbenchPageTheme, useWorkbenchTheme } from '../lib/workbenchTheme'
@@ -23,6 +25,7 @@ import '../styles/mobile-composer.css'
 export function SharedConversation({ sessionId }: { sessionId: string }) {
   const { activate, chat } = useChatRuntime()
   const { user } = useAuth()
+  const mobile = useMobileViewport()
   useWorkbenchPageTheme(useWorkbenchTheme())
   const textarea = useRef<HTMLTextAreaElement>(null)
   const { data: session, error: accessError, refetch } = useQuery({
@@ -42,12 +45,10 @@ export function SharedConversation({ sessionId }: { sessionId: string }) {
   const { uploadFiles, error } = useComposerFileUpload({ sessionId, disabled: !ready, limit: 10 })
   const pending = current?.pending
   const items = useMemo(() => current?.items.filter(item => item.kind !== 'error' && item.kind !== 'warning') ?? [], [current?.items])
-  useLayoutEffect(() => {
-    const input = textarea.current
-    if (!input) return
-    input.style.height = 'auto'
-    if (draft) input.style.height = `${input.scrollHeight}px`
-  }, [draft, ready])
+  const suggestion = ready && !current.running && current.backgroundTasks.length === 0 && !pending
+    && current.currentEngine === 'codex' && current.currentProviderKind !== 'thirdParty'
+    && !attachments.length && !uploading && current.followUpPrediction?.sessionId === sessionId
+    ? current.followUpPrediction.text : null
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -95,7 +96,7 @@ export function SharedConversation({ sessionId }: { sessionId: string }) {
         </Button>)}
       </div>}
       {error && <p role="alert" className="mb-2 text-sm text-destructive">附件未能添加。请检查文件或网络后重试。</p>}
-      <div className="mobile-composer-card cc-inline-composer flex min-w-0 items-end gap-1 rounded-xl border bg-background p-1 focus-within:ring-1 focus-within:ring-ring">
+      <div className="mobile-composer-card cc-inline-composer flex min-w-0 items-end gap-1 rounded-xl border bg-background p-1 focus-within:ring-1 focus-within:ring-ring [&>.cc-composer-text]:flex-1 [&>.cc-composer-text]:self-center">
         <label className="cc-composer-more relative inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-md focus-within:ring-2">
           <Plus aria-hidden="true" className="size-5" />
           <input type="file" multiple aria-label="添加附件" disabled={!!uploading} className="sr-only" onChange={event => {
@@ -103,17 +104,22 @@ export function SharedConversation({ sessionId }: { sessionId: string }) {
             event.target.value = ''
           }} />
         </label>
-        <div className="cc-composer-text min-w-0 flex-1 self-center">
-          <textarea ref={textarea} aria-label="消息输入" value={draft} onChange={event => setDraft(event.target.value)}
-            onKeyDown={event => {
-              if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return
-              if (window.matchMedia?.('(pointer: coarse)').matches) return
-              event.preventDefault()
-              if (!event.repeat) event.currentTarget.form?.requestSubmit()
-            }}
-            onPaste={event => { if (event.clipboardData.files.length) { event.preventDefault(); void uploadFiles(event.clipboardData.files) } }}
-            rows={1} className="block max-h-32 min-h-11 w-full resize-none bg-transparent px-2 py-2.5 text-base leading-6 outline-none" placeholder="输入消息…" />
-        </div>
+        <ComposerTextarea ref={textarea} aria-label="消息输入" value={draft} onChange={event => setDraft(event.target.value)}
+          compact={mobile} draftScope={sessionId} suggestion={suggestion}
+          onAcceptSuggestion={text => {
+            if (draft || !suggestion) return
+            setDraft(text)
+            current?.dismissFollowUpPrediction()
+            textarea.current?.focus()
+          }}
+          onDismissSuggestion={() => current?.dismissFollowUpPrediction()}
+          onKeyDown={event => {
+            if (event.key !== 'Enter' || event.shiftKey || window.matchMedia?.('(pointer: coarse)').matches) return
+            event.preventDefault()
+            if (!event.repeat) event.currentTarget.form?.requestSubmit()
+          }}
+          onPaste={event => { if (event.clipboardData.files.length) { event.preventDefault(); void uploadFiles(event.clipboardData.files) } }}
+          rows={1} className="block max-h-32 min-h-11 w-full resize-none bg-transparent px-2 py-2.5 text-base leading-6 outline-none" placeholder="输入消息…" />
         {current?.running && <Button type="button" variant="ghost" size="icon" className="size-11 shrink-0" disabled={current.interrupting}
           aria-label="停止当前回复" onClick={current.interrupt}><Square /></Button>}
         <Button type="submit" size="icon" className="cc-composer-send size-11 shrink-0" disabled={!!uploading || (!draft.trim() && !attachments.length)}

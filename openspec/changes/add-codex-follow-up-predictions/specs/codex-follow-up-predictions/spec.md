@@ -84,3 +84,9 @@ The interface SHALL show a native suggestion as muted preview text only for an e
 - **WHEN** a logged-in Vibe Coding user refreshes or reopens a Codex session on the same browser
 - **THEN** the system SHALL restore the saved suggestion only after history confirms the same native thread and latest source turn
 - **AND** dismissing the suggestion, accepting it, or starting a new turn clears the saved suggestion
+
+#### Scenario: A collaborator opens a shared Codex conversation
+
+- **WHEN** a signed-in collaborator with reply access receives a matching prediction in an idle shared composer
+- **THEN** the shared composer SHALL offer the same keyboard and touch acceptance, filling an editable draft without submitting it
+- **AND** saved suggestions SHALL be scoped to the collaborator account and shared session, restored only after matching authorized history, and cleared when the connection reports revoked or expired access

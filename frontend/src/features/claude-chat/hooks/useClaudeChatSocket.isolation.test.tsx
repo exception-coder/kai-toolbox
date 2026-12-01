@@ -757,7 +757,7 @@ describe('会话消息隔离', () => {
     expect(result.current.sessionId).toBe('b')
   })
 
-  it('刷新后仅恢复与最近一轮相符的预测，关闭建议后不再恢复', async () => {
+  it.each(['admin', 'collaboration'] as const)('刷新后仅恢复最近一轮的预测，并在关闭或撤回后清除（%s）', async channel => {
     auth.userId = 42
     localStorage.clear()
     const session = 'prediction-reload'
@@ -765,7 +765,8 @@ describe('会话消息隔离', () => {
     api.loadMessages.mockResolvedValue({ items: history, nextBefore: null })
     const connectSession = async () => {
       const socketIndex = TestSocket.sockets.length
-      const view = renderHook(() => useClaudeChatSocket({ autoConnect: false }))
+      const view = renderHook(() => useClaudeChatSocket({ autoConnect: false, channel,
+        collaborationSessionId: channel === 'collaboration' ? session : undefined }))
       act(() => view.result.current.switchTo(session))
       await waitFor(() => expect(TestSocket.sockets).toHaveLength(socketIndex + 1))
       const socket = TestSocket.sockets[socketIndex]
@@ -784,7 +785,9 @@ describe('会话消息隔离', () => {
 
     const restored = await connectSession()
     expect(restored.result.current.followUpPrediction?.text).toBe('核对最新变化')
-    act(() => restored.result.current.dismissFollowUpPrediction())
+    if (channel === 'collaboration') act(() => restored.socket.onclose?.({ code: 4003 }))
+    else act(() => restored.result.current.dismissFollowUpPrediction())
+    expect(restored.result.current.followUpPrediction).toBeNull()
     restored.unmount()
 
     const dismissed = await connectSession()
