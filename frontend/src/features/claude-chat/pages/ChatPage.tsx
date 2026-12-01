@@ -2104,25 +2104,42 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
           />
           <SessionPlanLockNotice session={currentSession} />
           {chat.multiEngine && mobileLayout && !composerVoiceActive && (
-            <div className="cc-mobile-engine-bar mx-3 mt-1 flex min-h-11 min-w-0 items-center justify-between gap-2">
-              <label htmlFor="cc-mobile-engine-select" className="flex min-w-0 items-center gap-1.5 text-xs text-[var(--color-muted-foreground)]">
-                <EngineIcon engine={chat.currentEngine} className="size-4 shrink-0" />
-                <span className="truncate">{chat.engineSwitching ? '正在切换引擎…' : '回复引擎'}</span>
-              </label>
-              <select
-                id="cc-mobile-engine-select"
+            <div className="cc-mobile-engine-bar mx-3 mt-0.5 flex min-w-0 items-center justify-between gap-2">
+              <div
+                role="radiogroup"
                 aria-label="下一条消息使用的引擎"
-                className="cc-mobile-engine-select min-h-11 min-w-0 max-w-[65%] rounded-lg border border-[var(--color-border)] bg-[var(--color-background)] px-2.5 text-xs font-medium text-[var(--color-foreground)] focus-visible:outline-2 focus-visible:outline-[var(--color-ring)] disabled:opacity-60"
-                value={chat.currentEngine}
+                className="flex items-center gap-1"
                 onFocus={() => { void engineCatalogQuery.refetch() }}
-                disabled={planLocked || chat.state !== 'ready' || shouldQueueMessage || chat.engineSwitching || chat.queued.length > 0}
-                onChange={event => pickEngine(event.target.value as Engine)}
               >
-                {MULTI_ENGINE_CHOICES.map(engine => <option key={engine} value={engine}
-                  disabled={engine !== chat.currentEngine && !selectableEngines.includes(engine)}>
-                  {engineName(engine)}{engine !== chat.currentEngine && !selectableEngines.includes(engine) ? '（暂不可用）' : ''}
-                </option>)}
-              </select>
+                {MULTI_ENGINE_CHOICES.map(engine => {
+                  const selected = engine === chat.currentEngine
+                  const unavailable = !selected && !selectableEngines.includes(engine)
+                  const disabled = planLocked || chat.state !== 'ready' || shouldQueueMessage || chat.engineSwitching || chat.queued.length > 0 || unavailable
+                  const label = unavailable ? `${engineName(engine)}（暂不可用）` : engineName(engine)
+                  return (
+                    <button
+                      key={engine}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      aria-label={label}
+                      title={label}
+                      disabled={disabled}
+                      onClick={() => { if (!selected) pickEngine(engine) }}
+                      className={`inline-flex size-11 shrink-0 items-center justify-center rounded-xl border transition-colors focus-visible:outline-2 focus-visible:outline-[var(--color-ring)] disabled:opacity-40 ${
+                        selected
+                          ? 'border-[var(--color-primary)]/45 bg-[var(--color-primary)]/10 ring-1 ring-[var(--color-primary)]/20'
+                          : 'border-transparent hover:bg-[var(--color-accent)]'
+                      }`}
+                    >
+                      <EngineIcon engine={engine} className="size-5" muted={unavailable} />
+                    </button>
+                  )
+                })}
+              </div>
+              <span className="min-w-0 truncate text-xs text-[var(--color-muted-foreground)]">
+                {chat.engineSwitching ? '正在切换…' : engineName(chat.currentEngine)}
+              </span>
             </div>
           )}
           <div data-expanded={composerExpanded} data-voice-active={composerVoiceActive} className="cc-inline-composer mobile-composer-card mx-2 my-1 grid min-h-[4.5rem] min-w-0 grid-cols-[minmax(0,1fr)_auto_auto] grid-rows-[auto_2.5rem] items-center gap-x-1 gap-y-0.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] px-2 py-0.5 focus-within:border-[var(--color-ring)] focus-within:ring-1 focus-within:ring-[var(--color-ring)] md:mx-3 md:my-2 md:min-h-[5rem] md:grid-rows-[auto_2rem] md:gap-x-2 md:px-3 md:py-2">

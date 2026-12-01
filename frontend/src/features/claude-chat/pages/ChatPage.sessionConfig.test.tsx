@@ -904,16 +904,18 @@ describe('ChatPage session configuration', () => {
     expect(screen.getByRole('button', { name: '创建会话' })).toBeEnabled()
     expect(JSON.parse(localStorage.getItem(newSessionPreferenceKey())!).providerId).toBe('')
   })
-  it('places the multi-engine selector above the mobile composer pill so the plus menu stays anchored left', async () => {
+  it('places icon-based multi-engine options above the mobile composer pill so the plus menu stays anchored left', async () => {
     vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: query.includes('max-width'), addEventListener: vi.fn(), removeEventListener: vi.fn() })))
     testRuntime.chat.multiEngine = true
     testRuntime.chat.currentEngine = 'deepseekHarness'
     mountChat()
-    const select = await screen.findByRole('combobox', { name: '下一条消息使用的引擎' })
+    const group = await screen.findByRole('radiogroup', { name: '下一条消息使用的引擎' })
     const composer = document.querySelector('.mobile-composer-card')!
     expect(composer).toBeInTheDocument()
-    expect(select.closest('.cc-mobile-engine-bar')).toBeInTheDocument()
-    expect(composer.contains(select)).toBe(false)
+    expect(group.closest('.cc-mobile-engine-bar')).toBeInTheDocument()
+    expect(composer.contains(group)).toBe(false)
+    expect(within(group).getByRole('radio', { name: 'DeepSeek Harness', checked: true })).toBeInTheDocument()
+    expect(within(group).getAllByRole('radio')).toHaveLength(4)
     const tools = composer.querySelector('.cc-composer-tools')!
     expect(tools.firstElementChild).toHaveClass('cc-composer-more')
     fireEvent.click(screen.getByRole('button', { name: '更多功能' }))
