@@ -39,6 +39,8 @@ export interface ClaudeChatSessionView {
   engines?: string
   /** 是否以多引擎模式创建，可在同一会话中切换引擎。 */
   multiEngine?: boolean
+  /** 在该会话中至少一次成功完成轮次的引擎。 */
+  successfulEngines?: Engine[]
   /** Claude 服务商：official=Claude Code 官方登录；thirdParty=Anthropic 兼容第三方网关 */
   providerKind?: ProviderKind
   /** 第三方网关 baseURL（仅展示用；后端不会回传 authToken） */

@@ -37,9 +37,11 @@ class ClaudeChatSessionListTest {
         var newMultiEngine = session("codex", null);
         var legacy = session("claude", null);
         legacy.setEngines("codex,claude");
-        when(multiEngine.enabledSessionIds()).thenReturn(Set.of(newMultiEngine.getId()));
+        var completedMultiEngine = session("codex", " ");
+        when(multiEngine.successfulEnginesBySession()).thenReturn(Map.of(
+                newMultiEngine.getId(), List.of(), completedMultiEngine.getId(), List.of("antigravity", "deepseekHarness")));
         when(repository.findAll()).thenReturn(List.of(newMultiEngine, legacy,
-                session(null, null), session("codex", " ")));
+                session(null, null), completedMultiEngine));
         when(access.canAccessCurrentUser(any(ClaudeChatSession.class))).thenReturn(true);
         when(history.findMissingTranscriptsByLocation(any())).thenReturn(Set.of());
         when(plans.listStates(any())).thenReturn(Map.of());
@@ -49,7 +51,11 @@ class ClaudeChatSessionListTest {
                 .andExpect(jsonPath("$.length()").value(4))
                 .andExpect(jsonPath("$[0].lastActivityAt").value(0))
                 .andExpect(jsonPath("$[0].multiEngine").value(true))
+                .andExpect(jsonPath("$[0].successfulEngines").isEmpty())
                 .andExpect(jsonPath("$[1].multiEngine").value(false))
+                .andExpect(jsonPath("$[1].successfulEngines").isEmpty())
+                .andExpect(jsonPath("$[3].successfulEngines[0]").value("antigravity"))
+                .andExpect(jsonPath("$[3].successfulEngines[1]").value("deepseekHarness"))
                 .andExpect(jsonPath("$[0].transcriptMissing").value(false))
                 .andExpect(jsonPath("$[1].transcriptMissing").value(false))
                 .andExpect(jsonPath("$[2].transcriptMissing").value(false))

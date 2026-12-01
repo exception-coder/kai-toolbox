@@ -9,7 +9,7 @@ import { deleteSession, listSessions, renameSession, setSessionFavorite, setSess
 import { engineDisplayName } from './chatStatus'
 import { getSessionsByDevSessions } from '@/features/prd-clarify/public-api'
 import { SessionActivityBar } from './SessionActivityBar'
-import { EngineIcon } from './EngineIcon'
+import { SessionEngineIcons } from './SessionEngineIcons'
 import { SessionGroupPicker } from './SessionList'
 import { SessionRowActions } from './SessionRowActions'
 import { SessionImportBadge } from './SessionImportBadge'
@@ -227,10 +227,7 @@ export function RecentSessions({ currentSessionId, onSwitch, onDuplicate, onShar
                   className="relative z-10 min-h-[52px] min-w-0 flex-1 py-2 pl-5 pr-2 text-left"
                 >
                   <div className="flex min-w-0 items-center gap-1.5">
-                    <span aria-hidden="true" title={engineLabel} className="inline-flex shrink-0">
-                      <EngineIcon engine={session.engine || 'claude'} thirdParty={session.providerKind === 'thirdParty'} className="size-3.5" muted={!session.live} />
-                    </span>
-                    {session.live && <span aria-hidden="true" title="引擎已连接" className="size-1.5 shrink-0 rounded-full bg-emerald-500 ring-[2.5px] ring-emerald-500/20" />}
+                    {session.live && <span aria-hidden="true" title="引擎已连接" className="-order-1 size-1.5 shrink-0 rounded-full bg-emerald-500 ring-[2.5px] ring-emerald-500/20" />}
                     <span className={cn(
                       'min-w-0 flex-1 truncate text-sm leading-snug',
                       session.planExpired
@@ -241,6 +238,7 @@ export function RecentSessions({ currentSessionId, onSwitch, onDuplicate, onShar
                     )}>
                       {title}
                     </span>
+                    <SessionEngineIcons session={session} />
                     {session.favorite && (
                       <Pin
                         aria-label="已置顶"

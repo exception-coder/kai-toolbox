@@ -55,7 +55,9 @@ describe('session project navigation', () => {
     ])
     fireEvent.click(screen.getByRole('button', { name: '打开项目 Alpha，工作目录 D:/work/Alpha' }))
 
-    expect(within(screen.getByRole('button', { name: /^任务 multi/ })).getByText('多引擎')).toBeInTheDocument()
+    const multi = within(screen.getByRole('button', { name: /^任务 multi/ }))
+    expect(multi.getByText('多引擎')).toBeInTheDocument()
+    expect(multi.getByRole('img', { name: '暂无可核实的引擎成功记录' })).toBeInTheDocument()
     expect(within(screen.getByRole('button', { name: /^任务 legacy/ })).queryByText('多引擎')).not.toBeInTheDocument()
   })
 

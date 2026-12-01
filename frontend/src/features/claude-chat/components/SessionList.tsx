@@ -3,7 +3,7 @@ import { SessionMultiEngineBadge } from './SessionMultiEngineBadge'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Check, ChevronRight, Filter, Folder, FolderMinus, FolderPlus, Link2, Loader2, LockKeyhole, Pencil, Pin, Search, Tags, X } from 'lucide-react'
-import { EngineIcon } from './EngineIcon'
+import { SessionEngineIcons } from './SessionEngineIcons'
 import { cn, formatDate } from '@/lib/utils'
 import { deleteSession, listSessions, renameSession, renameSessionProject, setSessionFavorite, setSessionGroupApi } from '../api'
 import { ApiError } from '@/lib/api'
@@ -462,7 +462,7 @@ export function SessionList({ currentSessionId, onSwitch, onDuplicate, onShare, 
       : requirementLabel || projectLabel || '未分组'
 
     const engineBadge = (() => {
-      const raw = (s.engines && s.engines.trim() ? s.engines.split(',') : [s.engine || 'claude'])
+      const raw = (!s.multiEngine && s.engines?.trim() ? s.engines.split(',') : [s.engine || 'claude'])
         .map(e => e.trim()).filter(Boolean)
       const order = [...new Set(raw)] as Engine[]
       const thirdPartyClaude = s.providerKind === 'thirdParty'
@@ -550,10 +550,7 @@ export function SessionList({ currentSessionId, onSwitch, onDuplicate, onShare, 
           >
             {/* Line 1：只放 icon + 标题，Badge 移走 → 标题拿到最大宽度 */}
             <div className="flex items-center gap-1.5">
-              <span aria-hidden="true" title={engineDisplayName(s.engine || 'claude', s.providerKind)} className="inline-flex shrink-0">
-                <EngineIcon engine={s.engine || 'claude'} thirdParty={s.providerKind === 'thirdParty'} className="size-3.5" muted={!s.live} />
-              </span>
-              {s.live && <span aria-hidden="true" title="引擎已连接" className="size-1.5 shrink-0 rounded-full bg-emerald-500 ring-[2.5px] ring-emerald-500/20" />}
+              {s.live && <span aria-hidden="true" title="引擎已连接" className="-order-1 size-1.5 shrink-0 rounded-full bg-emerald-500 ring-[2.5px] ring-emerald-500/20" />}
               <span className={cn(
                 'min-w-0 flex-1 truncate text-sm leading-snug',
                 s.planExpired
@@ -564,6 +561,7 @@ export function SessionList({ currentSessionId, onSwitch, onDuplicate, onShare, 
               )}>
                 {s.title || shortCwd(s.cwd)}
               </span>
+              <SessionEngineIcons session={s} />
               {s.favorite && <Pin aria-label="已置顶" className="size-3 shrink-0 text-[var(--color-muted-foreground)]" />}
               {linkedPrd && (
                 <span

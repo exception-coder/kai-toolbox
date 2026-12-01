@@ -8,6 +8,7 @@ import com.exceptioncoder.toolbox.claudechat.api.dto.ClientMessage;
 import com.exceptioncoder.toolbox.claudechat.repository.ChatSubmissionRepository;
 import com.exceptioncoder.toolbox.claudechat.config.ClaudeChatProperties;
 import com.exceptioncoder.toolbox.claudechat.repository.ClaudeChatSessionRepository;
+import com.exceptioncoder.toolbox.claudechat.repository.MultiEngineSessionRepository;
 import com.exceptioncoder.toolbox.claudechat.repository.QueueDeliveryStore;
 import com.exceptioncoder.toolbox.claudechat.repository.QueuedChatMessageRepository;
 import com.exceptioncoder.toolbox.llm.observability.AgentSpan;
@@ -101,6 +102,30 @@ class QueueReliabilityTest {
             .filter(i -> i.getMethod().getName().equals("userMessage")).count(); }
     private String completed(String turn, String reason) {
         return "{\"sessionId\":\"s\",\"turnId\":\"" + turn + "\",\"state\":\"COMPLETED\",\"stopReason\":\"" + reason + "\",\"queueReleaseSafe\":" + reason.equals("end_turn") + "}";
+    }
+
+    @Test void multiEngineIconsRememberOnlyVerifiedSuccessfulTurns() throws Exception {
+        new ResourceDatabasePopulator(new ClassPathResource("db/claude-chat-multi-engine-schema.sql")).execute(source);
+        var sessions = new MultiEngineSessionRepository(jdbc);
+        jdbc.update("INSERT INTO claude_chat_session(id,cwd,status,started_at,last_seen_at) VALUES ('s',?,'IDLE',0,0)", root.toString());
+        sessions.enable("s");
+        ReflectionTestUtils.setField(chat, "multiEngineSessions",
+                new MultiEngineSessionService(sessions, mock(SessionHistoryService.class), dep(ClaudeChatSessionRepository.class), mapper));
+        SessionCtx ctx = ReflectionTestUtils.invokeMethod(chat, "restoreQueueContext", "s");
+        var lifecycle = (TurnLifecycleCoordinator) ReflectionTestUtils.getField(chat, "turnLifecycle");
+        assertThat(sessions.successfulEnginesBySession().get("s")).isEmpty();
+
+        for (var entry : List.of(Map.entry("codex", "end_turn"), Map.entry("claude", "error"),
+                Map.entry("antigravity", "interrupted"), Map.entry("deepseekHarness", "end_turn"))) {
+            ctx.engine = entry.getKey();
+            ctx.status = SessionStatus.RUNNING;
+            store.begin("s", entry.getKey(), null, "epoch");
+            lifecycle.adopt("s", entry.getKey());
+            ReflectionTestUtils.invokeMethod(chat, "onResult", ctx, mapper.readTree(completed(entry.getKey(), entry.getValue())));
+        }
+        sessions.recordSuccess("s", "codex");
+        assertThat(new MultiEngineSessionRepository(jdbc).successfulEnginesBySession().get("s"))
+                .containsExactly("codex", "deepseekHarness");
     }
 
     @Test void blockedInquiryCanBeStoppedDeletedAndStaysStoppedAfterRecovery() throws Exception {

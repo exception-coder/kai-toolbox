@@ -4,6 +4,8 @@ import com.exceptioncoder.toolbox.claudechat.domain.ClaudeChatSession;
 import com.exceptioncoder.toolbox.claudechat.domain.SessionPlanState;
 import com.exceptioncoder.toolbox.claudechat.domain.SessionStatus;
 
+import java.util.List;
+
 /**
  * 会话列表视图。
  *
@@ -40,7 +42,8 @@ public record ClaudeChatSessionView(
         String importSource,
         Long pinnedAt,
         boolean shared,
-        boolean multiEngine
+        boolean multiEngine,
+        List<String> successfulEngines
 ) {
     /** 兼容 lastSeenAt 字段名；现在只记录真实执行活动，不记录打开/切换。 */
     @com.fasterxml.jackson.annotation.JsonProperty("lastActivityAt")
@@ -70,12 +73,13 @@ public record ClaudeChatSessionView(
     /** 将经过导入身份核对的来源与现有会话状态一并投影。 */
     public static ClaudeChatSessionView from(ClaudeChatSession s, boolean live, boolean transcriptMissing,
                                              SessionPlanState planState, String importSource) {
-        return from(s, live, transcriptMissing, planState, importSource, s.isFavorite(), null, false, false);
+        return from(s, live, transcriptMissing, planState, importSource, s.isFavorite(), null, false, null);
     }
 
     public static ClaudeChatSessionView from(ClaudeChatSession s, boolean live, boolean transcriptMissing,
                                              SessionPlanState planState, String importSource,
-                                             boolean pinned, Long pinnedAt, boolean shared, boolean multiEngine) {
+                                             boolean pinned, Long pinnedAt, boolean shared,
+                                             List<String> successfulEngines) {
         String engine = s.getEngine() == null ? "claude" : s.getEngine();
         String engines = s.getEngines() == null || s.getEngines().isBlank() ? engine : s.getEngines();
         String providerBaseUrl = s.getApiBaseUrl() == null || s.getApiBaseUrl().isBlank() ? null : s.getApiBaseUrl();
@@ -88,6 +92,7 @@ public record ClaudeChatSessionView(
                 s.getStatus(), s.getStartedAt(), s.getLastSeenAt(), live, transcriptMissing,
                 planState != null && planState.planExpired(),
                 planState == null ? null : planState.expiredAt(),
-                planState == null ? null : planState.unlockedAt(), importSource, pinnedAt, shared, multiEngine);
+                planState == null ? null : planState.unlockedAt(), importSource, pinnedAt, shared,
+                successfulEngines != null, successfulEngines == null ? List.of() : List.copyOf(successfulEngines));
     }
 }

@@ -48,6 +48,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
@@ -2466,6 +2467,14 @@ public class ClaudeChatService {
             queueDelivery.settle(ctx.sessionId, ctx.interruptedDispatchTurnId, "interrupted", false);
         }
         ctx.interruptedDispatchTurnId = null;
+        if (queueReleaseSafe && failure == null && ctx.lastTurnErrorCode == null
+                && isSuccessfulTurnCompletion(stopReason) && multiEngine(ctx)) {
+            try {
+                multiEngineSessions.recordSuccess(ctx.sessionId, ctx.engine);
+            } catch (DataAccessException error) {
+                log.warn("[claude-chat] 无法保存多引擎成功标识 session={} engine={}", ctx.sessionId, ctx.engine, error);
+            }
+        }
         queueDelivery.settle(ctx.sessionId, turnId, stopReason, queueReleaseSafe);
         ctx.status = SessionStatus.IDLE;
         ctx.activeModelConfiguration = null;

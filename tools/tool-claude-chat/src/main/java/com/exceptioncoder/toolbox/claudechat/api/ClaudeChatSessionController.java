@@ -109,13 +109,13 @@ public class ClaudeChatSessionController {
         long afterPlans = System.nanoTime();
         var pins = sessionPins.current();
         Set<String> sharedIds = sessionSharing.activeSharesForManagers(all);
-        Set<String> multiEngineIds = multiEngineSessions.enabledSessionIds();
+        Map<String, List<String>> successfulEngines = multiEngineSessions.successfulEnginesBySession();
         List<ClaudeChatSessionView> result = all.stream()
                 .map(s -> ClaudeChatSessionView.from(s, service.isLive(s.getId()),
                         transcriptMissing(s, missing), planStates.get(s.getId()),
                         codexDesktopSyncService.isImportedSession(s) ? "codex" : null,
                         pins.state(s).pinned(), pins.state(s).pinnedAt(), sharedIds.contains(s.getId()),
-                        multiEngineIds.contains(s.getId())))
+                        successfulEngines.get(s.getId())))
                 .toList();
         long finished = System.nanoTime();
         long totalMs = millis(finished - started);

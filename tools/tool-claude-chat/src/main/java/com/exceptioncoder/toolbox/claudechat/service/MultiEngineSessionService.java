@@ -76,6 +76,12 @@ public class MultiEngineSessionService {
         repository.remember(id, engine, nativeId, "codex".equals(engine) ? codexHome : null);
     }
 
+    public void recordSuccess(String id, String engine) {
+        if (ENGINES.contains(engine)) {
+            repository.recordSuccess(id, engine);
+        }
+    }
+
     public MessagePage messages(ClaudeChatSession session, String cursor, int requestedLimit) {
         return page(session.getCwd(), repository.segments(session.getId()), cursor, requestedLimit);
     }
