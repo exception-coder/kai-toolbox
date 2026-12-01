@@ -446,7 +446,7 @@ export function ConsultConversation({
       ? atts.map((a) => ({ name: a.name, path: a.path, mime: a.mime ?? undefined, url: a.url }))
       : undefined
     const firstQuestion = items.find((item) => item.kind === 'user')
-    if (!firstQuestion || firstQuestion.kind !== 'user') {
+    if (sourceRoutingEnabled || !firstQuestion || firstQuestion.kind !== 'user') {
       dispatchMessage(message, attachments)
       sendingRef.current = false
       return

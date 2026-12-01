@@ -23,7 +23,7 @@ export function ConsultRoutingStatus({ consultId }: { consultId: string }) {
   const current = scope.data.projects.find(project => project.id === scope.data?.focusedProject)
   return <div className="border-b border-slate-200 px-4 py-2 text-xs text-slate-600" aria-label="系统识别范围">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <span>{current ? `服务端焦点：${current.label}` : '自动识别中，先核查最匹配的系统'}
+      <span>{current ? `服务端焦点：${current.label}` : '按问题匹配系统'}
         {current && <span className="ml-2 text-slate-500">{scope.data.selectedBy === 'USER' ? '用户指定' : '依据源码定位'}</span>}
       </span>
       <button type="button" onClick={() => setCorrecting(value => !value)}
@@ -38,7 +38,7 @@ export function ConsultRoutingStatus({ consultId }: { consultId: string }) {
         <option value="" disabled>选择对应服务端</option>
         {scope.data.projects.map(project => <option key={project.id} value={project.id}>{project.label}</option>)}
       </select>
-      <span>{correction.isPending ? '保存中…' : '仅纠正分析焦点，保留当前对话和草稿'}</span>
+      <span>{correction.isPending ? '保存中…' : '指定后仅查该系统，保留当前对话和草稿'}</span>
     </div>}
     {correction.isError && <p role="alert" className="mt-1 text-red-600">纠正未保存：{correction.error.message}，可重新选择。</p>}
   </div>

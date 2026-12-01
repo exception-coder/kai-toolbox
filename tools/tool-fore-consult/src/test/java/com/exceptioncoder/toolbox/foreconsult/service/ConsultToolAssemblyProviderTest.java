@@ -16,6 +16,23 @@ import static org.mockito.Mockito.*;
 
 class ConsultToolAssemblyProviderTest {
     @Test
+    void automaticConsultGetsBoundResourceToolsWithoutPublishedWorkflow() {
+        var sessions = mock(ConsultSessionRepository.class);
+        var workflows = mock(ConsultWorkflowRepository.class);
+        var project = new com.exceptioncoder.toolbox.foreconsult.domain.ConsultSourceRouting.Project(
+                "erp", "Yoooni", "ERP", "D:/erp");
+        var scope = new com.exceptioncoder.toolbox.foreconsult.domain.ConsultSourceRouting(true, null,
+                List.of(project), null, null, null);
+        when(sessions.findByDevSessionId("runtime")).thenReturn(Optional.of(ConsultSession.builder()
+                .sessionId("consult").evidenceRouteSnapshot(scope.wrap("[]")).build()));
+        var provider = new ConsultToolAssemblyProvider(sessions, workflows, new ConsultWorkflowService(List.of(), workflows));
+        var assembly = provider.resolve("runtime").orElseThrow();
+        assertThat(assembly.tools()).contains("source_projects", "source_read", "consult_resources", "consult_resource_query", "consult_web");
+        assertThat(assembly.instructions()).contains("erp:ERP", "直接调用 consult_resource_query")
+                .doesNotContain("【业务咨询调度协议】");
+    }
+
+    @Test
     void sendsFrozenRulesAndOnlyBoundToolsForLinkedSession() throws Exception {
         var sessions = mock(ConsultSessionRepository.class);
         var workflows = mock(ConsultWorkflowRepository.class);

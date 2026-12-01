@@ -78,7 +78,8 @@ class ConsultSourceRoutingServiceTest {
         assertThat(prepared.scope().projects()).extracting(ConsultSourceRouting.Project::id).containsExactly("web", "api");
         assertThat(ConsultSourceRouting.read(prepared.scope().wrap("[]")).unresolved()).isTrue();
         assertThat(ConsultSourceRoutingService.instructions(prepared.scope()))
-                .contains("从上往下逐个", "不是截图归属", "不得查询数据库", "不反复等待", "不得按使用频次或自行重排");
+                .contains("候选按企业优先级排列", "线索明确时直接选对应系统", "工作目录只是启动锚点",
+                        "查阅资源无需先保存源码焦点");
         verify(sessions, never()).findRecent(anyInt());
         verify(sessions, never()).findRecentByUserId(anyString(), anyInt());
     }

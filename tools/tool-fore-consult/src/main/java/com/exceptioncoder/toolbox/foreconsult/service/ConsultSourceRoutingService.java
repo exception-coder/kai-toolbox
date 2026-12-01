@@ -134,7 +134,7 @@ public class ConsultSourceRoutingService {
         var result = dispatch.orchestration();
         var sourceRoute = new ConsultEvidenceRouteResolution(List.of(), scope.wrap("[]"), instructions(scope), List.of());
         return new ConsultInitialDispatch(new ConsultOrchestrationResult(result.pipelineVersion(),
-                result.prompt() + "\n" + instructions(scope), result.steps(), result.capabilityGaps(),
+                autonomousPrompt(scope), result.steps(), result.capabilityGaps(),
                 result.workflowSnapshot()), sourceRoute);
     }
 
@@ -265,18 +265,21 @@ public class ConsultSourceRoutingService {
     }
 
     public static String instructions(ConsultSourceRouting scope) {
-        return "【自动系统定位】用户无需预选系统。会话工作目录只是启动锚点，不是截图归属。"
-                + "先调用 source_projects 查看有序候选。用户选中的系统排首位，其余按管理员配置顺序；没有选择时直接按管理员顺序。"
-                + "必须从上往下逐个根据截图、菜单、提示及源码核对，未命中再查下一个，不得按使用频次或自行重排。排序不等于归属证据。"
-                + "图谱预热/排队不是未命中，不反复等待同一项目；利用结构线索继续定位，仍不能确认再按顺序探索其他候选。"
-                + "图谱预热时利用 source_context 的有界结构线索读取入口配置、在已确认子目录核对文案，不必等待图谱；仍禁止根目录搜索。"
-                + "source_context/source_read/source_search/source_git_history 的 project 参数使用候选 id，不能自行指定目录。"
-                + "找到前端后沿请求接口核对服务端，跨项目证据注明来源；确定服务端后用 source_projects(action=select)"
-                + "传 project、evidencePath、reason 保存分析焦点。这是模型推断，不能称人工确认的业务事实。"
-                + "只有候选仍无法区分时才请求 URL 或最少信息；证据足够即停止。用户纠正的系统优先，不得自行推翻。"
-                + "尚未定位服务端时不得查询数据库；定位后仍只用原流程已选择且属于该系统的资源，不能扩大数据库授权。"
+        return "【系统候选】" + (scope.automatic()
+                ? "根据本轮文字、截图、链接及已有上下文选择相关系统。候选按企业优先级排列，线索明确时直接选对应系统，可跨候选核对。"
+                : "用户已指定系统，仅查询该系统的绑定资源。")
+                + "工作目录只是启动锚点。需要源码时按候选 project ID 读取。"
+                + "需要查单据、状态或数据时，用 consult_resources 发现绑定，按资源的系统、环境和用途选 bindingId，直接调用 consult_resource_query。"
+                + "站点使用 consult_web 发现并读取绑定。查阅资源无需先保存源码焦点。"
                 + "当前焦点=" + (scope.focusedProject() == null ? "待识别" : scope.focusedProject())
                 + "；候选=" + scope.projects().stream().map(project -> project.id() + ":" + project.label()).toList();
+    }
+
+    public static String autonomousPrompt(ConsultSourceRouting scope) {
+        return "尽量帮业务人员查明问题并给出可执行结论。按需使用已装配的只读工具，证据足够就回答。"
+                + "只有缺少会改变结论且无法自行取得的信息时才追问。测试环境结果按实际环境说明。\n"
+                + instructions(scope) + "\n"
+                + com.exceptioncoder.toolbox.foreconsult.service.orchestration.ConsultPlainWritingSkill.instructions();
     }
 
     private static String key(String path) {

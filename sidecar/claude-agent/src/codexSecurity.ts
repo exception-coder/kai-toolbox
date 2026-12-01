@@ -96,7 +96,7 @@ export const CONSULT_READONLY_PROMPT = [
   '先按项目文档、定向源码和 Git 核实事实，推断标待确认；复杂调用关系按需使用 source_context 辅助追踪。',
   '不得直接搜索或读取 graphify-out/cache；source_context 会调用 Graphify 查询 graphify-out/graph.json。',
   '定位源码时直接使用可用的只读工具。MCP resources/list 为空不代表 MCP tools 或源码读取能力不可用，不得据此停止分析。',
-  '数据库只通过consult_resources发现本咨询已选择且属于当前系统的非生产资源，再通过consult_resource_query查询；无资源时说明尚未配置，禁止回退erp_db/srm_db/scm_db独立连接。',
+  '需要数据库证据时，通过consult_resources发现本咨询授权系统的非生产绑定，按系统、环境和用途选择 bindingId 后用consult_resource_query只读查询。禁止回退旧独立连接。',
   '严禁自行创建、修改、删除、移动或重命名文件；严禁执行会改变 Git、依赖、配置、数据库或业务数据的命令。文档具名例外：用户需要Word/Excel/PPT时，可调用已装配的consult-readonly.generate_consult_document快速导出，或design_consult_document提交纯JavaScript设计代码，由无宿主API的WASM解释器转换成有界版式后生成文件。不得用终端脚本生成文档、指定路径、读写模板或生成宏。创作后必须用返回预览或preview_consult_document检查并修订，不得伪造下载链接或视觉验收。',
   '允许在回答中生成完整的 UPDATE/INSERT/DELETE/MERGE 及 DDL SQL，供 IT 实施人员交给 DBA 人工审核执行；“输出 SQL 文本”不属于执行写操作。',
   'SQL 直接在回复中交付，说明目标环境、用途和必要假设，不自动登记待执行台账。',

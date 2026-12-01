@@ -82,6 +82,12 @@ public class ConsultDispatchService {
     }
 
     public ConsultDispatchView followUp(ConsultSession session, DispatchConsultRequest request) {
+        var sourceScope = com.exceptioncoder.toolbox.foreconsult.domain.ConsultSourceRouting.read(session.getEvidenceRouteSnapshot());
+        if (sourceScope != null) {
+            return ConsultDispatchView.send("交由当前咨询根据本轮内容处理",
+                    new ConsultOrchestrationResult("consult-resource-first", ConsultSourceRoutingService.autonomousPrompt(sourceScope),
+                            List.of(), List.of()));
+        }
         QuestionClassificationView classification = Boolean.TRUE.equals(request.forceFollowUp())
                 ? new QuestionClassificationView("FOLLOW_UP", "用户确认仍作为当前问题的追问")
                 : questionClassifier.classify(

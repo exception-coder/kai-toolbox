@@ -21,8 +21,12 @@ public class ReadonlyResourceService implements ReadonlyResourceGateway {
 
     @Override
     public List<Entry> catalog() {
-        return directories.stream().flatMap(directory -> directory.systems().stream()).flatMap(system ->
-                resources.discover(system.id()).stream()
+        return directories.stream().flatMap(directory -> directory.systems().stream())
+                .flatMap(this::entries).toList();
+    }
+
+    private java.util.stream.Stream<Entry> entries(ProjectSystemDirectory.SystemIdentity system) {
+        return resources.discover(system.id()).stream()
                         .filter(item -> !"application".equals(item.binding().providerId()))
                         .filter(item -> item.resource() == null || item.resource().capabilities().contains("QUERY"))
                         .map(item -> new Entry(item.binding().id(), system.id(), system.name(),
@@ -30,14 +34,17 @@ public class ReadonlyResourceService implements ReadonlyResourceGateway {
                                 item.resource() == null ? "UNKNOWN" : item.resource().environment(),
                                 item.binding().purpose(), item.state(), item.resource() == null ? "/tools/reqpool/resources"
                                         : item.resource().configurationUrl(),
-                                item.resource() == null ? null : item.resource().endpoint()))).toList();
+                                item.resource() == null ? null : item.resource().endpoint()));
     }
 
     @Override
     public List<Entry> discover(String sourcePath, List<String> bindingIds) {
-        String systemId = systemId(sourcePath);
-        return catalog().stream().filter(entry -> entry.systemId().equals(systemId)
-                && bindingIds.contains(entry.bindingId())).toList();
+        return discoverBound(sourcePath).stream().filter(entry -> bindingIds.contains(entry.bindingId())).toList();
+    }
+
+    @Override
+    public List<Entry> discoverBound(String sourcePath) {
+        return entries(systemForPath(sourcePath)).toList();
     }
 
     @Override
@@ -60,13 +67,13 @@ public class ReadonlyResourceService implements ReadonlyResourceGateway {
     /** 查询结果自带已核验的资源与环境，不向模型返回连接串或凭据。 */
     public record QueryEvidence(Entry resource, Object result) { }
 
-    private String systemId(String sourcePath) {
+    private ProjectSystemDirectory.SystemIdentity systemForPath(String sourcePath) {
         if (sourcePath == null || sourcePath.isBlank()) throw new IllegalArgumentException("咨询缺少目标源码目录");
         Path target = Path.of(sourcePath).toAbsolutePath().normalize();
         var matches = directories.stream().flatMap(directory -> directory.systems().stream())
                 .filter(system -> system.sourcePath() != null && !system.sourcePath().isBlank()
                         && Path.of(system.sourcePath()).toAbsolutePath().normalize().equals(target)).toList();
         if (matches.size() != 1) throw new IllegalArgumentException("咨询目录未唯一关联项目库系统，请检查系统资源关联");
-        return matches.getFirst().id();
+        return matches.getFirst();
     }
 }

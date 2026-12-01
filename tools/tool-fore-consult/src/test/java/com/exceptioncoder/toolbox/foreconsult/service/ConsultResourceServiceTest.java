@@ -99,9 +99,45 @@ class ConsultResourceServiceTest {
                 .sessionId("consult").systemSourcePath("/anchor").evidenceRouteSnapshot(scope.wrap("[]")).build()));
         var service = new ConsultResourceService(sessions, workflows, gateway);
         var exception = assertThrows(IllegalArgumentException.class, () -> service.query("runtime", "selected", "select 1"));
-        assertTrue(exception.getMessage().contains("尚未定位服务端"));
+        assertTrue(exception.getMessage().contains("未唯一关联"));
         assertEquals(List.of(), service.webResources("runtime"));
         verifyNoInteractions(gateway, workflows);
+    }
+
+    @Test void automaticConsultUsesBoundResourcesInCandidateOrderWithoutSelectingSourceFocus() {
+        var sessions = mock(ConsultSessionRepository.class);
+        var workflows = mock(ConsultWorkflowRepository.class);
+        var gateway = mock(ReadonlyResourceGateway.class);
+        var projects = List.of(new com.exceptioncoder.toolbox.foreconsult.domain.ConsultSourceRouting.Project("erp", "Yoooni", "ERP", "/erp"),
+                new com.exceptioncoder.toolbox.foreconsult.domain.ConsultSourceRouting.Project("srm", "SRM", "SRM", "/srm"));
+        var scope = new com.exceptioncoder.toolbox.foreconsult.domain.ConsultSourceRouting(true, null, projects, null, null, null);
+        var session = ConsultSession.builder().sessionId("consult").systemSourcePath("/anchor")
+                .evidenceRouteSnapshot(scope.wrap("[]")).build();
+        when(sessions.findByDevSessionId("runtime")).thenReturn(Optional.of(session));
+        var erp = new ReadonlyResourceGateway.Entry("erp-db", "erp", "ERP", "ERP UAT", "UAT", "", "AVAILABLE", null);
+        var srm = new ReadonlyResourceGateway.Entry("srm-db", "srm", "SRM", "SRM TEST", "TEST", "", "AVAILABLE", null);
+        when(gateway.discoverBound("/erp")).thenReturn(List.of(erp));
+        when(gateway.discoverBound("/srm")).thenReturn(List.of(srm));
+        var service = new ConsultResourceService(sessions, workflows, gateway);
+        var web = mock(com.exceptioncoder.toolbox.common.resource.WebResourceGateway.class);
+        var srmWeb = new ReadonlyResourceGateway.Entry("srm-web", "srm", "SRM", "SRM TEST", "TEST", "",
+                "AVAILABLE", null, "https://srm.test", "APP");
+        when(web.discoverBound("/srm")).thenReturn(List.of(srmWeb));
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "webResources", web);
+        assertEquals(List.of(erp, srm), service.discover("runtime"));
+        service.query("runtime", "srm-db", "select 1");
+        verify(gateway).query("/srm", List.of("srm-db"), "srm-db", "select 1");
+        var page = new com.exceptioncoder.toolbox.common.resource.WebResourceGateway.Request("srm-web", "/", "TEST", null);
+        assertEquals(List.of(srmWeb), service.webResources("runtime"));
+        service.webPage("runtime", page);
+        verify(web).read("runtime", "/srm", List.of("srm-web"), page);
+        assertThrows(IllegalArgumentException.class, () -> service.query("runtime", "outside", "select 1"));
+        session.setEvidenceRouteSnapshot(new com.exceptioncoder.toolbox.foreconsult.domain.ConsultSourceRouting(
+                false, "erp", projects, null, "用户纠正", "USER").wrap("[]"));
+        assertEquals(List.of(erp), service.discover("runtime"));
+        assertThrows(IllegalArgumentException.class, () -> service.query("runtime", "srm-db", "select 1"));
+        assertThrows(IllegalArgumentException.class, () -> service.webPage("runtime", page));
+        verifyNoInteractions(workflows);
     }
     @Test void webResourcesUseCurrentSystemBindingsEvenWithoutWorkflowAndRequireSignedHttp() throws Exception {
         var sessions = mock(ConsultSessionRepository.class);

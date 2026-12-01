@@ -6,6 +6,9 @@ import java.util.List;
 public interface ReadonlyResourceGateway {
     List<Entry> catalog();
     List<Entry> discover(String sourcePath, List<String> bindingIds);
+    default List<Entry> discoverBound(String sourcePath) {
+        return discover(sourcePath, catalog().stream().map(Entry::bindingId).toList());
+    }
     Object query(String sourcePath, List<String> bindingIds, String bindingId, String sql);
 
     record Entry(String bindingId, String systemId, String systemName, String name,

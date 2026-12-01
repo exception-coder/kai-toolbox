@@ -143,6 +143,18 @@ it('preserves edits made while a follow-up is being dispatched', async () => {
   expect(draft).toHaveValue('准备下一条问题')
 })
 
+it('sends automatic consultation follow-ups directly to their existing agent', () => {
+  const { chat, props } = setup()
+  chat.running = false
+  chat.items = [{ id: 'q1', kind: 'user', text: '首问', ts: 1 }]
+  mocks.phase = 'idle'
+  render(<ConsultConversation {...props} sourceRoutingEnabled />)
+  fireEvent.change(screen.getByRole('textbox', { name: '追问草稿' }), { target: { value: '请对比 SRM' } })
+  fireEvent.click(screen.getByRole('button', { name: '发送' }))
+  expect(chat.send).toHaveBeenCalledExactlyOnceWith('请对比 SRM', undefined, undefined, undefined)
+  expect(mocks.dispatch).not.toHaveBeenCalled()
+})
+
 it('uses an inline themed composer in a desktop embedded panel without opening a mobile editor', () => {
   const { props } = setup()
   render(<ConsultConversation {...props} embedded compactComposer={false} />)

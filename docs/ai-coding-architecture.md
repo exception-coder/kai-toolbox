@@ -922,7 +922,7 @@ flowchart LR
 
 业务咨询的 `source_git_history` 是源码证据的只读补充，通过同一 `consult-readonly` MCP 返回已定位文件的本地提交及行归属，不开放通用终端或 Git 写入。新默认流程登记此能力；已冻结流程仅在已有 `source_read` 时由服务端装配追加，缺少源码权限或流程快照时不补授，原快照不变。Sidecar 限定文件、HEAD、行数、条数、时间与输出预算，拒绝越界及父仓库，不自动 fetch/pull；作者、提交者和最新修改者只提供联系线索，不是责任或部署证据。受影响能力图见[咨询架构](../tools/tool-fore-consult/README.md#架构总览)，实现及未部署、未验收项见[只读 Git 任务](../openspec/changes/consult-readonly-git-history/tasks.md)。
 
-业务咨询的数据库只经`consult_resources / consult_resource_query`访问同一资源服务，授权选择来自已发布流程节点的`resourceBindingIds`，并冻结在原咨询中。系统按完整源码目录唯一关联Project Registry；未登记、绑定为空、跨系统、停用、非QUERY能力、PROD或未知环境一律拒绝，不扫描其他连接、不回退旧配置。跨系统证据路由只指导分析，不授予其他系统的数据库访问权。每次查询重新校验当前资源状态，连接修改影响后续查询，绑定停用立即撤销；流程选择发布仅对新咨询生效。查询结果包含资源绑定和实际环境，日志以绑定及系统标识关联原数据源查询历史，不记录凭据。流程节点支持多个绑定；连接及系统关联仍由系统资源管理拥有，授权选择仍由Agent管理的业务咨询流程拥有。咨询配置抽屉通过这两个模块的公开组件就地编辑原连接、多个系统关联及流程选择，不增加配置副本；保留各自权限，选择变更清除旧评测结果，业务咨询候选可直接发布，评测状态仅供参考，能力安全及原权限仍校验（见[发布策略](../openspec/changes/allow-unevaluated-consult-release/design.md)，当前尚未部署验收）。旧快照只兼容读取，不重新授予旧固定连接能力。
+业务咨询通过 consult_resources / consult_resource_query 查询。自动咨询使用创建时保存的系统候选，直接发现这些系统在资源中心的数据库绑定。按 bindingId 解析所属项目，用户纠正时限定在相应系统。旧单目录咨询沿用已发布流程节点的 resourceBindingIds。资源服务逐次核对唯一系统、绑定状态、QUERY 能力、允许环境和只读 SQL。查询结果附实际资源与环境，凭据留在连接器。
 
 ```mermaid
 flowchart LR
@@ -957,7 +957,7 @@ flowchart LR
     DBVIEW --> ORIGINAL["原资源记录编辑<br/>不复制凭据"]
 ```
 
-新建业务咨询默认自动定位系统：从ProjectCatalog、ProjectAccess及咨询可见配置投影候选，用户首问选中的系统置首，其余保留管理员sortOrder相对顺序，再截取最多八个；没有选择时按管理员顺序。从上往下逐项结合截图核对，未命中再查下一项，不按历史频次或由模型重排。管理员在原配置调整顺序，批量保存要求ADMIN并使用事务；新咨询冻结该顺序，旧咨询不因配置更新而重排。启动cwd仅为锚点，助手沿前端请求核对服务端；`source_projects`只保存原咨询的模型推断或用户纠正焦点，不能生成已确认业务事实。它是具名元数据写入例外，MCP标记readOnlyHint=false，服务端逐次签名与真实路径核验才是执行边界。Sidecar按调用隔离源码根，核验失败不回退。版本2快照将源码候选与原确认数据归属分离，旧数组保留单项目行为。AUTO无有效焦点不得查询数据库，定位后仍使用原冻结绑定和环境校验；首查选择不构成数据库授权。图谱等待不缓存为完成证据，可用有界结构线索继续定位；原理及未部署、未验收项见[自动系统定位](../openspec/changes/automatic-consult-system-routing/design.md)和[任务](../openspec/changes/automatic-consult-system-routing/tasks.md)。
+新建业务咨询默认自动定位系统：从ProjectCatalog、ProjectAccess及咨询可见配置投影候选，用户首问选中的系统置首，其余保留管理员sortOrder相对顺序，再截取最多八个；没有选择时按管理员顺序。模型结合文字、截图和上下文直接选择相关系统。现有顺序用于线索不足时确定优先级，明确线索可直接选中对应系统。管理员在原配置调整顺序，批量保存要求ADMIN并使用事务；新咨询冻结该顺序，旧咨询不因配置更新而重排。启动cwd仅为锚点，助手沿前端请求核对服务端；`source_projects`只保存原咨询的模型推断或用户纠正焦点，不能生成已确认业务事实。它是具名元数据写入例外，MCP标记readOnlyHint=false，服务端逐次签名与真实路径核验才是执行边界。Sidecar按调用隔离源码根，核验失败不回退。版本2快照将源码候选与原确认数据归属分离，旧数组保留单项目行为。自动咨询可发现候选系统现有的数据库和站点绑定，按 bindingId 调用，省去流程节点重选和源码焦点前置。执行仍校验当前系统范围、资源绑定和环境。旧单目录咨询仍使用原冻结选择。追问由原咨询 Agent 根据上下文处理。图谱等待不缓存为完成证据，可用有界结构线索继续定位；原理及未部署、未验收项见[自动系统定位](../openspec/changes/automatic-consult-system-routing/design.md)和[任务](../openspec/changes/automatic-consult-system-routing/tasks.md)。
 
 ```mermaid
 flowchart LR
@@ -981,7 +981,7 @@ flowchart LR
     SOURCE_ROUTE --> SOURCE_CATALOG["ProjectCatalog + ProjectAccess<br/>用户所选置首 · 其余管理员排序 · 最多8项"]
     SOURCE_ROUTE --> SOURCE_READ["逐调用源码根隔离<br/>前端证据追到服务端焦点"]
     SOURCE_READ --> SOURCE_FOCUS["模型推断 / 用户纠正<br/>原咨询快照 · 不授予数据库权限"]
-    CONSULT --> QUERY_TOOL["consult_resources / consult_resource_query<br/>有效服务端焦点 + 原冻结绑定"]
+    CONSULT --> QUERY_TOOL["consult_resources / consult_resource_query<br/>当前授权候选 + 资源中心绑定"]
     QUERY_TOOL --> BINDING
     DOC_TOOL --> DOC_STORE["tool-fore-consult<br/>固定目录 · 格式/容量限制 · 内容幂等"]
     DOC_STORE --> DOC_DOWNLOAD["原咨询和归档下载<br/>登录 + 会话所有权校验"]
@@ -1274,7 +1274,7 @@ browser-request 拥有渲染上下文及预览生命周期，复用既有 Playwr
 
 ## 咨询的多环境 Web 证据
 
-业务咨询的Web账号复用资源中心应用资源和系统绑定，consult_web作为新旧咨询的平台基础能力，按当前服务端系统绑定使用账号，无需流程重复勾选；数据库QUERY仍按冻结节点选择，与Web读取保持不同执行端口。fore-consult核验既有会话签名和服务端焦点，ops通过WebResourceGateway核验系统、绑定、环境和地址，browser-request通过WebPageReader复用受管worker的隔离浏览器。SDK/stdio均通过consult_web执行DISCOVER/READ；不开放任意应用CALL，不把密码交给模型。
+业务咨询的 Web 账号沿用资源中心的应用资源和系统绑定。自动咨询在服务端验证的候选范围内发现账号，通过 bindingId 解析系统；用户指定系统时限定该系统。fore-consult 验证会话签名，ops 通过 WebResourceGateway 验证系统、绑定、环境和地址，browser-request 的 WebPageReader 执行隔离读取。MCP 沿用 DISCOVER/READ，凭据留在服务端。
 
 ```mermaid
 flowchart LR

@@ -2,12 +2,14 @@ package com.exceptioncoder.toolbox.foreconsult.service;
 
 import com.exceptioncoder.toolbox.common.resource.ReadonlyResourceGateway;
 import com.exceptioncoder.toolbox.foreconsult.domain.ConsultDatabasePolicy;
+import com.exceptioncoder.toolbox.foreconsult.domain.ConsultSession;
+import com.exceptioncoder.toolbox.foreconsult.domain.ConsultSourceRouting;
 import com.exceptioncoder.toolbox.foreconsult.repository.ConsultSessionRepository;
 import com.exceptioncoder.toolbox.foreconsult.repository.ConsultWorkflowRepository;
 import org.springframework.stereotype.Service;
 import java.util.List;
 
-/** 数据库读取冻结节点选择，网页读取当前系统绑定；不接受客户端指定系统或连接。 */
+/** 自动咨询从已授权候选发现现有系统绑定；固定系统的旧咨询沿用原资源选择。 */
 @Service
 public class ConsultResourceService {
     @org.springframework.beans.factory.annotation.Autowired
@@ -34,58 +36,93 @@ public class ConsultResourceService {
         var session = sessions.findByDevSessionId(runtimeId)
                 .orElseThrow(() -> new IllegalArgumentException("未关联咨询会话"));
         var personal = personalWeb == null ? List.<ReadonlyResourceGateway.Entry>of() : personalWeb.discover(session);
-        List<ReadonlyResourceGateway.Entry> shared;
-        try { shared = webResources.discoverBound(webSourcePath(runtimeId)); }
-        catch (IllegalArgumentException unavailable) {
-            shared = List.of(); // 无公共账号时仍允许发现本人账号，或引导用户直接填写表单。
-        }
-        return java.util.stream.Stream.concat(shared.stream(), personal.stream()).toList();
+        return java.util.stream.Stream.concat(boundWeb(session).stream().map(Bound::entry), personal.stream()).toList();
     }
 
     public Object webPage(String runtimeId, com.exceptioncoder.toolbox.common.resource.WebResourceGateway.Request request) {
         if (request.bindingId() != null && request.bindingId().startsWith("personal-")) {
             return personalWeb.read(sessions.findByDevSessionId(runtimeId).orElseThrow(), request);
         }
-        String sourcePath = webSourcePath(runtimeId);
-        var bindings = webResources.discoverBound(sourcePath).stream()
-                .map(ReadonlyResourceGateway.Entry::bindingId).toList();
-        return webResources.read(runtimeId, sourcePath, bindings, request);
+        var resources = boundWeb(session(runtimeId));
+        var selected = requireBound(resources, request.bindingId());
+        // Keep same-system candidates for the existing URL/environment ambiguity check.
+        var bindings = resources.stream().filter(resource -> resource.path().equals(selected.path()))
+                .map(resource -> resource.entry().bindingId()).toList();
+        return webResources.read(runtimeId, selected.path(), bindings, request);
     }
 
-    private String webSourcePath(String runtimeId) {
-        var session = sessions.findByDevSessionId(runtimeId)
-                .orElseThrow(() -> new IllegalArgumentException("未关联咨询会话"));
-        var routing = sourceRouting == null
-                ? com.exceptioncoder.toolbox.foreconsult.domain.ConsultSourceRouting.read(session.getEvidenceRouteSnapshot())
-                : sourceRouting.current(session);
-        if (routing != null && routing.focusedProject() == null) {
-            throw new IllegalArgumentException("尚未定位服务端系统，请先通过 source_projects 确认有证据的服务端焦点，再发现该系统的Web账号");
+    private List<Bound> boundWeb(ConsultSession session) {
+        if (webResources == null) {
+            return List.of();
         }
-        return session.getSystemSourcePath();
+        var routing = routing(session);
+        var paths = routing == null ? List.of(session.getSystemSourcePath()) : candidatePaths(routing);
+        return bound(paths, webResources::discoverBound);
     }
 
     public List<ReadonlyResourceGateway.Entry> discover(String runtimeId) {
-        var scope = scope(runtimeId, "consult_resources");
+        var session = session(runtimeId);
+        var routing = routing(session);
+        if (routing != null) {
+            return bound(candidatePaths(routing), gateway::discoverBound).stream().map(Bound::entry).toList();
+        }
+        var scope = scope(session, "consult_resources");
         return gateway.discover(scope.sourcePath(), scope.bindings());
     }
 
     public Object query(String runtimeId, String bindingId, String sql) {
-        var scope = scope(runtimeId, "consult_resource_query");
+        var session = session(runtimeId);
+        var routing = routing(session);
+        if (routing != null) {
+            var selected = requireBound(bound(candidatePaths(routing), gateway::discoverBound), bindingId);
+            return gateway.query(selected.path(), List.of(bindingId), bindingId, sql);
+        }
+        var scope = scope(session, "consult_resource_query");
         if (!scope.bindings().contains(bindingId)) {
             throw new IllegalArgumentException("本咨询未选择该数据库；请到Agent管理的业务咨询流程节点配置资源后发布，新建咨询使用新选择");
         }
         return gateway.query(scope.sourcePath(), scope.bindings(), bindingId, sql);
     }
 
-    private Scope scope(String runtimeId, String tool) {
-        var session = sessions.findByDevSessionId(runtimeId)
+    private ConsultSession session(String runtimeId) {
+        return sessions.findByDevSessionId(runtimeId)
                 .orElseThrow(() -> new IllegalArgumentException("未关联咨询会话"));
-        var routing = sourceRouting == null
-                ? com.exceptioncoder.toolbox.foreconsult.domain.ConsultSourceRouting.read(session.getEvidenceRouteSnapshot())
+    }
+
+    private ConsultSourceRouting routing(ConsultSession session) {
+        return sourceRouting == null
+                ? ConsultSourceRouting.read(session.getEvidenceRouteSnapshot())
                 : sourceRouting.current(session);
-        if (routing != null && routing.focusedProject() == null) {
-            throw new IllegalArgumentException("尚未定位服务端，请先探索源码并通过 source_projects 保存有证据的服务端焦点；不能按启动锚点查询数据库");
+    }
+
+    private static List<String> candidatePaths(ConsultSourceRouting routing) {
+        return routing.projects().stream()
+                .filter(project -> routing.automatic() || project.id().equals(routing.focusedProject()))
+                .map(ConsultSourceRouting.Project::path).toList();
+    }
+
+    private static List<Bound> bound(List<String> paths,
+            java.util.function.Function<String, List<ReadonlyResourceGateway.Entry>> discover) {
+        var result = new java.util.ArrayList<Bound>();
+        for (String path : paths) {
+            try {
+                discover.apply(path).forEach(entry -> result.add(new Bound(path, entry)));
+            } catch (IllegalArgumentException unavailable) {
+                // A source-only candidate without a registered resource should not block the other projects.
+            }
         }
+        return List.copyOf(result);
+    }
+
+    private static Bound requireBound(List<Bound> resources, String id) {
+        var matches = resources.stream().filter(resource -> resource.entry().bindingId().equals(id)).toList();
+        if (matches.size() != 1) {
+            throw new IllegalArgumentException("资源未唯一关联到本咨询的授权系统，请从资源发现结果选择");
+        }
+        return matches.getFirst();
+    }
+
+    private Scope scope(ConsultSession session, String tool) {
         var snapshot = workflows.session(session.getSessionId())
                 .orElseThrow(() -> new IllegalArgumentException("咨询没有冻结的资源配置"));
         var nodes = ConsultDatabasePolicy.effective(snapshot.workflow()).nodes().stream()
@@ -95,4 +132,5 @@ public class ConsultResourceService {
                 .flatMap(node -> node.resourceBindingIds().stream()).distinct().toList());
     }
     private record Scope(String sourcePath, List<String> bindings) { }
+    private record Bound(String path, ReadonlyResourceGateway.Entry entry) { }
 }
