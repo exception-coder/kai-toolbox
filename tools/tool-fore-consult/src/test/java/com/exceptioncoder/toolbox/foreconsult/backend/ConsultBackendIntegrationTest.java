@@ -382,9 +382,9 @@ class ConsultBackendIntegrationTest {
         var resources = mock(com.exceptioncoder.toolbox.foreconsult.service.ConsultResourceService.class);
         var resourceController = new com.exceptioncoder.toolbox.foreconsult.api.ConsultResourceController(resources, sourceSignatures);
         org.springframework.test.util.ReflectionTestUtils.setField(resourceController, "analysisSource", sourceScope);
-        when(resources.queryBound(any(com.exceptioncoder.toolbox.foreconsult.domain.ConsultSourceRouting.class),
+        when(resources.queryExternal(any(com.exceptioncoder.toolbox.foreconsult.domain.ConsultSourceRouting.class),
                 eq("erp-binding"), eq("select 1"))).thenReturn(
-                        new com.exceptioncoder.toolbox.foreconsult.service.ConsultResourceService.DatabaseQuery("TEST", "bound-query"));
+                        new com.exceptioncoder.toolbox.foreconsult.service.ConsultResourceService.DatabaseQuery("UAT", "bound-query"));
         when(runner.runConversation(any(), anyString(), any(), anyList(), any())).thenAnswer(call -> {
             var execution = call.<AgentOneShotRunner.ExecutionRequest>getArgument(0);
             var source = execution.consultSource();
@@ -424,25 +424,34 @@ class ConsultBackendIntegrationTest {
         assertThatThrownBy(() -> sourceScope.resolve(issued.get().runtimeId(), null, null)).hasMessageContaining("已失效");
     }
 
-    @Test void externalDatabaseEvidenceUsesCurrentConsultationBindingAndExpiresWithTheTurn() throws Exception {
+    @Test void externalDatabaseEvidenceUsesOnlyAvailableUatBindingsAndExpiresWithTheTurn() throws Exception {
         var gateway = mock(com.exceptioncoder.toolbox.common.resource.ReadonlyResourceGateway.class);
         var resources = new com.exceptioncoder.toolbox.foreconsult.service.ConsultResourceService(null, null, gateway);
         var controller = new com.exceptioncoder.toolbox.foreconsult.api.ConsultResourceController(resources, sourceSignatures);
         org.springframework.test.util.ReflectionTestUtils.setField(controller, "analysisSource", sourceScope);
         var database = new com.exceptioncoder.toolbox.common.resource.ReadonlyResourceGateway.Entry(
-                "approved", "system", "ERP", "测试数据", "DEV", null, "AVAILABLE", null, "internal");
-        when(gateway.discoverBound(anyString())).thenReturn(List.of(database));
+                "approved", "system", "ERP", "验收数据", "UAT", null, "AVAILABLE", null, "internal");
+        var dev = new com.exceptioncoder.toolbox.common.resource.ReadonlyResourceGateway.Entry(
+                "dev", "system", "ERP", "开发数据", "DEV", null, "AVAILABLE", null);
+        var offline = new com.exceptioncoder.toolbox.common.resource.ReadonlyResourceGateway.Entry(
+                "offline", "system", "ERP", "不可用验收库", "UAT", null, "UNAVAILABLE", null);
+        when(gateway.discoverBound(anyString())).thenReturn(List.of(dev, offline, database));
         when(gateway.query(anyString(), eq(List.of("approved")), eq("approved"), eq("select 1")))
                 .thenReturn(Map.of("rows", List.of(List.of(1))));
         var runtime = new java.util.concurrent.atomic.AtomicReference<AgentOneShotRunner.ConsultSource>();
         when(runner.runManaged(any(AgentOneShotRunner.ExecutionRequest.class), anyString())).thenAnswer(call -> {
             var source = call.<AgentOneShotRunner.ExecutionRequest>getArgument(0).consultSource();
             runtime.set(source);
-            assertThat(controller.discover(source.runtimeId(), source.token())).singleElement().satisfies(entry ->
-                    assertThat(entry.endpoint()).isNull());
-            assertThatThrownBy(() -> controller.query(source.runtimeId(),
-                    new com.exceptioncoder.toolbox.foreconsult.api.ConsultResourceController.Query("private", "select 1"),
-                    source.token())).isInstanceOf(IllegalArgumentException.class);
+            assertThat(controller.discover(source.runtimeId(), source.token())).singleElement().satisfies(entry -> {
+                assertThat(entry.bindingId()).isEqualTo("approved");
+                assertThat(entry.environment()).isEqualTo("UAT");
+                assertThat(entry.endpoint()).isNull();
+            });
+            for (String binding : List.of("private", "dev", "offline")) {
+                assertThatThrownBy(() -> controller.query(source.runtimeId(),
+                        new com.exceptioncoder.toolbox.foreconsult.api.ConsultResourceController.Query(binding, "select 1"),
+                        source.token())).isInstanceOf(IllegalArgumentException.class);
+            }
             var query = mapper.valueToTree(controller.query(source.runtimeId(),
                     new com.exceptioncoder.toolbox.foreconsult.api.ConsultResourceController.Query("approved", "select 1"),
                     source.token()));
@@ -453,7 +462,7 @@ class ConsultBackendIntegrationTest {
         });
 
         var result = service.analyzeOnce(principal, input("external-database-01")).result();
-        assertThat(result.path("evidence").toString()).contains("SERVER_DATABASE_QUERY", "DEV").doesNotContain("rows", "internal");
+        assertThat(result.path("evidence").toString()).contains("SERVER_DATABASE_QUERY", "UAT").doesNotContain("rows", "internal");
         assertThatThrownBy(() -> controller.discover(runtime.get().runtimeId(), runtime.get().token())).hasMessageContaining("已失效");
         verify(gateway).query(anyString(), eq(List.of("approved")), eq("approved"), eq("select 1"));
     }

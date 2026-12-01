@@ -201,7 +201,7 @@ public class ConsultAnalysisModel {
                 lease.verifyCurrent();
             }
             if (source != null) {
-                instruction += "\n需要核对实际单据或页面时，按需使用 consult_resources、consult_resource_query 或 consult_web 查范围内已绑定的资源。先核对系统、环境和业务标识。数据库证据仅引用本轮成功返回的 evidenceId，测试数据不能证明线上事实。直接用业务语言回答。";
+                instruction += "\n需要核对实际单据或页面时，按需使用 consult_resources、consult_resource_query 或 consult_web 查范围内已绑定的资源。数据库查询统一使用已绑定且可用的 UAT，查不到对应库时直接说明。核对系统和业务标识，只引用本轮成功返回的 evidenceId；UAT 数据不能证明线上事实。直接用业务语言回答。";
             }
             var request = new AgentOneShotRunner.ExecutionRequest(instruction, data, null,
                     conversation == null ? selected.model() : conversation.model(), "codex",

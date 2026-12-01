@@ -85,7 +85,7 @@ public class ConsultResourceService {
         var session = session(runtimeId);
         var routing = routing(session);
         if (routing != null) {
-            return queryBound(routing, bindingId, sql).result();
+            return queryBound(requireBound(boundDatabases(routing), bindingId), sql);
         }
         var scope = scope(session, "consult_resource_query");
         if (!scope.bindings().contains(bindingId)) {
@@ -95,19 +95,33 @@ public class ConsultResourceService {
     }
 
     public List<ReadonlyResourceGateway.Entry> discover(ConsultSourceRouting scope) {
-        return bound(candidatePaths(scope), gateway::discoverBound).stream().map(Bound::entry).toList();
+        return boundDatabases(scope).stream().map(Bound::entry).toList();
     }
 
     public List<ReadonlyResourceGateway.Entry> discoverExternal(ConsultSourceRouting scope) {
-        return discover(scope).stream()
+        return externalDatabases(scope).stream().map(Bound::entry)
                 .map(entry -> new ReadonlyResourceGateway.Entry(entry.bindingId(), entry.systemId(), entry.systemName(),
                         entry.name(), entry.environment(), null, entry.state(), null, null, entry.kind())).toList();
     }
 
-    public DatabaseQuery queryBound(ConsultSourceRouting scope, String bindingId, String sql) {
-        var selected = requireBound(bound(candidatePaths(scope), gateway::discoverBound), bindingId);
-        return new DatabaseQuery(selected.entry().environment(),
-                gateway.query(selected.path(), List.of(bindingId), bindingId, sql));
+    public DatabaseQuery queryExternal(ConsultSourceRouting scope, String bindingId, String sql) {
+        var selected = requireBound(externalDatabases(scope), bindingId);
+        return new DatabaseQuery(selected.entry().environment(), queryBound(selected, sql));
+    }
+
+    private Object queryBound(Bound selected, String sql) {
+        String bindingId = selected.entry().bindingId();
+        return gateway.query(selected.path(), List.of(bindingId), bindingId, sql);
+    }
+
+    private List<Bound> boundDatabases(ConsultSourceRouting scope) {
+        return bound(candidatePaths(scope), gateway::discoverBound);
+    }
+
+    private List<Bound> externalDatabases(ConsultSourceRouting scope) {
+        return boundDatabases(scope).stream()
+                .filter(resource -> "UAT".equals(resource.entry().environment())
+                        && "AVAILABLE".equals(resource.entry().state())).toList();
     }
 
     public record DatabaseQuery(String environment, Object result) {}

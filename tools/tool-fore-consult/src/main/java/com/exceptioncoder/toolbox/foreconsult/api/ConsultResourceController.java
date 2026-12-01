@@ -46,7 +46,7 @@ public class ConsultResourceController {
                         @RequestHeader(value = "X-Consult-Resource-Token", required = false) String token) {
         access.require(runtimeId, token);
         return runtimeId.startsWith("external-")
-                ? analysisSource.recordDatabaseQuery(runtimeId, service.queryBound(
+                ? analysisSource.recordDatabaseQuery(runtimeId, service.queryExternal(
                         analysisSource.resolve(runtimeId, null, null), request.bindingId(), request.sql()))
                 : service.query(runtimeId, request.bindingId(), request.sql());
     }

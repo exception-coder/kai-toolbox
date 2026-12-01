@@ -83,7 +83,7 @@ yoooni-agent：飞书消息入库 → DeepSeek 判断 → 建问题并保存 req
 
 Forge 不发送飞书消息，不修改业务数据。目标引擎复用 `AgentOneShotRunner`，默认模型和账号来自现有业务咨询 `/api/fore-consult/model-policy`，每个任务实际执行前读取并记录配置版本，运行期间固定。
 
-提供 `externalUserId` 时可接续同一应用和企业下的业务用户线程。`conversationId` 仅用于调用方关联。Forge 可结合输入、原图及业务咨询可见系统的只读工具主动查证。平台已绑定站点可用，个人登录与原生桌面权限仍随各自会话。成功查询提供 SERVER_DATABASE_QUERY 证据，注明查询环境。查不到的事实会说明缺口。
+提供 `externalUserId` 时可接续同一应用和企业下的业务用户线程。`conversationId` 仅用于调用方关联。Forge 可结合输入、原图及业务咨询可见系统的只读工具主动查证。平台已绑定站点可用，个人登录与原生桌面权限仍随各自会话。IT 客服 API 即时、异步和连续咨询只读查询可见系统已绑定且可用的 UAT 数据库。没有可用 UAT 绑定时继续用其他证据分析。成功查询提供 SERVER_DATABASE_QUERY 证据并注明 UAT 环境。查不到的事实会说明缺口。
 
 ## 管理员申请与安全交付
 
