@@ -422,3 +422,15 @@ it('replaces the previous-day reminder instead of accumulating siblings during r
     expect(errors.mock.calls.some(args => args.some(value => String(value).includes('same key')))).toBe(false)
   } finally { errors.mockRestore() }
 })
+
+it('keeps archive in the phone consultation menu and runs the original archive action', async () => {
+  viewport.phone = true
+  calls.history.mockResolvedValue([pending])
+  calls.archive.mockResolvedValue({ ...pending, archiveStatus: 'SUCCESS' })
+  mount()
+  await screen.findByText('原咨询对话')
+  expect(screen.queryByRole('button', { name: '结束归档' })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '更多咨询功能' }))
+  fireEvent.click(screen.getByRole('button', { name: '结束归档' }))
+  await waitFor(() => expect(calls.archive).toHaveBeenCalledOnce())
+})

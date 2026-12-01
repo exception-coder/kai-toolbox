@@ -1575,13 +1575,23 @@ export function ForeConsultPage() {
                 )}
   </>
 
+  const viewTabs = (<div role="tablist" aria-label="咨询工作台视图" className="fc-mobile-tabs" onKeyDown={event => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+    event.preventDefault()
+    const next = event.key === 'Home' ? 'consult' : event.key === 'End' ? 'graph' : mobileView === 'consult' ? 'graph' : 'consult'
+    setMobileView(next); document.getElementById(next === 'consult' ? 'fc-consult-tab' : 'fc-graph-tab')?.focus()
+  }}>
+    <button type="button" role="tab" id="fc-consult-tab" tabIndex={mobileView === 'consult' ? 0 : -1} aria-selected={mobileView === 'consult'} aria-controls="fc-consult-view" onClick={() => setMobileView('consult')}>咨询</button>
+    <button type="button" role="tab" id="fc-graph-tab" tabIndex={mobileView === 'graph' ? 0 : -1} aria-selected={mobileView === 'graph'} aria-controls="fc-graph-view" onClick={() => setMobileView('graph')}>系统图谱</button>
+    </div>)
+
   return (
     <div
       ref={containerRef}
       data-consult-skin={skin}
       data-desktop-view={!compact ? desktopGraphOpen ? 'graph' : 'consult' : undefined}
       data-conversation-expanded={!compact && desktopConversationExpanded || undefined}
-      className={`fc-space ${!compact ? 'fc-desktop-workspace' : ''} h-full min-h-0 w-full rounded-2xl ${
+      className={`fc-space ${!compact ? 'fc-desktop-workspace' : phone ? 'fc-phone' : ''} h-full min-h-0 w-full rounded-2xl ${
         ''
       }`}
     >
@@ -1593,10 +1603,11 @@ export function ForeConsultPage() {
         onContinue={returnToDesktopConsult}
         onHistory={() => setHistoryOpen(value => !value)} onGraph={() => setDesktopGraphOpen(value => !value)}
         onTools={() => setDesktopToolsOpen(value => !value)} />}
-      {compact && <div className="fc-mobile-header">
+      {compact && <div className={phone ? "fc-mobile-header fc-phone-header" : "fc-mobile-header"}>
         <div className="fc-mobile-header-row">
           {phone && openMobileNavigation && <button type="button" aria-label="打开导航" onClick={openMobileNavigation}><Menu className="size-5" /></button>}
-          <h1>业务咨询</h1>
+          <h1 className={phone ? "sr-only" : undefined}>业务咨询</h1>
+          {phone && viewTabs}
           {(activeConsultId || viewSession) && !newConsultDraftOpen && <button ref={newConsultTrigger} type="button" aria-label="新建咨询" disabled={!initialSessionStateResolved || startMutation.isPending || pendingDispatching || Boolean(pendingRef.current) || archiveMutation.isPending} onClick={() => {
             setNewConsultDraftOpen(true)
             setViewSession(null)
@@ -1608,15 +1619,7 @@ export function ForeConsultPage() {
           }}><span className="inline-flex items-center gap-1 text-sm"><Plus className="size-4" />新建</span></button>}
           <button type="button" ref={mobileToolsTrigger} aria-label="更多咨询功能" aria-expanded={mobileToolsOpen} onClick={() => setMobileToolsOpen(value => !value)}><MoreHorizontal className="size-5" /></button>
         </div>
-        <div role="tablist" aria-label="咨询工作台视图" className="fc-mobile-tabs" onKeyDown={event => {
-          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
-          event.preventDefault()
-          const next = event.key === 'Home' ? 'consult' : event.key === 'End' ? 'graph' : mobileView === 'consult' ? 'graph' : 'consult'
-          setMobileView(next); document.getElementById(next === 'consult' ? 'fc-consult-tab' : 'fc-graph-tab')?.focus()
-        }}>
-          <button type="button" role="tab" id="fc-consult-tab" tabIndex={mobileView === 'consult' ? 0 : -1} aria-selected={mobileView === 'consult'} aria-controls="fc-consult-view" onClick={() => setMobileView('consult')}>咨询</button>
-          <button type="button" role="tab" id="fc-graph-tab" tabIndex={mobileView === 'graph' ? 0 : -1} aria-selected={mobileView === 'graph'} aria-controls="fc-graph-view" onClick={() => setMobileView('graph')}>系统图谱</button>
-        </div>
+        {!phone && viewTabs}
       </div>}
       {compact && mobileToolsOpen && <button type="button" className="fc-mobile-tools-backdrop" aria-label="关闭更多功能" onClick={() => { setMobileToolsOpen(false); mobileToolsTrigger.current?.focus() }} />}
       {/* 工具动作在手机更多菜单与桌面工具栏之间复用，不复制动作状态。 */}
@@ -1624,6 +1627,11 @@ export function ForeConsultPage() {
         onClick={compact ? () => setMobileToolsOpen(false) : undefined}
         onKeyDown={event => { if (event.key === 'Escape') { setMobileToolsOpen(false); setDesktopToolsOpen(false); if (compact) mobileToolsTrigger.current?.focus(); else containerRef.current?.querySelector<HTMLButtonElement>('[aria-label="更多咨询设置"]')?.focus() } }}>
         {compact && <button type="button" className="fc-mobile-tools-close" onClick={() => { setMobileToolsOpen(false); mobileToolsTrigger.current?.focus() }}>更多功能<X className="size-4" /></button>}
+        {phone && activeConsultId && !viewSession && !newConsultDraftOpen && <>
+          {!activeConsultReadOnly && <button type="button" className="fc-phone-menu-item" disabled={archiveMutation.isPending}
+            onClick={() => { triggerArchive(); mobileToolsTrigger.current?.focus() }}>结束归档</button>}
+          {chat.currentModel && <p className="fc-phone-menu-meta">咨询模型 · {chat.currentModel}</p>}
+        </>}
         <div className="fc-header-title flex min-w-0 shrink-0 items-center gap-2.5">
           <Radar className="size-5 text-sky-600" />
           <div>
@@ -2242,7 +2250,7 @@ export function ForeConsultPage() {
           draftCache={conversationDrafts.current}
           readOnly={activeConsultReadOnly}
           onViewArchive={() => setViewSession({ id: activeConsultId, title: activeQuestionTitle || '历史咨询' })}
-          embedded compactComposer={compact}
+          embedded compactComposer={compact} phoneLayout={phone}
           onViewGraph={() => { setMobileView('graph'); setDesktopGraphOpen(true); setCategoryFilter(null); requestAnimationFrame(() => { const node = Array.from(containerRef.current?.querySelectorAll<HTMLButtonElement>('[data-system-name]') ?? []).find(element => element.dataset.systemName === system); node?.focus({ preventScroll: true }) }) }}
           chat={chat}
           consultId={activeConsultId}

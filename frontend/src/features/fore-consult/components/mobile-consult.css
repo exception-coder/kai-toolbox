@@ -76,3 +76,46 @@
 @media (min-width: 768px) and (max-width: 1023px) {
   .fc-graph-surface { right: min(420px, 58%); }
 }
+
+/* Phone reading workspace. The shell owns the keyboard-adjusted viewport. */
+.fc-phone { --fc-phone-nav-height: 48px; }
+.fc-phone .fc-phone-header { background: var(--color-background); border-color: var(--color-border); }
+.fc-phone .fc-mobile-header-row { height: var(--fc-phone-nav-height); padding-inline: 4px; gap: 2px; color: var(--color-foreground); }
+.fc-phone .fc-mobile-tabs { flex: 1; min-width: 0; height: 100%; align-items: stretch; padding-inline: 4px; gap: clamp(4px, 3vw, 14px); }
+.fc-phone .fc-mobile-tabs button { min-width: 44px; padding-inline: 3px; white-space: nowrap; font-size: 13px; color: var(--color-muted-foreground); }
+.fc-phone .fc-mobile-tabs button[aria-selected='true'] { color: var(--color-foreground); border-color: var(--color-primary); }
+.fc-phone :is(.fc-mobile-consult-view, .fc-graph-surface, .fc-mobile-tools) { top: var(--fc-phone-nav-height); }
+.fc-phone-menu-item { display: block; width: 100%; padding-inline: 10px; text-align: left; font-size: 14px; }
+.fc-phone-menu-meta { padding: 6px 10px; color: var(--color-muted-foreground); font-size: 12px; }
+
+.fc-phone-context { flex: none; min-width: 0; border-bottom: 1px solid var(--color-border); background: var(--color-background); }
+.fc-phone-context > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; cursor: pointer; }
+.fc-phone-context > summary::-webkit-details-marker { display: none; }
+.fc-phone-context > summary:focus-visible, .fc-phone-composer-row textarea:focus-visible { outline: 2px solid var(--color-ring); outline-offset: -2px; }
+.fc-phone-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; }
+.fc-phone-context-status { max-width: 34%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-muted-foreground); font-size: 12px; }
+.fc-phone-context-details { max-height: min(42dvh, 320px); overflow-y: auto; overscroll-behavior: contain; }
+.fc-phone-context-details h2 { padding: 4px 12px 8px; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+
+.fc-phone .fc-message-stream { min-width: 0; overflow-x: hidden; padding: 12px; }
+.fc-phone .fc-message-stream .fc-md { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.fc-phone-response-details { display: flex; flex-wrap: wrap; gap: 0 12px; min-width: 0; }
+.fc-phone-response-details > details { max-width: 100%; }
+.fc-phone-response-details > details[open] { width: 100%; }
+.fc-phone-response-details > details > summary { min-height: 44px; align-content: center; color: var(--color-muted-foreground); font-size: 12px; cursor: pointer; }
+.fc-phone-response-details :is(button, details[open] summary) { min-height: 44px; }
+.fc-phone-response-details pre { overflow-wrap: anywhere; max-width: 100%; }
+
+.fc-mobile-composer.fc-phone-composer { padding: 4px 6px max(4px, env(safe-area-inset-bottom)); background: var(--color-background); border-color: var(--color-border); }
+.fc-phone-composer-row { display: flex; align-items: flex-end; min-width: 0; gap: 2px; border-radius: 12px; }
+.fc-phone-composer-row textarea { flex: 1 1 0; min-width: 0; min-height: 44px; max-height: 116px; padding: 11px 4px; resize: none; overflow-y: auto; font-size: 16px; line-height: 22px; background: transparent; color: var(--color-foreground); }
+.fc-phone-composer-row > button, .fc-phone-attachments { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 44px; min-height: 44px; border-radius: 8px; }
+.fc-phone-composer-row .fc-mobile-send { background: var(--color-primary); color: var(--color-primary-foreground); }
+.fc-phone-composer-row button:disabled { opacity: .45; }
+.fc-phone-attachments { gap: 6px; padding-inline: 8px; font-size: 12px; color: var(--color-muted-foreground); }
+.fc-phone-composer-row:has([aria-label="原生语音对话"] [aria-pressed="true"]), .fc-phone-composer-row:has([aria-label="原生语音对话"] [role="alert"]) { flex-wrap: wrap; }
+.fc-phone-composer-row:has([aria-label="原生语音对话"] [aria-pressed="true"]) > [aria-label="咨询语音"],
+.fc-phone-composer-row:has([aria-label="原生语音对话"] [role="alert"]) > [aria-label="咨询语音"] { order: -1; flex-basis: 100%; }
+
+.fc-phone-context[data-reading]:not([open]) .fc-phone-title { font-weight: 500; color: var(--color-muted-foreground); }
+.fc-phone-response-details [aria-label="消息操作"] button { min-height: 44px; }

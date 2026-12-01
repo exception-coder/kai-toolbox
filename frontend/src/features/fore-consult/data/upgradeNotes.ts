@@ -10,6 +10,10 @@ export interface ConsultUpgradeNote {
 /** 仅登记业务人员直接受益的业务咨询重大变化；管理员配置、流程发布、开发排障及其他工具更新不收录。保留历史；日期使用YYYY-MM-DD，同日新增记录会重新提示纸签。 */
 export const CONSULT_UPGRADE_NOTES: readonly ConsultUpgradeNote[] = [
   {
+    id: '2026-12-01-mobile-consult-reading', date: '2026-12-01', title: '手机咨询首屏能看到更多回答',
+    summary: '待部署及飞书真机验收：手机咨询把会话、系统和账号收在顶部摘要，点开标题可查看。阅读时可直接在底部输入，长内容自动展开；归档在更多菜单，回答依据和评价按需展开。',
+  },
+  {
     id: '2026-11-21-consult-browser-navigation', date: '2026-11-21', title: '在咨询里核对链接和菜单',
     summary: '发来公开网页和链接文字，可核对跳转地址，也可继续点落地页上的菜单。查看测试账号的菜单时，请写出站点和菜单名。已在 ERP 原咨询实际展开“现货销售”并读到下一级条目。',
   },

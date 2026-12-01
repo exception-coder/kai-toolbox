@@ -16,11 +16,12 @@ interface Props {
   controlRef?: Ref<{ start: () => void }>
   context?: 'coding' | 'consultation'
   compact?: boolean
+  iconOnly?: boolean
   onActiveChange?: (active: boolean) => void
   disabledReason?: string
 }
 
-export function NativeVoiceControl({ sessionId, transport, connected, disabled, busy, mobileDisclosure, hideIdle, onReturnFocus, controlRef, context = 'coding', compact, onActiveChange, disabledReason }: Props) {
+export function NativeVoiceControl({ sessionId, transport, connected, disabled, busy, mobileDisclosure, hideIdle, onReturnFocus, controlRef, context = 'coding', compact, iconOnly, onActiveChange, disabledReason }: Props) {
   const voice = useVoiceRecovery(sessionId, transport, { connected, busy, disabled })
   const trigger = useRef<HTMLButtonElement>(null)
   const active = voice.state === 'connecting' || voice.state === 'connected'
@@ -50,14 +51,14 @@ export function NativeVoiceControl({ sessionId, transport, connected, disabled, 
   return (
     <div className={`${inactive ? hideIdle ? 'hidden ' : mobileDisclosure ? 'hidden md:block ' : '' : ''}min-w-0 ${compact ? '' : 'border-t px-3 py-2'}`} aria-label="原生语音对话">
       <div className="flex flex-wrap items-center gap-2">
-        <Button ref={trigger} type="button" variant="ghost" size="sm" className={compact ? 'min-h-11' : undefined}
+        <Button ref={trigger} type="button" variant="ghost" size="sm" className={iconOnly && inactive ? 'size-11 px-0' : compact ? 'min-h-11' : undefined}
           disabled={disabled || waitingForTask || !connected || !sessionId || Boolean(unavailable)}
           onClick={() => { if (!active) voice.start() }} aria-pressed={active}
           title={unavailable || (disabled && disabledReason) || (voice.recoveryUnavailable ? restartNotice
             : busy && !active ? `重新连接原会话音频，${task}继续执行` : '与当前 Codex 会话进行原生语音对话')}>
           {voice.state === 'connecting' ? <Loader2 className="size-4 animate-spin motion-reduce:animate-none" /> : <AudioLines className="size-4" />}
-          {active ? voice.state === 'connecting' ? '正在连接语音…' : voice.muted ? '麦克风已静音' : '语音已连接'
-            : voice.recoveryUnavailable ? '重新开启语音' : voice.recoverable ? '恢复语音' : '语音对话'}
+          <span className={iconOnly && inactive ? 'sr-only' : undefined}>{active ? voice.state === 'connecting' ? '正在连接语音…' : voice.muted ? '麦克风已静音' : '语音已连接'
+            : voice.recoveryUnavailable ? '重新开启语音' : voice.recoverable ? '恢复语音' : '语音对话'}</span>
         </Button>
         {active && <>
           <Button type="button" variant="ghost" size="sm" onClick={voice.toggleMute}

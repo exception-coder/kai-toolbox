@@ -2,7 +2,7 @@ import {
   memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState,
   type ClipboardEvent as ReactClipboardEvent, type ReactNode,
 } from 'react'
-import { Archive, Bug, CheckCircle2, CircleDashed, Database, GitBranch, Loader2, MessagesSquare, Paperclip, Send, ShieldAlert, Square, ThumbsDown, ThumbsUp, X } from 'lucide-react'
+import { Archive, Bug, CheckCircle2, ChevronDown, CircleDashed, Database, GitBranch, Loader2, MessagesSquare, Paperclip, Send, ShieldAlert, Square, ThumbsDown, ThumbsUp, X } from 'lucide-react'
 import {
   Markdown,
   uploadAttachment,
@@ -85,6 +85,7 @@ interface Props {
   onRetryStartup?: () => void
   embedded?: boolean
   compactComposer?: boolean
+  phoneLayout?: boolean
   onViewGraph?: () => void
   draftCache?: Map<string, ConsultConversationDraft>
   readOnly?: boolean
@@ -98,9 +99,10 @@ interface Props {
  */
 export function ConsultConversation({
   chat, consultId, questionTitle, systemLabel, roleLabel, onUploaded, onBugRegistered, onClose,
-  onArchive, onStartNew, archiving, startupPending = false, startupError, onRetryStartup, sourceRoutingEnabled = false, embedded = false, compactComposer = embedded, onViewGraph, draftCache, readOnly = false, onViewArchive,
+  onArchive, onStartNew, archiving, startupPending = false, startupError, onRetryStartup, sourceRoutingEnabled = false, embedded = false, compactComposer = embedded, phoneLayout = false, onViewGraph, draftCache, readOnly = false, onViewArchive,
 }: Props) {
   const [text, setText] = useState(() => draftCache?.get(consultId)?.text ?? '')
+  const [readingHistory, setReadingHistory] = useState(false)
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null)
   const [atts, setAtts] = useState<Att[]>(() => draftCache?.get(consultId)?.attachments ?? [])
   useEffect(() => {
@@ -298,6 +300,7 @@ export function ConsultConversation({
   }, [busy, chat.historyLoading, firstItemId, items.length, lastItemId])
 
   const handleMessageScroll = () => {
+    if (phoneLayout) setReadingHistory((scrollRef.current?.scrollTop ?? 0) > 40)
     const el = scrollRef.current
     if (!el) return
     isNearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= BOTTOM_FOLLOW_THRESHOLD_PX
@@ -493,6 +496,22 @@ export function ConsultConversation({
       .catch(() => undefined)
   }
 
+  const title = questionTitle?.trim() || systemLabel
+  const phoneContext = (systemStatus: string, routing: ReactNode) => (
+    <details className="fc-phone-context" data-reading={readingHistory || undefined}>
+      <summary>
+        <span className="fc-phone-title">{title}</span>
+        <span className="fc-phone-context-status">{readOnly ? '已归档' : archiving ? '归档中…' : systemStatus}</span>
+        <ChevronDown className="size-4 shrink-0" aria-hidden="true" />
+      </summary>
+      <div className="fc-phone-context-details">
+        <h2>{title}</h2>
+        {routing ?? <p className="px-3 pb-2 text-xs text-muted-foreground">当前系统 · {systemStatus}</p>}
+        {!readOnly && !startupPending && <ConsultPersonalLogin key={consultId} consultId={consultId} />}
+      </div>
+    </details>
+  )
+
   return (
     <div className={embedded ? 'fc-embedded-conversation' : 'fc-conversation-layer absolute inset-0 z-30'} onClick={embedded ? undefined : onClose}>
       <ConsultPanel side="left" initialWidth={520} className="fc-console" onFiles={handleFiles}
@@ -501,6 +520,9 @@ export function ConsultConversation({
         <div className="fc-console-scan" />
 
         {/* 头部 */}
+        {phoneLayout ? (!readOnly && sourceRoutingEnabled
+          ? <ConsultRoutingStatus consultId={consultId} render={phoneContext} />
+          : phoneContext(systemLabel, null)) : <>
         <div className="fc-conversation-header flex shrink-0 items-center justify-between gap-3 border-b border-slate-200/80 p-4">
           <div className="flex min-w-0 items-center gap-2.5">
             <MessagesSquare className="size-4 shrink-0 text-sky-600" />
@@ -537,6 +559,7 @@ export function ConsultConversation({
 
         {!readOnly && sourceRoutingEnabled && <ConsultRoutingStatus consultId={consultId} />}
         {!readOnly && !startupPending && <ConsultPersonalLogin key={consultId} consultId={consultId} />}
+        </>}
         {/* 正常 bypass 不会触发；异常出现待确认时留在咨询面板提示，避免跳入 ADMIN-only 悬浮窗。 */}
         {pending && (
           <div className="shrink-0 border-b border-amber-200 bg-amber-50/80 px-4 py-2 text-[11px] text-amber-700">
@@ -545,8 +568,8 @@ export function ConsultConversation({
         )}
 
         {/* 消息流 */}
-        <div ref={scrollRef} onScroll={handleMessageScroll} className="fc-message-stream min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4">
-          {embedded && onViewGraph && <button type="button" onClick={onViewGraph} className="min-h-11 text-xs text-slate-600">咨询上下文：{systemLabel} · 查看图谱 →</button>}
+        <div ref={scrollRef} onScroll={handleMessageScroll} className="fc-message-stream min-h-0 min-w-0 flex-1 space-y-3 overflow-y-auto px-4 py-4">
+          {embedded && !phoneLayout && onViewGraph && <button type="button" onClick={onViewGraph} className="min-h-11 text-xs text-slate-600">咨询上下文：{systemLabel} · 查看图谱 →</button>}
           {historyPagingEnabled && chat.historyLoading && items.length > 0 && (
             <div className="flex items-center justify-center gap-1.5 py-1 text-[11px] text-slate-400">
               <Loader2 className="size-3 animate-spin" /> 正在加载更早消息…
@@ -574,14 +597,22 @@ export function ConsultConversation({
                 <div key={it.id} className="group space-y-1.5">
                   <MessageRow item={it} shown={quotable} onImageClick={setLightbox} />
                   {quotable.trim() && (
-                    <ConsultMessageActions
-                      align={it.kind === 'user' ? 'end' : 'start'}
-                      copied={copiedMessageId === it.id}
-                      onQuote={readOnly ? undefined : () => quoteMessage(quotable)}
-                      onCopy={() => void copyMessage(it.id, quotable)}
-                    />
+                    <div className={phoneLayout ? `fc-phone-response-details ${it.kind === 'user' ? 'justify-end' : ''}` : undefined}>
+                      <ConsultMessageActions
+                        align={it.kind === 'user' ? 'end' : 'start'}
+                        copied={copiedMessageId === it.id}
+                        onQuote={readOnly ? undefined : () => quoteMessage(quotable)}
+                        onCopy={() => void copyMessage(it.id, quotable)}
+                      />
+                      {phoneLayout && showRating && !readOnly && <>
+                        {turnAudits.get(it.id) && <details><summary>查看依据</summary><ConsultAuditRow audit={turnAudits.get(it.id)!} /></details>}
+                        <details><summary>{ratings.has(turnIdx) ? '已评价' : '评价'}</summary>
+                          <RatingRow rating={ratings.get(turnIdx)} onGood={() => rateGood(turnIdx)} onBad={() => setBadDialog(turnIdx)} />
+                        </details>
+                      </>}
+                    </div>
                   )}
-                  {showRating && !readOnly && (
+                  {!phoneLayout && showRating && !readOnly && (
                     <>
                       {turnAudits.get(it.id) && <ConsultAuditRow audit={turnAudits.get(it.id)!} />}
                       <RatingRow rating={ratings.get(turnIdx)} onGood={() => rateGood(turnIdx)} onBad={() => setBadDialog(turnIdx)} />
@@ -630,12 +661,12 @@ export function ConsultConversation({
         </div>
 
         {/* 组合器 */}
-        {readOnly ? <div className="shrink-0 border-t border-slate-200 px-4 py-3 text-xs leading-5 text-slate-500">已归档 · 仅供阅读。如需继续讨论，请新建咨询。</div> : compactComposer ? <MobileConsultComposer value={text} onChange={setText} attachments={atts}
+        {readOnly ? <div className="shrink-0 border-t border-slate-200 px-4 py-3 text-xs leading-5 text-slate-500">已归档 · 仅供阅读。如需继续讨论，请新建咨询。</div> : compactComposer ? <MobileConsultComposer inline={phoneLayout} inputRef={textRef} value={text} onChange={setText} attachments={atts}
           onFiles={handleFiles} onRemove={removeAtt} onPaste={onPaste} onSend={() => void send()} canSend={canSend}
           disabled={!sessionReady || archiving || startupPending} attachmentsDisabled={!sessionReady || atts.length + uploading >= MAX_ATT}
           busy={sendLocked} notice={attachmentError || (uploading ? '附件上传中…' : sendLocked ? '正在回答，可先准备下一条问题' : null)}
           modelLabel={chat.currentModel ?? '当前咨询模型'}
-          voice={<ConsultVoiceActions key={consultId} chat={chat} disabled={!sessionReady || archiving || startupPending || dispatching || uploading > 0} draftPending={Boolean(text.trim() || atts.length)} onText={value => setText(previous => previous ? `${previous}\n${value}` : value)} />}
+          voice={<ConsultVoiceActions key={consultId} iconOnly={phoneLayout} chat={chat} disabled={!sessionReady || archiving || startupPending || dispatching || uploading > 0} draftPending={Boolean(text.trim() || atts.length)} onText={value => setText(previous => previous ? `${previous}\n${value}` : value)} />}
           interrupt={sessionReady && running ? <button type="button" aria-label="中断当前回答" onClick={interruptGeneration}><Square className="size-4" /></button> : undefined}
         /> : <div className="fc-desktop-composer shrink-0 border-t border-slate-200/80 p-3">
           <div className="rounded-2xl border border-slate-200 bg-white/65 p-2 shadow-[0_10px_28px_-24px_rgba(15,23,42,0.3)] transition-colors focus-within:border-sky-300 focus-within:bg-white/85 focus-within:shadow-[0_0_0_3px_rgba(56,189,248,0.1)]">

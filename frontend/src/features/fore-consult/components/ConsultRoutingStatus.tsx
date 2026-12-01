@@ -1,9 +1,12 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { correctConsultSourceRouting, getConsultSourceRouting } from '../api'
 
 /** 自动范围与可恢复的用户纠正，保持在原咨询中，不清空问题或附件。 */
-export function ConsultRoutingStatus({ consultId }: { consultId: string }) {
+export function ConsultRoutingStatus({ consultId, render }: {
+  consultId: string
+  render?: (status: string, content: ReactNode) => ReactNode
+}) {
   const qc = useQueryClient()
   const [correcting, setCorrecting] = useState(false)
   const scope = useQuery({ queryKey: ['consult-source-routing', consultId],
@@ -15,13 +18,14 @@ export function ConsultRoutingStatus({ consultId }: { consultId: string }) {
       setCorrecting(false)
     },
   })
-  if (scope.isError) return <div className="border-b border-slate-200 px-4 py-2 text-xs text-slate-600">
+  const present = (status: string, content: ReactNode) => render ? render(status, content) : content
+  if (scope.isError) return present("识别失败", <div role="alert" className="border-b border-slate-200 px-4 py-2 text-xs text-slate-600">
     暂时无法读取识别范围，当前草稿保留。
     <button type="button" className="ml-2 underline" onClick={() => void scope.refetch()}>重试</button>
-  </div>
-  if (!scope.data) return null
+  </div>)
+  if (!scope.data) return present("识别中", null)
   const current = scope.data.projects.find(project => project.id === scope.data?.focusedProject)
-  return <div className="border-b border-slate-200 px-4 py-2 text-xs text-slate-600" aria-label="系统识别范围">
+  return present(current?.label ?? "自动识别", <div className="border-b border-slate-200 px-4 py-2 text-xs text-slate-600" aria-label="系统识别范围">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <span>{current ? `服务端焦点：${current.label}` : '按问题匹配系统'}
         {current && <span className="ml-2 text-slate-500">{scope.data.selectedBy === 'USER' ? '用户指定' : '依据源码定位'}</span>}
@@ -41,5 +45,5 @@ export function ConsultRoutingStatus({ consultId }: { consultId: string }) {
       <span>{correction.isPending ? '保存中…' : '指定后仅查该系统，保留当前对话和草稿'}</span>
     </div>}
     {correction.isError && <p role="alert" className="mt-1 text-red-600">纠正未保存：{correction.error.message}，可重新选择。</p>}
-  </div>
+  </div>)
 }

@@ -74,3 +74,22 @@ it('adapts the editor to visual viewport resize/scroll and removes listeners aft
   expect(remove).toHaveBeenCalledWith('scroll', expect.any(Function))
   expect(screen.getByRole('button', { name: '编辑咨询' })).toHaveFocus()
 })
+
+it('edits and sends directly from the phone conversation row', () => {
+  const send = vi.fn(), paste = vi.fn()
+  function Harness() {
+    const [text, setText] = useState('')
+    return <MobileConsultComposer inline value={text} onChange={setText} attachments={[]} onFiles={vi.fn()}
+      onRemove={vi.fn()} onPaste={paste} onSend={send} canSend={Boolean(text)} modelLabel="隐藏的模型标签" />
+  }
+  render(<Harness />)
+  const input = screen.getByRole('textbox', { name: '咨询问题描述' })
+  expect(input).toHaveAttribute('rows', '1')
+  expect(screen.queryByText('隐藏的模型标签')).not.toBeInTheDocument()
+  fireEvent.paste(input)
+  expect(paste).toHaveBeenCalledOnce()
+  fireEvent.change(input, { target: { value: '订单数量\n请核对' } })
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '发送咨询' }))
+  expect(send).toHaveBeenCalledOnce()
+})
