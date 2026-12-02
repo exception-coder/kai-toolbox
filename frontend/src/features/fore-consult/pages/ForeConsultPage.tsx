@@ -1584,11 +1584,15 @@ export function ForeConsultPage() {
         ''
       }`}
     >
-      {!compact && <ConsultDesktopHeader disabled={desktopActionDisabled} graphOpen={desktopGraphOpen} historyOpen={historyOpen} toolsOpen={desktopToolsOpen}
+      {!compact && <ConsultDesktopHeader disabled={desktopActionDisabled} graphOpen={desktopGraphOpen} historyOpen={historyOpen || (!desktopGraphOpen && !timelineCollapsed)} toolsOpen={desktopToolsOpen}
         toolsRef={mobileToolsTrigger}
         onNew={() => openDesktopDraft()} onHistory={(event?: MouseEvent<HTMLButtonElement>) => {
           historyTrigger.current = event?.currentTarget ?? null
           setDesktopToolsOpen(false)
+          if (!desktopGraphOpen && window.innerWidth >= 1280) {
+            setTimelineCollapsed(value => !value)
+            return
+          }
           setHistoryOpen(open => !open)
         }}
         onGraph={() => { setDesktopToolsOpen(false); desktopLayout.changeLayout({ mode: desktopGraphOpen ? 'focus' : 'split' }) }}
