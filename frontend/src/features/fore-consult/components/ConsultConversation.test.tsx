@@ -254,7 +254,7 @@ it('uses an inline themed composer in a desktop embedded panel without opening a
   expect(input).toHaveAttribute('rows', '1')
   const header = screen.getByText('订单审核').closest('.fc-desktop-session-header')!
   expect(header).toHaveTextContent('ERP')
-  expect(screen.getByRole('button', { name: '结束归档' })).toBeVisible()
+  expect(screen.queryByRole('button', { name: '结束归档' })).not.toBeInTheDocument()
   expect(screen.getByText('当前系统 · ERP')).toBeVisible()
   fireEvent.change(input, { target: { value: '在面板内继续输入' } })
   expect(input).toHaveValue('在面板内继续输入')

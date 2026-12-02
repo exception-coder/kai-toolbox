@@ -1647,35 +1647,13 @@ export function ForeConsultPage() {
         onKeyDown={event => { if (event.key === 'Escape') { setMobileToolsOpen(false); setDesktopToolsOpen(false); mobileToolsTrigger.current?.focus() } }}>
         {compact && <button type="button" className="fc-mobile-tools-close" onClick={() => { setMobileToolsOpen(false); mobileToolsTrigger.current?.focus() }}>更多功能<X className="size-4" /></button>}
         <div className="fc-toolbar pointer-events-auto flex w-full min-w-0 items-center gap-1.5 overflow-x-auto pb-1 lg:w-auto lg:overflow-visible lg:pb-0">
-          {activeConsultId && !viewSession && !newConsultDraftOpen && !activeConsultReadOnly &&
-            <button type="button" disabled={archiveMutation.isPending} onClick={() => { setDesktopToolsOpen(false); triggerArchive(); mobileToolsTrigger.current?.focus() }}>结束归档</button>}
           {phone && activeConsultId && !viewSession && !newConsultDraftOpen && chat.currentModel &&
             <p className="fc-phone-menu-meta">咨询模型 · {chat.currentModel}</p>}
-          {!compact && currentConsult && <>
-            {(newConsultDraftOpen || viewSession) && <button type="button" onClick={() => { setDesktopToolsOpen(false); returnToDesktopConsult() }}>返回当前咨询</button>}
-            <button type="button" disabled={desktopActionDisabled} onClick={() => openDesktopDraft(currentConsult)}>延续新建</button>
-          </>}
+          {!compact && currentConsult && (newConsultDraftOpen || viewSession) && (
+            <button type="button" onClick={() => { setDesktopToolsOpen(false); returnToDesktopConsult() }}>返回当前咨询</button>
+          )}
           {compact && user?.userId != null && <ConsultSuggestionEntry userId={user.userId} onOpen={() => { setDesktopToolsOpen(false); setSuggestionsOpen(true) }} />}
           {isAdmin && <ConsultSkinToggle skin={skin} onToggle={toggleSkin} remembered={remembered} />}
-          {isAdmin && <button
-            type="button"
-            onClick={() => setEvidenceRoutesOpen(true)}
-            className="flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-emerald-200/70 bg-emerald-50/70 px-3 py-1.5 text-xs text-emerald-700 transition-colors hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60 lg:rounded-full"
-            title="查看并确认跨系统数据归属"
-          >
-            <Radar className="size-3.5" /> 数据归属 {(topoData?.evidenceRoutes?.length ?? 0) || ''}
-          </button>}
-          {isAdmin && (topoData?.links.length ?? 0) > 0 && (
-            <button
-              type="button"
-              onClick={() => setShowLinks((s) => !s)}
-              className="flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200/70 bg-white/50 px-3 py-1.5 text-xs text-slate-600 transition-colors hover:bg-white/80 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60 lg:rounded-full"
-              title={showLinks ? '隐藏连线' : '显示连线'}
-            >
-              {showLinks ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-              连线 {topoData?.links.length}
-            </button>
-          )}
           {isAdmin && (
             <button
               type="button"
@@ -1701,15 +1679,6 @@ export function ForeConsultPage() {
             className="flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200/70 bg-white/50 px-3 py-1.5 text-xs text-slate-600 hover:bg-white/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-500 lg:rounded-full">
             <Pin className="size-3.5" />近期升级
           </button>
-          {isAdmin && <button
-            type="button"
-            onClick={() => setBugsOpen((o) => !o)}
-            className="flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-amber-200/80 bg-amber-50/75 px-3 py-1.5 text-xs text-amber-700 transition-colors hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/60 lg:rounded-full"
-            title="AI 自动登记的缺陷/数据问题"
-          >
-            <Bug className="size-3.5" />
-            Bug 登记 {(bugs ?? []).length > 0 && `· ${(bugs ?? []).length}`}
-          </button>}
           <button type="button" onClick={toggleFullscreen} className="flex min-h-9 items-center gap-2 rounded-md border border-border px-3 text-xs text-foreground hover:bg-muted">
             {isFullscreen ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
             {isFullscreen ? '退出全屏' : '全屏展示'}

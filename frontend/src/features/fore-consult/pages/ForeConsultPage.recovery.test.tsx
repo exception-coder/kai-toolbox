@@ -317,30 +317,13 @@ it('restores only the owned recent conversation even when administrative history
   expect(calls.start).not.toHaveBeenCalled()
 })
 
-it('opens the latest owned archived runtime without reviving its write permission', async () => {
+it('opens the latest owned archived runtime without reviving its write permission and omits deprecated menu actions', async () => {
   const archived = { ...pending, archiveStatus: 'SUCCESS' }
   calls.history.mockResolvedValue([archived]); calls.own.mockResolvedValue([archived])
   mount()
   expect(await screen.findByText('归档只读')).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: '更多咨询设置' }))
-  fireEvent.click(screen.getByRole('button', { name: '延续新建' }))
-  expect(screen.getByText('接着上次的内容，开始新咨询')).toBeVisible()
-  expect(calls.start).not.toHaveBeenCalled()
-  expect(calls.archive).not.toHaveBeenCalled()
-})
-
-it('restores an already-bound continuation returned by retry without opening or sending another runtime', async () => {
-  calls.history.mockResolvedValue([pending]); calls.own.mockResolvedValue([pending])
-  calls.continuation.mockResolvedValue({ ...pending, sessionId: 'continued', devSessionId: 'continued-runtime', questionTitle: '新咨询' })
-  mount()
-  await screen.findByText('原咨询对话')
-  fireEvent.click(screen.getByRole('button', { name: '更多咨询设置' }))
-  fireEvent.click(screen.getByRole('button', { name: '延续新建' }))
-  fireEvent.change(screen.getByRole('textbox', { name: '业务问题' }), { target: { value: '继续检查今天的订单' } })
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Ask Forge' })).toBeEnabled())
-  fireEvent.click(screen.getByRole('button', { name: 'Ask Forge' }))
-  await waitFor(() => expect(calls.switchTo).toHaveBeenLastCalledWith('continued-runtime', false))
-  expect(calls.continuation).toHaveBeenCalledOnce()
+  expect(screen.queryByRole('button', { name: /结束归档|延续新建|数据归属|连线|Bug 登记/ })).not.toBeInTheDocument()
   expect(calls.start).not.toHaveBeenCalled()
   expect(calls.archive).not.toHaveBeenCalled()
 })
@@ -450,14 +433,12 @@ it('replaces the previous-day reminder instead of accumulating siblings during r
   } finally { errors.mockRestore() }
 })
 
-it('keeps archive in the phone consultation menu and runs the original archive action', async () => {
+it('omits deprecated archive action in the phone consultation menu', async () => {
   viewport.phone = true
   calls.history.mockResolvedValue([pending])
-  calls.archive.mockResolvedValue({ ...pending, archiveStatus: 'SUCCESS' })
   mount()
   await screen.findByText('原咨询对话')
   expect(screen.queryByRole('button', { name: '结束归档' })).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: '更多咨询功能' }))
-  fireEvent.click(screen.getByRole('button', { name: '结束归档' }))
-  await waitFor(() => expect(calls.archive).toHaveBeenCalledOnce())
+  expect(screen.queryByRole('button', { name: '结束归档' })).not.toBeInTheDocument()
 })

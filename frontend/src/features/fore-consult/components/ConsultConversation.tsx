@@ -524,22 +524,6 @@ export function ConsultConversation({
               {readOnly ? '已归档' : archiving ? '归档中…' : '进行中'}
             </span>
             {systemStatus !== title && <span className="fc-phone-context-status">{systemStatus}</span>}
-            {!readOnly && (
-              <button
-                type="button"
-                onPointerDown={(event) => event.stopPropagation()}
-                onClick={(event) => {
-                  event.stopPropagation()
-                  onArchive()
-                }}
-                disabled={archiving}
-                className="fc-desktop-archive-btn"
-                title="结束并归档本次咨询"
-              >
-                {archiving ? <Loader2 className="size-3.5 animate-spin" /> : <Archive className="size-3.5" />}
-                {archiving ? '归档中…' : '结束归档'}
-              </button>
-            )}
           </div>
           {(routing || onViewGraph || (!readOnly && !startupPending)) && (
             <div className="fc-desktop-session-meta">
