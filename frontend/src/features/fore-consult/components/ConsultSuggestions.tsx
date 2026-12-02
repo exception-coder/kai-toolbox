@@ -27,9 +27,21 @@ function suggestionListOptions(userId: number) {
     }, staleTime: 30_000, retry: false })
 }
 
-export function ConsultSuggestionEntry({ userId, onOpen }: { userId: number; onOpen: () => void }) {
+export function ConsultSuggestionEntry({ userId, onOpen, variant = 'menu' }: { userId: number; onOpen: () => void; variant?: 'menu' | 'header' }) {
   const query = useInfiniteQuery(suggestionListOptions(userId))
   const page = query.data?.pages[0]
+  if (variant === 'header') {
+    const badgeCount = page && !query.isError ? (page.pendingReviewCount ?? page.total) : null
+    return <button type="button" onClick={onOpen} className="fc-btn-secondary">
+      <ListChecks className="size-4" />
+      <span>需求清单</span>
+      {badgeCount != null && badgeCount > 0 && (
+        <span className="fc-header-badge tabular-nums" title={page?.pendingReviewCount != null ? `待确认 ${page.pendingReviewCount} 条` : `共 ${page?.total ?? 0} 条`}>
+          {badgeCount}
+        </span>
+      )}
+    </button>
+  }
   return <button type="button" onClick={onOpen} className="flex min-h-11 items-center gap-2 rounded-md border border-border px-3 text-xs text-foreground hover:bg-muted">
     <ListChecks className="size-4" />需求清单
     {page && !query.isError && <span className="ml-auto text-muted-foreground tabular-nums">{page.pendingReviewCount == null ? `共 ${page.total} 条` : `待确认 ${page.pendingReviewCount}`}</span>}

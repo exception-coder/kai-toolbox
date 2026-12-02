@@ -31,22 +31,278 @@
 .fc-mobile-map-consult:disabled { opacity: 0.4; }
 .fc-mobile-map-state { position: absolute; inset: 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; font-size: 13px; color: var(--color-muted-foreground); }
 
-.fc-desktop-map { background: var(--color-background); container-type: inline-size; }
-.fc-desktop-map .fc-mobile-map-toolbar { flex-wrap: wrap; gap: 4px; padding: 8px 12px; border-bottom: 1px solid var(--color-border); }
-.fc-desktop-map .fc-mobile-map-toolbar h2 { margin: 0 auto 0 0; font-size: 14px; font-weight: 600; }
-.fc-desktop-map .fc-mobile-map-toolbar button, .fc-desktop-map .fc-mobile-map-toolbar select { min-height: 34px; }
-.fc-desktop-map .fc-mobile-map-toolbar > button { width: 34px; border-radius: 6px; }
-.fc-desktop-map .fc-mobile-map-toolbar > button:hover { background: var(--color-muted); }
-.fc-desktop-map .fc-mobile-map-toolbar .fc-map-explore { display: flex; gap: 5px; justify-content: center; width: auto; padding-inline: 6px; font-size: 12px; }
-.fc-desktop-map .fc-mobile-map-canvas { cursor: grab; }
-.fc-desktop-map .fc-mobile-map-canvas:active { cursor: grabbing; }
-.fc-desktop-map .fc-mobile-map-core { background: var(--color-background); padding: 3px 6px; }
-.fc-desktop-map .fc-mobile-map-orb {
-  color: color-mix(in oklab, var(--fc-hue, var(--color-primary)) 62%, var(--color-foreground));
-  border-color: color-mix(in oklab, var(--fc-hue, var(--color-primary)) 40%, var(--color-border));
-  background: color-mix(in oklab, var(--fc-hue, var(--color-primary)) 7%, var(--color-card));
+.fc-desktop-map {
+  background: var(--color-card);
+  container-type: inline-size;
 }
-.fc-desktop-map .fc-mobile-map-node.is-selected .fc-mobile-map-orb { outline: 2px solid currentColor; outline-offset: 2px; }
-.fc-desktop-map .fc-mobile-map-details { border-radius: 0; }
-.fc-map-feedback { padding: 6px 12px; font-size: 12px; }
+
+.fc-desktop-map .fc-mobile-map-toolbar {
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 50px;
+  padding: 8px 16px;
+  border-bottom: 1px solid color-mix(in oklab, var(--color-border) 80%, transparent);
+  background: color-mix(in oklab, var(--color-card) 96%, var(--color-muted));
+}
+
+.fc-desktop-map .fc-mobile-map-toolbar h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--color-foreground);
+  letter-spacing: -0.01em;
+}
+
+.fc-desktop-map .fc-mobile-map-toolbar select {
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in oklab, var(--color-border) 85%, transparent);
+  background: var(--color-card);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-foreground);
+  cursor: pointer;
+}
+
+.fc-desktop-map .fc-mobile-map-toolbar .fc-mobile-map-count {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--color-muted) 65%, transparent);
+  color: var(--color-muted-foreground);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.fc-desktop-map .fc-mobile-map-toolbar button {
+  min-height: 32px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  color: var(--color-muted-foreground);
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.fc-desktop-map .fc-mobile-map-toolbar > button {
+  width: 32px;
+}
+
+.fc-desktop-map .fc-mobile-map-toolbar > button:hover {
+  background: color-mix(in oklab, var(--color-muted) 75%, transparent);
+  color: var(--color-foreground);
+}
+
+.fc-desktop-map .fc-mobile-map-toolbar .fc-map-explore {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  justify-content: center;
+  width: auto;
+  padding-inline: 10px;
+  border: 1px solid color-mix(in oklab, var(--color-border) 85%, transparent);
+  background: var(--color-card);
+  color: var(--color-foreground);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.fc-desktop-map .fc-mobile-map-toolbar .fc-map-explore[aria-pressed=true] {
+  border-color: color-mix(in oklab, var(--color-primary) 42%, var(--color-border));
+  background: color-mix(in oklab, var(--color-primary) 11%, var(--color-card));
+  color: var(--color-primary);
+}
+
+/* 精致的淡点阵画布背景 */
+.fc-desktop-map .fc-mobile-map-canvas {
+  cursor: grab;
+  background-color: color-mix(in oklab, var(--color-muted) 26%, var(--color-card));
+  background-image: radial-gradient(color-mix(in oklab, var(--color-foreground) 12%, transparent) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+.fc-desktop-map .fc-mobile-map-canvas:active {
+  cursor: grabbing;
+}
+
+.fc-desktop-map .fc-mobile-map-lines path {
+  stroke: color-mix(in oklab, var(--color-muted-foreground) 55%, var(--color-border));
+  stroke-width: 1.5;
+  transition: stroke 160ms ease, stroke-width 160ms ease;
+}
+
+.fc-desktop-map .fc-mobile-map-lines path.is-focused {
+  stroke: var(--color-primary);
+  stroke-width: 2.2;
+}
+
+/* 中心 Forge AI 核心柔光圆节点 */
+.fc-desktop-map .fc-mobile-map-core {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 78px;
+  height: 78px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in oklab, var(--color-primary) 24%, var(--color-border));
+  background: radial-gradient(circle at 35% 30%, var(--color-card), color-mix(in oklab, var(--color-primary) 9%, var(--color-card)));
+  color: var(--color-foreground);
+  box-shadow: 0 0 0 8px color-mix(in oklab, var(--color-primary) 5%, transparent), 0 8px 20px -12px rgba(15, 23, 42, 0.2);
+}
+
+.fc-desktop-map .fc-mobile-map-core span {
+  margin-top: 2px;
+  color: var(--color-primary);
+  font-weight: 500;
+}
+
+/* 业务系统节点质感 */
+.fc-desktop-map .fc-mobile-map-node {
+  cursor: pointer;
+  transition: opacity 160ms ease;
+}
+
+.fc-desktop-map .fc-mobile-map-orb {
+  width: 68px;
+  height: 68px;
+  color: color-mix(in oklab, var(--fc-hue, var(--color-primary)) 68%, var(--color-foreground));
+  border: 1.5px solid color-mix(in oklab, var(--fc-hue, var(--color-primary)) 44%, var(--color-border));
+  background: color-mix(in oklab, var(--fc-hue, var(--color-primary)) 9%, var(--color-card));
+  box-shadow: 0 6px 16px -10px color-mix(in oklab, var(--fc-hue, var(--color-primary)) 45%, rgba(15, 23, 42, 0.25));
+  transition: transform 150ms ease, box-shadow 150ms ease, border-color 150ms ease;
+}
+
+.fc-desktop-map .fc-mobile-map-node:hover .fc-mobile-map-orb {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 22px -10px color-mix(in oklab, var(--fc-hue, var(--color-primary)) 55%, rgba(15, 23, 42, 0.28));
+}
+
+.fc-desktop-map .fc-mobile-map-node.is-selected .fc-mobile-map-orb {
+  border-color: var(--fc-hue, var(--color-primary));
+  box-shadow: 0 0 0 4px color-mix(in oklab, var(--fc-hue, var(--color-primary)) 18%, transparent), 0 10px 24px -10px color-mix(in oklab, var(--fc-hue, var(--color-primary)) 60%, rgba(15, 23, 42, 0.3));
+}
+
+.fc-desktop-map .fc-mobile-map-name {
+  font-weight: 600;
+  color: var(--color-foreground);
+  text-shadow: 0 1px 4px var(--color-card);
+}
+
+/* 右下角垂直悬浮缩放条（仿图4） */
+.fc-desktop-map .fc-mobile-map-zoom {
+  flex-direction: column;
+  bottom: 16px;
+  right: 16px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in oklab, var(--color-border) 88%, transparent);
+  background: var(--color-card);
+  box-shadow: 0 8px 24px -10px rgba(15, 23, 42, 0.18);
+  overflow: hidden;
+}
+
+.fc-desktop-map .fc-mobile-map-zoom button {
+  width: 36px;
+  min-height: 36px;
+  color: var(--color-foreground);
+  transition: background-color 120ms ease;
+}
+
+.fc-desktop-map .fc-mobile-map-zoom button + button {
+  border-top: 1px solid color-mix(in oklab, var(--color-border) 75%, transparent);
+}
+
+.fc-desktop-map .fc-mobile-map-zoom button:hover {
+  background: color-mix(in oklab, var(--color-muted) 75%, transparent);
+}
+
+/* 节点选中详情卡 */
+.fc-desktop-map .fc-mobile-map-details {
+  border-radius: 14px 14px 0 0;
+  border-top: 1px solid color-mix(in oklab, var(--color-border) 88%, transparent);
+  background: var(--color-card);
+  box-shadow: 0 -10px 28px -14px rgba(15, 23, 42, 0.16);
+}
+
+.fc-desktop-map .fc-mobile-map-consult {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 14px;
+  margin-top: 12px;
+  border-radius: 9px;
+  background: var(--color-primary);
+  color: var(--color-primary-foreground);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+/* 桌面端连线关系标签 */
+.fc-desktop-map .fc-map-edge-label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in oklab, var(--color-border) 90%, transparent);
+  background: color-mix(in oklab, var(--color-card) 94%, transparent);
+  color: var(--color-muted-foreground);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 2px 6px -3px rgba(15, 23, 42, 0.14);
+  transition: opacity 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.fc-desktop-map .fc-map-edge-label.is-focused {
+  border-color: color-mix(in oklab, var(--color-primary) 45%, var(--color-border));
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+/* 桌面端底部彩色分类图例 */
+.fc-desktop-map-legend {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 84px);
+  padding: 5px 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in oklab, var(--color-border) 85%, transparent);
+  background: color-mix(in oklab, var(--color-card) 92%, transparent);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 4px 16px -8px rgba(15, 23, 42, 0.14);
+}
+
+.fc-desktop-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px !important;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--color-muted-foreground);
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.fc-desktop-legend-item:hover,
+.fc-desktop-legend-item[aria-pressed=true] {
+  background: color-mix(in oklab, var(--color-primary) 10%, var(--color-muted));
+  color: var(--color-foreground);
+}
+
+.fc-desktop-legend-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.fc-map-feedback { padding: 6px 16px; font-size: 12px; color: var(--color-muted-foreground); }
 @container (max-width: 520px) { .fc-desktop-map .fc-mobile-map-count { display: none; } }

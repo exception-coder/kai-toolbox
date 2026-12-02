@@ -2,7 +2,7 @@ import {
   memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState,
   type ClipboardEvent as ReactClipboardEvent, type ReactNode,
 } from 'react'
-import { Archive, BookOpen, Bug, ChevronDown, CircleDashed, Database, FileCode2, GitBranch, Loader2, MessagesSquare, Paperclip, Send, ShieldAlert, Square, ThumbsDown, ThumbsUp, X } from 'lucide-react'
+import { Archive, BookOpen, Bug, ChevronDown, CircleDashed, Database, FileCode2, GitBranch, Layers, Loader2, MessagesSquare, Paperclip, Send, ShieldAlert, Sparkles, Square, ThumbsDown, ThumbsUp, X } from 'lucide-react'
 import {
   ComposerTextarea,
   attachmentRequestUrl,
@@ -510,21 +510,69 @@ export function ConsultConversation({
   }
 
   const title = questionTitle?.trim() || systemLabel
-  const sessionContext = (systemStatus: string, routing: ReactNode) => (
-    <details className="fc-phone-context fc-session-context" data-reading={readingHistory || undefined}>
-      <summary>
-        <span className="fc-phone-title" title={title}>{title}</span>
-        {(readOnly || archiving) && <span className="fc-session-archive-state">{readOnly ? '已归档' : '归档中…'}</span>}
-        {systemStatus !== title && <span className="fc-phone-context-status">{systemStatus}</span>}
-        <ChevronDown className="size-4 shrink-0" aria-hidden="true" />
-      </summary>
-      <div className="fc-phone-context-details">
-        {routing ?? <p className="px-3 pb-2 text-xs text-muted-foreground">当前系统 · {systemStatus}</p>}
-        {onViewGraph && <button type="button" onClick={onViewGraph} className="px-3 py-2 text-xs text-muted-foreground underline underline-offset-4">查看系统图谱</button>}
-        {!readOnly && !startupPending && <ConsultPersonalLogin key={consultId} consultId={consultId} />}
-      </div>
-    </details>
-  )
+  const sessionContext = (systemStatus: string, routing: ReactNode) => {
+    if (!phoneLayout) {
+      return (
+        <div className="fc-desktop-session-header" data-reading={readingHistory || undefined}>
+          <div className="fc-desktop-session-row">
+            <span className="fc-session-title-icon" aria-hidden="true">
+              <MessagesSquare className="size-3.5" />
+            </span>
+            <h2 className="fc-desktop-session-title" title={title}>{title}</h2>
+            <span className="fc-session-status-pill" data-state={readOnly ? 'archived' : archiving ? 'archiving' : 'active'}>
+              <span className="fc-session-status-dot" aria-hidden="true" />
+              {readOnly ? '已归档' : archiving ? '归档中…' : '进行中'}
+            </span>
+            {systemStatus !== title && <span className="fc-phone-context-status">{systemStatus}</span>}
+            {!readOnly && (
+              <button
+                type="button"
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  onArchive()
+                }}
+                disabled={archiving}
+                className="fc-desktop-archive-btn"
+                title="结束并归档本次咨询"
+              >
+                {archiving ? <Loader2 className="size-3.5 animate-spin" /> : <Archive className="size-3.5" />}
+                {archiving ? '归档中…' : '结束归档'}
+              </button>
+            )}
+          </div>
+          {(routing || onViewGraph || (!readOnly && !startupPending)) && (
+            <div className="fc-desktop-session-meta">
+              {routing ?? <span className="text-xs text-muted-foreground">当前系统 · {systemStatus}</span>}
+              <div className="fc-desktop-session-meta-extras">
+                {!readOnly && !startupPending && <ConsultPersonalLogin key={consultId} consultId={consultId} />}
+                {onViewGraph && (
+                  <button type="button" onClick={onViewGraph} className="fc-desktop-meta-link">
+                    查看系统图谱
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )
+    }
+    return (
+      <details className="fc-phone-context fc-session-context" data-reading={readingHistory || undefined}>
+        <summary>
+          <span className="fc-phone-title" title={title}>{title}</span>
+          {(readOnly || archiving) && <span className="fc-session-archive-state">{readOnly ? '已归档' : '归档中…'}</span>}
+          {systemStatus !== title && <span className="fc-phone-context-status">{systemStatus}</span>}
+          <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        </summary>
+        <div className="fc-phone-context-details">
+          {routing ?? <p className="px-3 pb-2 text-xs text-muted-foreground">当前系统 · {systemStatus}</p>}
+          {onViewGraph && <button type="button" onClick={onViewGraph} className="px-3 py-2 text-xs text-primary underline underline-offset-4 hover:opacity-80">查看系统图谱</button>}
+          {!readOnly && !startupPending && <ConsultPersonalLogin key={consultId} consultId={consultId} />}
+        </div>
+      </details>
+    )
+  }
 
   return (
     <div className={embedded ? 'fc-embedded-conversation' : 'fc-conversation-layer absolute inset-0 z-30'} onClick={embedded ? undefined : onClose}>
@@ -620,9 +668,13 @@ export function ConsultConversation({
                       />
                       {showRating && <>
                         {turnAudits.get(it.id) && <ConsultAuditRow audit={turnAudits.get(it.id)!} />}
-                        {!readOnly && <details><summary>{ratings.has(turnIdx) ? '已评价' : '评价'}</summary>
+                        {!readOnly && (phoneLayout ? (
+                          <details><summary>{ratings.has(turnIdx) ? '已评价' : '评价'}</summary>
+                            <RatingRow rating={ratings.get(turnIdx)} onGood={() => rateGood(turnIdx)} onBad={() => setBadDialog(turnIdx)} />
+                          </details>
+                        ) : (
                           <RatingRow rating={ratings.get(turnIdx)} onGood={() => rateGood(turnIdx)} onBad={() => setBadDialog(turnIdx)} />
-                        </details>}
+                        ))}
                       </>}
                     </div>
                   )}
@@ -846,11 +898,17 @@ const AUDIT_TONE: Record<AuditState, string> = {
 function ConsultAuditRow({ audit }: { audit: ConsultTurnAudit }) {
   const { domain, sources, knowledge, bug, database } = audit
   if (!domain.evidence.length && !database.evidence.length && !sources.length && !knowledge.length && bug.state !== 'warn') return null
+  const evidenceCount = sources.length + knowledge.length + domain.evidence.length + database.evidence.length + (bug.state === 'warn' ? 1 : 0)
 
   return (
     <details className="fc-answer-evidence">
-      <summary className="cursor-pointer px-1 text-xs text-muted-foreground">查看依据</summary>
-      <div className="flex flex-wrap gap-1.5 pl-1 pt-0.5">
+      <summary className="fc-evidence-trigger">
+        <Layers className="size-3.5 shrink-0" aria-hidden="true" />
+        <span>查看依据</span>
+        {evidenceCount > 0 && <span className="fc-evidence-count">{evidenceCount}</span>}
+        <ChevronDown className="fc-evidence-chevron size-3 shrink-0" aria-hidden="true" />
+      </summary>
+      <div className="fc-evidence-tray">
         {sources.length > 0 && <AuditBadge icon={<FileCode2 className="size-3" />} label={`源码 · ${sources.length} 次`} state="idle" evidence={sources} />}
         {knowledge.length > 0 && <AuditBadge icon={<BookOpen className="size-3" />} label={`业务资料 · ${knowledge.length} 次`} state="idle" evidence={knowledge} />}
         {domain.evidence.length > 0 && <AuditBadge
@@ -1003,11 +1061,17 @@ const MessageRow = memo(function MessageRow({ item, shown, onImageClick }: { ite
   if (item.kind === 'assistant') {
     if (!shown) return null
     return (
-      <div className="flex w-full min-w-0 max-w-full flex-col items-start gap-1">
-        <div className="min-w-0 max-w-full rounded-2xl rounded-tl-sm border border-slate-200/90 bg-white/72 px-3.5 py-2.5 shadow-[0_12px_30px_-26px_rgba(15,23,42,0.32)]">
+      <div className="flex w-full min-w-0 max-w-full flex-col items-start gap-1.5">
+        <div className="fc-assistant-card min-w-0 w-full max-w-full rounded-2xl border border-border/80 bg-card px-5 py-4 shadow-[0_2px_12px_-6px_rgba(15,23,42,0.08)]">
+          <div className="fc-assistant-meta mb-2.5 flex items-center gap-2">
+            <span className="fc-assistant-avatar" aria-hidden="true">
+              <Sparkles className="size-3.5" />
+            </span>
+            <span className="text-xs font-semibold text-foreground">Forge 助手</span>
+            {messageTime && <MessageTime timestamp={item.ts!} label={messageTime} align="left" />}
+          </div>
           <ConsultAnswerContent text={shown}><Markdown text={shown} className="fc-md" /></ConsultAnswerContent>
         </div>
-        {messageTime && <MessageTime timestamp={item.ts!} label={messageTime} align="left" />}
       </div>
     )
   }

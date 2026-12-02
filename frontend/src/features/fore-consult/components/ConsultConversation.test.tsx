@@ -252,11 +252,9 @@ it('uses an inline themed composer in a desktop embedded panel without opening a
   render(<ConsultConversation {...props} questionTitle="订单审核" embedded compactComposer={false} />)
   const input = screen.getByRole('textbox', { name: '追问草稿' })
   expect(input).toHaveAttribute('rows', '1')
-  const context = screen.getByText('订单审核').closest('details')!
-  expect(context).not.toHaveAttribute('open')
-  expect(context.querySelector('summary')).toHaveTextContent('ERP')
-  expect(screen.queryByRole('button', { name: '结束归档' })).not.toBeInTheDocument()
-  fireEvent.click(context.querySelector('summary')!)
+  const header = screen.getByText('订单审核').closest('.fc-desktop-session-header')!
+  expect(header).toHaveTextContent('ERP')
+  expect(screen.getByRole('button', { name: '结束归档' })).toBeVisible()
   expect(screen.getByText('当前系统 · ERP')).toBeVisible()
   fireEvent.change(input, { target: { value: '在面板内继续输入' } })
   expect(input).toHaveValue('在面板内继续输入')

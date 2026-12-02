@@ -1,5 +1,5 @@
-import { useEffect, useState, type RefObject } from 'react'
-import { History, MessagesSquare, MoreHorizontal, Plus, Route } from 'lucide-react'
+import { useEffect, useState, type ReactNode, type RefObject } from 'react'
+import { CalendarClock, History, MessagesSquare, MoreHorizontal, Plus, Route } from 'lucide-react'
 import type { ConsultSessionView } from '../api'
 import './consult-desktop-workspace.css'
 
@@ -25,17 +25,25 @@ export function readContinuationReference(snapshot: string | null | undefined): 
   } catch { return null }
 }
 
-export function ConsultDesktopHeader({ disabled, graphOpen, toolsOpen, toolsRef, onNew, onHistory, onGraph, onTools }: {
-  disabled: boolean; graphOpen: boolean; toolsOpen: boolean; toolsRef?: RefObject<HTMLButtonElement | null>
+export function ConsultDesktopHeader({ disabled, graphOpen, historyOpen = false, toolsOpen, toolsRef, suggestionEntry, onNew, onHistory, onGraph, onTools }: {
+  disabled: boolean; graphOpen: boolean; historyOpen?: boolean; toolsOpen: boolean; toolsRef?: RefObject<HTMLButtonElement | null>
+  suggestionEntry?: ReactNode
   onNew: () => void; onHistory: () => void; onGraph: () => void; onTools: () => void
 }) {
   return <header className="fc-desktop-header">
-    <div className="fc-desktop-heading"><MessagesSquare className="size-4" aria-hidden /><h1 className="text-sm font-semibold">业务咨询</h1></div>
+    <div className="fc-desktop-heading">
+      <span className="fc-desktop-brand-icon" aria-hidden="true"><MessagesSquare className="size-4" /></span>
+      <div className="fc-desktop-brand-text">
+        <h1>业务咨询</h1>
+        <span className="fc-desktop-brand-sub">Forge</span>
+      </div>
+    </div>
     <nav aria-label="咨询操作">
-      <button type="button" disabled={disabled} onClick={onNew}><Plus className="size-4" />新建咨询</button>
-      <button type="button" onClick={onHistory}><History className="size-4" />历史咨询</button>
-      <button type="button" aria-pressed={graphOpen} onClick={onGraph}><Route className="size-4" />系统图谱</button>
-      <button ref={toolsRef} type="button" aria-label="更多咨询设置" aria-expanded={toolsOpen} aria-controls="fc-consult-tools"
+      <button type="button" className="fc-btn-primary" disabled={disabled} onClick={onNew}><Plus className="size-4" />新建咨询</button>
+      <button type="button" className="fc-btn-secondary" aria-pressed={historyOpen || undefined} onClick={onHistory}><History className="size-4" />历史咨询</button>
+      <button type="button" className="fc-btn-secondary" aria-pressed={graphOpen} onClick={onGraph}><Route className="size-4" />系统图谱</button>
+      {suggestionEntry}
+      <button ref={toolsRef} type="button" className="fc-btn-icon" aria-label="更多咨询设置" aria-expanded={toolsOpen} aria-controls="fc-consult-tools"
         onKeyDown={event => { if (toolsOpen && event.key === 'Escape') onTools() }} onClick={onTools}><MoreHorizontal className="size-4" /></button>
     </nav>
   </header>
@@ -57,9 +65,14 @@ export function ConsultDayReminder({ session, disabled, onNew, onExtend }: {
   const key = `${session.sessionId}:${consultationDate(now)}`
   if (!isPreviousConsultDay(session.createdAt, now) || dismissed === key) return null
   return <aside className="fc-desktop-notice" aria-label="跨天咨询提醒">
-    <details><summary className="cursor-pointer">这条咨询开始于 {consultationDate(session.createdAt)} · 跨天咨询选项</summary>
-    <div><button type="button" disabled={disabled} onClick={onNew}>新开今天的咨询</button>
+    <span className="fc-desktop-notice-text">
+      <CalendarClock className="size-3.5 shrink-0" aria-hidden="true" />
+      <span>这条咨询开始于 {consultationDate(session.createdAt)} · 跨天咨询选项</span>
+    </span>
+    <div className="fc-desktop-notice-actions">
+      <button type="button" disabled={disabled} onClick={onNew}>新开今天的咨询</button>
       <button type="button" disabled={disabled} onClick={onExtend}>带上旧内容新建</button>
-      <button type="button" onClick={() => setDismissed(key)}>继续当前对话</button></div></details>
+      <button type="button" onClick={() => setDismissed(key)}>继续当前对话</button>
+    </div>
   </aside>
 }

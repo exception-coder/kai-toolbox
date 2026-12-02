@@ -1586,11 +1586,13 @@ export function ForeConsultPage() {
         ''
       }`}
     >
-      {!compact && <ConsultDesktopHeader disabled={desktopActionDisabled} graphOpen={desktopGraphOpen} toolsOpen={desktopToolsOpen}
-        toolsRef={mobileToolsTrigger} onNew={() => openDesktopDraft()} onHistory={(event?: MouseEvent<HTMLButtonElement>) => {
+      {!compact && <ConsultDesktopHeader disabled={desktopActionDisabled} graphOpen={desktopGraphOpen} historyOpen={historyOpen} toolsOpen={desktopToolsOpen}
+        toolsRef={mobileToolsTrigger}
+        suggestionEntry={user?.userId != null ? <ConsultSuggestionEntry userId={user.userId} variant="header" onOpen={() => { setDesktopToolsOpen(false); setSuggestionsOpen(true) }} /> : undefined}
+        onNew={() => openDesktopDraft()} onHistory={(event?: MouseEvent<HTMLButtonElement>) => {
           historyTrigger.current = event?.currentTarget ?? null
           setDesktopToolsOpen(false)
-          setHistoryOpen(true)
+          setHistoryOpen(open => !open)
         }}
         onGraph={() => { setDesktopToolsOpen(false); desktopLayout.changeLayout({ mode: desktopGraphOpen ? 'focus' : 'split' }) }}
         onTools={() => setDesktopToolsOpen(value => !value)} />}
@@ -1629,7 +1631,7 @@ export function ForeConsultPage() {
             {(newConsultDraftOpen || viewSession) && <button type="button" onClick={() => { setDesktopToolsOpen(false); returnToDesktopConsult() }}>返回当前咨询</button>}
             <button type="button" disabled={desktopActionDisabled} onClick={() => openDesktopDraft(currentConsult)}>延续新建</button>
           </>}
-          {user?.userId != null && <ConsultSuggestionEntry userId={user.userId} onOpen={() => { setDesktopToolsOpen(false); setSuggestionsOpen(true) }} />}
+          {compact && user?.userId != null && <ConsultSuggestionEntry userId={user.userId} onOpen={() => { setDesktopToolsOpen(false); setSuggestionsOpen(true) }} />}
           {isAdmin && <ConsultSkinToggle skin={skin} onToggle={toggleSkin} remembered={remembered} />}
           {isAdmin && <button
             type="button"
@@ -2427,7 +2429,7 @@ function ConsultHistoryDrawer({ compact, close, restoreFocus, children }: {
   )
   return (
     <Sheet open onOpenChange={open => { if (!open) close() }}>
-      <SheetContent side="left" hideCloseButton className="overflow-y-auto p-5" aria-describedby={undefined}
+      <SheetContent side="left" hideCloseButton className="fc-history-sheet overflow-y-auto p-5" aria-describedby={undefined}
         onCloseAutoFocus={event => { event.preventDefault(); restoreFocus() }}>
         {children}
       </SheetContent>

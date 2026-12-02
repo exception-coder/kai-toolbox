@@ -3,16 +3,39 @@ export interface GraphView extends GraphPoint { scale: number }
 
 /** Side ports keep lines away from the label area below each circle. Opposing nodes bypass Forge. */
 export function mobileGraphEdge(a: GraphPoint, b: GraphPoint): string {
+  const { p0, p1, p2, p3 } = edgeControlPoints(a, b)
+  return `M ${p0.x} ${p0.y} C ${p1.x} ${p1.y} ${p2.x} ${p2.y} ${p3.x} ${p3.y}`
+}
+
+/** Exact cubic Bezier midpoint (t = 0.5) so relation labels sit cleanly on desktop edges. */
+export function mobileGraphEdgeMidpoint(a: GraphPoint, b: GraphPoint): GraphPoint {
+  const { p0, p1, p2, p3 } = edgeControlPoints(a, b)
+  return {
+    x: 0.125 * p0.x + 0.375 * p1.x + 0.375 * p2.x + 0.125 * p3.x,
+    y: 0.125 * p0.y + 0.375 * p1.y + 0.375 * p2.y + 0.125 * p3.y,
+  }
+}
+
+function edgeControlPoints(a: GraphPoint, b: GraphPoint) {
   const dx = b.x - a.x, dy = b.y - a.y
   const opposite = Math.hypot((a.x + b.x) / 2, (a.y + b.y) / 2) < 75
   if (opposite && Math.abs(dx) > Math.abs(dy)) {
     const y = Math.min(a.y, b.y) - 90
-    return `M ${a.x} ${a.y - 32} C ${a.x} ${y} ${b.x} ${y} ${b.x} ${b.y - 36}`
+    return {
+      p0: { x: a.x, y: a.y - 32 },
+      p1: { x: a.x, y },
+      p2: { x: b.x, y },
+      p3: { x: b.x, y: b.y - 36 },
+    }
   }
   const startSide = opposite ? (dy > 0 ? -1 : 1) : (dx > 0 ? 1 : -1)
   const endSide = opposite ? startSide : -startSide
-  const startX = a.x + startSide * 120, endX = b.x + endSide * 120
-  return `M ${a.x + startSide * 32} ${a.y} C ${startX} ${a.y} ${endX} ${b.y} ${b.x + endSide * 36} ${b.y}`
+  return {
+    p0: { x: a.x + startSide * 32, y: a.y },
+    p1: { x: a.x + startSide * 120, y: a.y },
+    p2: { x: b.x + endSide * 120, y: b.y },
+    p3: { x: b.x + endSide * 36, y: b.y },
+  }
 }
 
 /** Logical pixels: node circles and labels have room of their own, independent of phone aspect ratio. */

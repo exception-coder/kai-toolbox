@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { Focus, LocateFixed, Maximize2, Minimize2, Minus, Plus, X, type LucideIcon } from 'lucide-react'
 import type { TopoLink } from '../api'
-import { fitMobileGraph, mobileGraphEdge, mobileGraphLayout, zoomMobileGraph, type GraphPoint, type GraphView } from '../mobileGraphLayout'
+import { fitMobileGraph, mobileGraphEdge, mobileGraphEdgeMidpoint, mobileGraphLayout, zoomMobileGraph, type GraphPoint, type GraphView } from '../mobileGraphLayout'
 import './mobile-system-graph.css'
 
 export interface MobileGraphSystem { name: string; label: string; category: string; Icon: LucideIcon }
@@ -160,6 +160,19 @@ export function MobileSystemGraph({ systems, links, categories, category, onCate
             })}
           </svg>
           <div className="fc-mobile-map-core" aria-label="Forge AI 核心">Forge<span>AI 核心</span></div>
+          {desktop && links.map((link, index) => {
+            if (!link.relation?.trim()) return null
+            const a = layout.positions.get(link.from), b = layout.positions.get(link.to)
+            if (!a || !b) return null
+            const mid = mobileGraphEdgeMidpoint(a, b)
+            const highlighted = !focused || link.from === focused.name || link.to === focused.name
+            return <span key={`rel-${index}`}
+              className={`fc-map-edge-label ${focused && highlighted ? 'is-focused' : ''}`}
+              style={{ left: mid.x, top: mid.y, opacity: highlighted ? 1 : 0.16 }}
+              onClick={event => { event.stopPropagation(); select(link.from, false) }}
+              title={`${label(link.from)} → ${label(link.to)} · ${link.relation}`}
+            >{link.relation}</span>
+          })}
           {systems.map(({ name, label: title, category: systemCategory, Icon }) => {
             const pos = layout.positions.get(name)!
             return <button type="button" key={name} ref={element => { if (element) nodeButtons.current.set(name, element); else nodeButtons.current.delete(name) }}
@@ -171,6 +184,22 @@ export function MobileSystemGraph({ systems, links, categories, category, onCate
         </div>
       </>}
     </div>
+    {desktop && !focused && categories.length > 0 && !loading && !error && (
+      <div className="fc-desktop-map-legend" aria-label="系统分类图例">
+        {categories.map(item => (
+          <button
+            key={item.key}
+            type="button"
+            className="fc-desktop-legend-item"
+            aria-pressed={category === item.key}
+            onClick={() => { onCategory(category === item.key ? null : item.key); setSelection(null); setManualView(null) }}
+          >
+            <span className="fc-desktop-legend-dot" style={{ background: item.color ?? 'var(--color-primary)' }} aria-hidden="true" />
+            <span>{item.label}</span>
+          </button>
+        ))}
+      </div>
+    )}
     <div className="fc-mobile-map-zoom" aria-label="图谱缩放"><button type="button" aria-label="放大图谱" onClick={() => zoom(1.2)}><Plus size={18} /></button><button type="button" aria-label="缩小图谱" onClick={() => zoom(1 / 1.2)}><Minus size={18} /></button></div>
     {focused && <section className="fc-mobile-map-details" aria-label={`${focused.label} 的关联关系`} onKeyDown={event => { if (event.key === 'Escape') closeDetails() }}>
       <header><div><h3>{focused.label}</h3><p>关联 {new Set(related.map(l => l.from === focused.name ? l.to : l.from)).size} 个系统</p></div><button type="button" aria-label="关闭系统详情" onClick={closeDetails}><X size={18} /></button></header>

@@ -1,72 +1,702 @@
-.fc-desktop-header { position: absolute; inset: 0 0 auto; z-index: 50; height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 24px; border-bottom: 1px solid var(--color-border); background: var(--color-background); }
-.fc-desktop-heading, .fc-desktop-header nav { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.fc-desktop-heading h1 { white-space: nowrap; }
-.fc-desktop-header nav { flex-shrink: 0; }
-.fc-desktop-header button { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 12px; border: 1px solid var(--color-border); border-radius: 8px; font-size: 12px; white-space: nowrap; }
-.fc-desktop-header button:hover, .fc-desktop-header button[aria-pressed=true] { background: var(--color-accent); }
-.fc-desktop-workspace button:disabled { opacity: .45; }
-.fc-desktop-workspace button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
-.fc-desktop-workspace { --fc-header-height: 56px; }
-.fc-desktop-workspace[data-desktop-view=focus] { --fc-pane-width: 100%; }
-.fc-desktop-workspace:is([data-desktop-view=split], [data-desktop-view=explore]) { --fc-pane-width: var(--fc-chat-width); }
-.fc-desktop-workspace :is(.fc-desktop-conversation, .fc-desktop-archive, .fc-prompt-dock) {
-  position: absolute; inset: var(--fc-header-height) auto 0 0; width: var(--fc-pane-width); min-width: 0; min-height: 0;
-  display: flex; flex-direction: column; overflow: hidden; z-index: 35; background: var(--color-background);
-  border: 0; border-radius: 0; box-shadow: none; transform: none; translate: none;
+/* 桌面业务咨询工作区：对话为主、图谱辅助、卡片分层 */
+.fc-desktop-workspace {
+  --fc-header-height: 58px;
+  --fc-gutter: 12px;
+  --fc-canvas-bg: color-mix(in oklab, var(--color-muted) 56%, var(--color-background));
+  --fc-surface: var(--color-card);
+  --fc-surface-subtle: color-mix(in oklab, var(--color-muted) 38%, var(--color-card));
+  --fc-surface-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -18px rgba(15, 23, 42, 0.14);
+  background: var(--fc-canvas-bg);
 }
-.fc-desktop-workspace .fc-graph-surface {
-  inset: var(--fc-header-height) 0 0 var(--fc-pane-width); overflow: hidden;
-  border-left: 1px solid var(--color-border); background: var(--color-card);
-}
-.fc-workspace-split {
-  position: absolute; z-index: 42; inset: var(--fc-header-height) auto 0 var(--fc-pane-width);
-  width: 12px; transform: translateX(-50%); touch-action: none; cursor: col-resize; user-select: none;
-}
-.fc-workspace-split::after {
-  content: ''; position: absolute; inset: 0 auto 0 50%; width: 2px;
-  background: transparent; transition: background 120ms;
-}
-.fc-workspace-split:is(:hover,:focus-visible)::after { background: var(--color-primary); }
-.fc-workspace-split:focus-visible { outline: 0; }
-.fc-desktop-conversation > .fc-embedded-conversation { flex: 1; min-height: 0; height: auto; }
-.fc-desktop-archive > .flex { flex: 1; min-height: 0; height: auto; }
-.fc-desktop-workspace .fc-embedded-conversation { background: var(--color-background); }
-.fc-desktop-conversation .fc-message-stream > *, .fc-desktop-workspace .fc-desktop-composer > div {
-  max-width: 58rem; margin-right: auto; margin-left: auto;
-}
-.fc-desktop-workspace[data-desktop-view=focus] .fc-session-context,
-.fc-desktop-workspace[data-desktop-view=focus] .fc-desktop-notice {
-  box-sizing: border-box; width: min(calc(100% - 32px), 58rem); margin-inline: auto;
-}
-.fc-desktop-workspace[data-desktop-view=focus] .fc-desktop-composer > div {
-  box-sizing: border-box; width: min(calc(100% - 8px), 58rem); margin-inline: auto;
-}
-.fc-desktop-workspace [hidden] { display: none !important; }
-.fc-desktop-notice { flex-shrink: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 24px; padding: 6px 20px; font-size: 12px; line-height: 1.6; border-bottom: 1px solid var(--color-border); color: var(--color-muted-foreground); }
-.fc-desktop-notice details > div { display: flex; flex-wrap: wrap; gap: 16px; }
-.fc-desktop-notice button { min-height: 32px; text-decoration: underline; text-underline-offset: 4px; }
-.fc-desktop-workspace .fc-desktop-tools { position: absolute; inset: 56px 16px auto auto; z-index: 65; max-width: calc(100% - 32px); max-height: calc(100% - 72px); overflow-y: auto; padding: 12px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-background); }
-.fc-desktop-tools .fc-header-title { display: none; }
-.fc-space.fc-desktop-workspace .fc-desktop-tools .fc-toolbar { display: flex; flex-direction: column; align-items: stretch; width: 248px; max-width: 100%; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; backdrop-filter: none; }
-.fc-desktop-tools .fc-toolbar > button { justify-content: flex-start; border-radius: 6px; }
-.fc-desktop-tools .fc-toolbar > button[hidden] { display: none; }
-.fc-space.fc-desktop-workspace .fc-prompt-dock {
-  padding: clamp(12px, 2.4vw, 32px) max(16px, calc((var(--fc-pane-width) - 58rem) / 2));
-  background: var(--color-background); border: 0; border-radius: 0; box-shadow: none; animation: none;
-}
-.fc-desktop-workspace .fc-prompt-dock::before { display: none; }
-.fc-desktop-welcome { flex: 1; min-height: 0; overflow: auto; align-content: center; padding: 16px 8px; }
-.fc-desktop-welcome h2 { font-size: clamp(20px, 2vw, 28px); font-weight: 600; letter-spacing: -.025em; }
-.fc-desktop-welcome p { margin-top: 8px; font-size: 14px; line-height: 1.65; color: var(--color-muted-foreground); }
-.fc-desktop-workspace .fc-prompt-dock > :not(.fc-desktop-welcome):not(.fc-module-picker) { flex-shrink: 0; }
-.fc-desktop-workspace .fc-prompt-dock textarea { field-sizing: content; min-height: 40px; max-height: min(24vh, 11rem); }
-.fc-desktop-workspace .fc-module-picker { bottom: 10rem; z-index: 1; max-height: calc(100% - 10rem); overflow-y: auto; }
-.fc-draft-subject { padding: 0 8px; font-size: 12px; color: var(--color-muted-foreground); }
-.fc-draft-subject > summary { width: fit-content; padding: 4px 0; cursor: pointer; }
-.fc-desktop-workspace .fc-session-indicator { display: none; }
 
-.fc-desktop-workspace .fc-mobile-composer { background: var(--color-background); color: var(--color-foreground); border-color: var(--color-border); }
-.fc-desktop-workspace :is(.fc-mobile-draft, .fc-mobile-model) { color: var(--color-muted-foreground); }
-.fc-desktop-workspace .fc-mobile-actions .fc-mobile-send { background: var(--color-primary); color: var(--color-primary-foreground); }
-.fc-desktop-workspace .fc-desktop-composer { background: var(--color-background); border-color: var(--color-border); }
-.fc-desktop-workspace .fc-desktop-composer > div { background: var(--color-card); border-color: var(--color-border); box-shadow: none; }
+.fc-desktop-workspace[data-desktop-view=focus] {
+  --fc-pane-width: 100%;
+}
+
+.fc-desktop-workspace:is([data-desktop-view=split], [data-desktop-view=explore]) {
+  --fc-pane-width: var(--fc-chat-width);
+}
+
+/* 顶栏 */
+.fc-desktop-header {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 50;
+  height: var(--fc-header-height);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 20px;
+  border-bottom: 1px solid color-mix(in oklab, var(--color-border) 82%, transparent);
+  background: color-mix(in oklab, var(--color-card) 94%, var(--color-background));
+  backdrop-filter: blur(12px);
+}
+
+.fc-desktop-heading,
+.fc-desktop-header nav {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.fc-desktop-brand-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--color-primary) 12%, var(--color-card));
+  color: var(--color-primary);
+  border: 1px solid color-mix(in oklab, var(--color-primary) 20%, transparent);
+  flex-shrink: 0;
+}
+
+.fc-desktop-brand-text {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fc-desktop-heading h1 {
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  color: var(--color-foreground);
+  white-space: nowrap;
+}
+
+.fc-desktop-brand-sub {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 1px 7px;
+  border-radius: 999px;
+  color: var(--color-primary);
+  background: color-mix(in oklab, var(--color-primary) 10%, transparent);
+}
+
+.fc-desktop-header nav {
+  flex-shrink: 0;
+  gap: 8px;
+}
+
+.fc-desktop-header button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 13px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease, transform 120ms ease;
+}
+
+.fc-desktop-header .fc-btn-primary {
+  border: 1px solid color-mix(in oklab, var(--color-primary) 88%, #000);
+  background: var(--color-primary);
+  color: var(--color-primary-foreground);
+  box-shadow: 0 4px 12px -4px color-mix(in oklab, var(--color-primary) 55%, transparent);
+}
+
+.fc-desktop-header .fc-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.06);
+  box-shadow: 0 6px 16px -4px color-mix(in oklab, var(--color-primary) 65%, transparent);
+}
+
+.fc-desktop-header .fc-btn-secondary {
+  border: 1px solid var(--color-border);
+  background: var(--color-card);
+  color: var(--color-foreground);
+}
+
+.fc-desktop-header .fc-btn-secondary:hover:not(:disabled) {
+  border-color: color-mix(in oklab, var(--color-primary) 34%, var(--color-border));
+  background: color-mix(in oklab, var(--color-muted) 45%, var(--color-card));
+}
+
+.fc-desktop-header .fc-btn-secondary[aria-pressed=true] {
+  border-color: color-mix(in oklab, var(--color-primary) 42%, var(--color-border));
+  background: color-mix(in oklab, var(--color-primary) 11%, var(--color-card));
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+.fc-desktop-header .fc-btn-icon {
+  width: 36px;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  background: var(--color-card);
+  color: var(--color-muted-foreground);
+}
+
+.fc-desktop-header .fc-btn-icon:hover:not(:disabled),
+.fc-desktop-header .fc-btn-icon[aria-expanded=true] {
+  border-color: color-mix(in oklab, var(--color-primary) 34%, var(--color-border));
+  background: color-mix(in oklab, var(--color-primary) 10%, var(--color-card));
+  color: var(--color-foreground);
+}
+
+.fc-desktop-workspace button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.fc-desktop-workspace button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* 主对话 / 归档 / 首问卡片区域 */
+.fc-desktop-workspace :is(.fc-desktop-conversation, .fc-desktop-archive, .fc-prompt-dock) {
+  position: absolute;
+  inset: calc(var(--fc-header-height) + var(--fc-gutter)) auto var(--fc-gutter) var(--fc-gutter);
+  width: calc(var(--fc-pane-width) - var(--fc-gutter) * 1.5);
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  z-index: 35;
+  background: var(--fc-surface);
+  border: 1px solid color-mix(in oklab, var(--color-border) 85%, transparent);
+  border-radius: 16px;
+  box-shadow: var(--fc-surface-shadow);
+  transform: none;
+  translate: none;
+}
+
+/* 专注模式：对话卡片优雅居中，既宽敞又有明确边界，告别大屏白茫茫 */
+.fc-desktop-workspace[data-desktop-view=focus] :is(.fc-desktop-conversation, .fc-desktop-archive, .fc-prompt-dock) {
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(calc(100% - 32px), 70rem);
+}
+
+/* 右侧系统图谱辅助工作区卡片 */
+.fc-desktop-workspace .fc-graph-surface {
+  inset: calc(var(--fc-header-height) + var(--fc-gutter)) var(--fc-gutter) var(--fc-gutter) calc(var(--fc-pane-width) + var(--fc-gutter) * 0.5);
+  overflow: hidden;
+  border: 1px solid color-mix(in oklab, var(--color-border) 85%, transparent);
+  border-radius: 16px;
+  background: var(--fc-surface);
+  box-shadow: var(--fc-surface-shadow);
+}
+
+/* 可拖拽分割条 */
+.fc-workspace-split {
+  position: absolute;
+  z-index: 42;
+  inset: calc(var(--fc-header-height) + var(--fc-gutter) + 12px) auto calc(var(--fc-gutter) + 12px) var(--fc-pane-width);
+  width: 14px;
+  transform: translateX(-50%);
+  touch-action: none;
+  cursor: col-resize;
+  user-select: none;
+}
+
+.fc-workspace-split::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 4px;
+  height: 40px;
+  border-radius: 999px;
+  transform: translate(-50%, -50%);
+  background: color-mix(in oklab, var(--color-border) 95%, var(--color-muted-foreground));
+  transition: background-color 140ms ease, height 140ms ease;
+}
+
+.fc-workspace-split::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 50%;
+  width: 2px;
+  transform: translateX(-50%);
+  background: transparent;
+  transition: background-color 140ms ease;
+}
+
+.fc-workspace-split:is(:hover, :focus-visible)::before {
+  height: 56px;
+  background: var(--color-primary);
+}
+
+.fc-workspace-split:is(:hover, :focus-visible)::after {
+  background: color-mix(in oklab, var(--color-primary) 28%, transparent);
+}
+
+.fc-workspace-split:focus-visible {
+  outline: 0;
+}
+
+.fc-desktop-conversation > .fc-embedded-conversation {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+}
+
+.fc-desktop-archive > .flex {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+}
+
+.fc-desktop-workspace .fc-embedded-conversation {
+  background: transparent;
+}
+
+/* 卡片内部阅读流与输入区 */
+.fc-desktop-conversation .fc-message-stream {
+  padding: 20px 24px 24px;
+}
+
+.fc-desktop-conversation .fc-message-stream > *,
+.fc-desktop-workspace .fc-desktop-composer > div {
+  max-width: 58rem;
+  margin-right: auto;
+  margin-left: auto;
+}
+
+.fc-desktop-workspace[data-desktop-view=focus] .fc-desktop-composer > div {
+  box-sizing: border-box;
+  width: min(calc(100% - 8px), 58rem);
+  margin-inline: auto;
+}
+
+.fc-desktop-workspace [hidden] {
+  display: none !important;
+}
+
+/* 顶栏数量徽标 */
+.fc-desktop-header .fc-header-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: color-mix(in oklab, var(--color-primary) 14%, transparent);
+  color: var(--color-primary);
+}
+
+/* 桌面端两行紧凑会话信息栏 */
+.fc-desktop-workspace .fc-desktop-session-header {
+  flex-shrink: 0;
+  border-bottom: 1px solid color-mix(in oklab, var(--color-border) 82%, transparent);
+  background: color-mix(in oklab, var(--color-card) 96%, var(--color-muted));
+}
+
+.fc-desktop-workspace .fc-desktop-session-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 8px 20px;
+}
+
+.fc-desktop-workspace .fc-desktop-session-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 14.5px;
+  font-weight: 650;
+  color: var(--color-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fc-desktop-workspace .fc-desktop-archive-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in oklab, #10b981 36%, var(--color-border));
+  background: color-mix(in oklab, #10b981 10%, var(--color-card));
+  color: #047857;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.fc-desktop-workspace .fc-desktop-archive-btn:hover:not(:disabled) {
+  border-color: color-mix(in oklab, #10b981 55%, var(--color-border));
+  background: color-mix(in oklab, #10b981 18%, var(--color-card));
+}
+
+.fc-desktop-workspace .fc-desktop-session-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+  padding: 6px 20px 8px;
+  border-top: 1px solid color-mix(in oklab, var(--color-border) 55%, transparent);
+  background: var(--fc-surface-subtle);
+  font-size: 12px;
+}
+
+.fc-desktop-workspace .fc-desktop-session-meta > div[aria-label="系统识别范围"] {
+  border-bottom: 0;
+  padding: 0;
+  flex: 1;
+  min-width: 200px;
+}
+
+.fc-desktop-workspace .fc-desktop-session-meta-extras {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.fc-desktop-workspace .fc-desktop-session-meta-extras > details,
+.fc-desktop-workspace .fc-desktop-session-meta-extras > div {
+  border-bottom: 0;
+  padding: 0;
+}
+
+.fc-desktop-workspace .fc-desktop-meta-link {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-primary);
+  text-decoration: none;
+  padding: 2px 6px;
+  border-radius: 6px;
+  transition: background-color 120ms ease;
+}
+
+.fc-desktop-workspace .fc-desktop-meta-link:hover {
+  background: color-mix(in oklab, var(--color-primary) 10%, transparent);
+}
+
+/* 紧凑会话信息栏（桌面端覆盖手机端样式） */
+.fc-desktop-workspace .fc-session-context {
+  border-bottom: 1px solid color-mix(in oklab, var(--color-border) 80%, transparent);
+  background: color-mix(in oklab, var(--color-card) 96%, var(--color-muted));
+  padding: 0;
+}
+
+.fc-desktop-workspace .fc-session-context > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 50px;
+  padding: 10px 20px;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 140ms ease;
+}
+
+.fc-desktop-workspace .fc-session-context > summary::-webkit-details-marker {
+  display: none;
+}
+
+.fc-desktop-workspace .fc-session-context > summary:hover {
+  background: color-mix(in oklab, var(--color-muted) 35%, transparent);
+}
+
+.fc-desktop-workspace .fc-session-title-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: color-mix(in oklab, var(--color-primary) 10%, transparent);
+  color: var(--color-primary);
+  flex-shrink: 0;
+}
+
+.fc-desktop-workspace .fc-session-context .fc-phone-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--color-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fc-desktop-workspace .fc-session-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  border: 1px solid color-mix(in oklab, #10b981 30%, var(--color-border));
+  background: color-mix(in oklab, #10b981 10%, var(--color-card));
+  color: #059669;
+}
+
+.fc-desktop-workspace .fc-session-status-pill[data-state="archived"] {
+  border-color: var(--color-border);
+  background: var(--color-muted);
+  color: var(--color-muted-foreground);
+}
+
+.fc-desktop-workspace .fc-session-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.fc-desktop-workspace .fc-session-context .fc-phone-context-status {
+  flex-shrink: 0;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  border: 1px solid color-mix(in oklab, var(--color-primary) 26%, var(--color-border));
+  background: color-mix(in oklab, var(--color-primary) 8%, var(--color-card));
+  color: var(--color-primary);
+}
+
+.fc-desktop-workspace .fc-session-context .fc-phone-context-details {
+  border-top: 1px solid color-mix(in oklab, var(--color-border) 65%, transparent);
+  background: var(--fc-surface-subtle);
+  padding: 10px 20px 12px;
+}
+
+/* 跨天提示与延续提示（单行直出） */
+.fc-desktop-notice {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 7px 20px;
+  font-size: 12px;
+  line-height: 1.5;
+  border-bottom: 1px solid color-mix(in oklab, #f59e0b 24%, var(--color-border));
+  background: color-mix(in oklab, #f59e0b 7%, var(--color-card));
+  color: var(--color-foreground);
+}
+
+.fc-desktop-notice-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: color-mix(in oklab, #b45309 82%, var(--color-foreground));
+  font-weight: 500;
+}
+
+.fc-desktop-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.fc-desktop-notice button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in oklab, #f59e0b 32%, var(--color-border));
+  background: var(--color-card);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-foreground);
+  text-decoration: none;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.fc-desktop-notice button:hover:not(:disabled) {
+  border-color: var(--color-primary);
+  background: color-mix(in oklab, var(--color-primary) 8%, var(--color-card));
+}
+
+/* 更多菜单浮层 */
+.fc-desktop-workspace .fc-desktop-tools {
+  position: absolute;
+  inset: calc(var(--fc-header-height) + 6px) 20px auto auto;
+  z-index: 65;
+  max-width: calc(100% - 32px);
+  max-height: calc(100% - 76px);
+  overflow-y: auto;
+  padding: 8px;
+  border: 1px solid color-mix(in oklab, var(--color-border) 90%, transparent);
+  border-radius: 14px;
+  background: var(--color-card);
+  box-shadow: 0 18px 40px -16px rgba(15, 23, 42, 0.22), 0 4px 12px -4px rgba(15, 23, 42, 0.08);
+}
+
+.fc-desktop-tools .fc-header-title {
+  display: none;
+}
+
+.fc-space.fc-desktop-workspace .fc-desktop-tools .fc-toolbar {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  width: 248px;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.fc-desktop-tools .fc-toolbar > button {
+  justify-content: flex-start;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  border-color: transparent;
+  background: transparent;
+  font-size: 12.5px;
+  color: var(--color-foreground);
+  transition: background-color 120ms ease;
+}
+
+.fc-desktop-tools .fc-toolbar > button:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--color-muted) 75%, transparent);
+}
+
+.fc-desktop-tools .fc-toolbar > button[hidden] {
+  display: none;
+}
+
+/* 首问工作区 */
+.fc-space.fc-desktop-workspace .fc-prompt-dock {
+  padding: clamp(20px, 3vw, 36px) clamp(20px, 4vw, 48px);
+  background: var(--fc-surface);
+  animation: none;
+}
+
+.fc-desktop-workspace .fc-prompt-dock::before {
+  display: none;
+}
+
+.fc-desktop-welcome {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  max-width: 46rem;
+  width: 100%;
+  margin-inline: auto;
+  padding: 16px 8px;
+}
+
+.fc-desktop-welcome h2 {
+  font-size: clamp(22px, 2.2vw, 28px);
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  color: var(--color-foreground);
+}
+
+.fc-desktop-welcome p {
+  margin-top: 10px;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--color-muted-foreground);
+}
+
+.fc-desktop-workspace .fc-prompt-dock > :not(.fc-desktop-welcome):not(.fc-module-picker) {
+  flex-shrink: 0;
+  max-width: 56rem;
+  width: 100%;
+  margin-inline: auto;
+}
+
+.fc-desktop-workspace .fc-prompt-dock textarea {
+  field-sizing: content;
+  min-height: 44px;
+  max-height: min(24vh, 11rem);
+}
+
+.fc-desktop-workspace .fc-module-picker {
+  bottom: 10rem;
+  z-index: 1;
+  max-height: calc(100% - 10rem);
+  overflow-y: auto;
+}
+
+.fc-draft-subject {
+  padding: 0 8px;
+  font-size: 12px;
+  color: var(--color-muted-foreground);
+}
+
+.fc-draft-subject > summary {
+  width: fit-content;
+  padding: 4px 0;
+  cursor: pointer;
+}
+
+.fc-desktop-workspace .fc-session-indicator {
+  display: none;
+}
+
+/* 桌面端固定底部输入区 */
+.fc-desktop-workspace .fc-mobile-composer {
+  background: var(--color-card);
+  color: var(--color-foreground);
+  border-color: var(--color-border);
+}
+
+.fc-desktop-workspace :is(.fc-mobile-draft, .fc-mobile-model) {
+  color: var(--color-muted-foreground);
+}
+
+.fc-desktop-workspace .fc-mobile-actions .fc-mobile-send {
+  background: var(--color-primary);
+  color: var(--color-primary-foreground);
+}
+
+.fc-desktop-workspace .fc-desktop-composer {
+  background: color-mix(in oklab, var(--color-card) 92%, var(--color-muted));
+  border-top: 1px solid color-mix(in oklab, var(--color-border) 78%, transparent);
+  padding: 12px 20px 16px;
+}
+
+.fc-desktop-workspace .fc-desktop-composer > div {
+  background: var(--color-card);
+  border: 1px solid color-mix(in oklab, var(--color-border) 95%, transparent);
+  border-radius: 14px;
+  padding: 6px 8px;
+  box-shadow: 0 2px 10px -4px rgba(15, 23, 42, 0.08);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.fc-desktop-workspace .fc-desktop-composer > div:focus-within {
+  border-color: color-mix(in oklab, var(--color-primary) 55%, var(--color-border));
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-primary) 12%, transparent), 0 4px 16px -6px rgba(15, 23, 42, 0.12);
+}
+
+/* 历史会话左侧折叠栏 */
+.fc-history-sheet {
+  width: min(360px, 92vw);
+  background: var(--color-card);
+  border-right: 1px solid var(--color-border);
+  box-shadow: 8px 0 32px -12px rgba(15, 23, 42, 0.16);
+}

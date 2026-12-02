@@ -79,19 +79,119 @@
 .fc-compose-line:has([aria-label="原生语音对话"] :is([aria-pressed=true], [role=alert])) .fc-compose-actions { width: 100%; }
 .fc-desktop-conversation .fc-message-stream .fc-md {
   color: var(--color-foreground);
-  font-size: 15px;
+  font-size: 14.5px;
   line-height: 1.75;
   overflow-wrap: anywhere;
 }
-.fc-desktop-conversation .fc-md :is(h1, h2, h3, h4) { margin-block: 1.2em .35em; line-height: 1.45; }
-.fc-desktop-conversation .fc-md :is(p, ol, ul, blockquote) { margin-block: .6em; }
+.fc-desktop-conversation .fc-md :is(h1, h2, h3, h4) {
+  margin-block: 1.15em 0.4em;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1.4;
+  color: var(--color-foreground);
+}
+.fc-desktop-conversation .fc-md :is(p, ol, ul, blockquote) { margin-block: 0.55em; }
 .fc-desktop-conversation .fc-md > :first-child { margin-top: 0; }
 .fc-desktop-conversation .fc-md > :last-child { margin-bottom: 0; }
+.fc-desktop-conversation .fc-md code:not(pre code) {
+  padding: 0.12em 0.42em;
+  border-radius: 6px;
+  font-size: 0.88em;
+  background: color-mix(in oklab, var(--color-muted) 80%, transparent);
+  border: 1px solid color-mix(in oklab, var(--color-border) 70%, transparent);
+}
+.fc-desktop-conversation .fc-md table {
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid color-mix(in oklab, var(--color-border) 85%, transparent);
+  border-radius: 10px;
+  margin-block: 0.85em;
+  font-size: 13px;
+}
+.fc-desktop-conversation .fc-md thead th {
+  background: color-mix(in oklab, var(--color-muted) 65%, var(--color-card));
+  font-weight: 600;
+  text-align: left;
+  border-bottom: 1px solid var(--color-border);
+}
+.fc-desktop-conversation .fc-md tbody tr:not(:last-child) td {
+  border-bottom: 1px solid color-mix(in oklab, var(--color-border) 60%, transparent);
+}
+.fc-desktop-conversation .fc-md blockquote {
+  border-left: 3px solid color-mix(in oklab, var(--color-primary) 50%, var(--color-border));
+  padding: 2px 0 2px 12px;
+  color: var(--color-muted-foreground);
+}
+.fc-assistant-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, color-mix(in oklab, var(--color-primary) 18%, var(--color-card)), color-mix(in oklab, #6366f1 16%, var(--color-card)));
+  color: var(--color-primary);
+  border: 1px solid color-mix(in oklab, var(--color-primary) 24%, transparent);
+  flex-shrink: 0;
+}
 .fc-answer-evidence pre { max-width: 100%; overflow-wrap: anywhere; }
-.fc-response-actions { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 12px; }
+.fc-response-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding-inline: 2px;
+}
 .fc-response-actions > details { max-width: 100%; color: var(--color-muted-foreground); font-size: 12px; }
 .fc-response-actions > details > summary { cursor: pointer; padding-block: 4px; }
 .fc-response-actions > details[open] { flex-basis: 100%; }
+.fc-answer-evidence { max-width: 100%; }
+.fc-answer-evidence > summary.fc-evidence-trigger {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in oklab, var(--color-border) 85%, transparent);
+  background: color-mix(in oklab, var(--color-muted) 45%, var(--color-card));
+  color: var(--color-foreground);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+.fc-answer-evidence > summary.fc-evidence-trigger::-webkit-details-marker { display: none; }
+.fc-answer-evidence > summary.fc-evidence-trigger:hover {
+  border-color: color-mix(in oklab, var(--color-primary) 40%, var(--color-border));
+  background: color-mix(in oklab, var(--color-primary) 8%, var(--color-card));
+  color: var(--color-primary);
+}
+.fc-evidence-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  background: color-mix(in oklab, var(--color-primary) 14%, transparent);
+  color: var(--color-primary);
+}
+.fc-evidence-chevron { transition: transform 150ms ease; opacity: 0.7; }
+.fc-answer-evidence[open] > summary .fc-evidence-chevron { transform: rotate(180deg); }
+.fc-evidence-tray {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in oklab, var(--color-border) 75%, transparent);
+  background: color-mix(in oklab, var(--color-muted) 35%, var(--color-card));
+}
 .fc-answer-evidence details[open] { width: 100%; }
 @supports (field-sizing: content) {
   .fc-compose-line textarea { field-sizing: content; height: auto !important; }
