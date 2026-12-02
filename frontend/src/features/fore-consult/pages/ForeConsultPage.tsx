@@ -81,6 +81,7 @@ import { BugDrawer } from '../components/BugDrawer'
 import { ConsultHistoryDetail } from '../components/ConsultHistoryDetail'
 import { ConsultWorkspaceSplit, useConsultDesktopLayout } from '../components/ConsultWorkspaceSplit'
 import { ConsultDesktopHeader, ConsultDayReminder, readContinuationReference } from '../components/ConsultDesktopWorkspace'
+import { ConsultTimelineRail } from '../components/ConsultTimelineRail'
 import { requestConsultContinuation } from '../consultContinuation'
 import { EvidenceRouteManager } from '../components/EvidenceRouteManager'
 import { ConsultSkinToggle, useConsultSkin } from '../components/ConsultSkinToggle'
@@ -527,6 +528,7 @@ export function ForeConsultPage() {
   const conversationDrafts = useRef(new Map<string, ConsultConversationDraft>())
   const [viewSession, setViewSession] = useState<{ id: string; title: string; reference?: boolean } | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [timelineCollapsed, setTimelineCollapsed] = useState(false)
   const HistoryTitle = compact ? 'h2' : SheetTitle
   const historyTrigger = useRef<HTMLButtonElement | null>(null)
   const [historyDate, setHistoryDate] = useState('')
@@ -1581,6 +1583,7 @@ export function ForeConsultPage() {
       ref={containerRef}
       data-consult-skin={skin}
       data-desktop-view={!compact ? desktopLayout.mode : undefined}
+      data-rail-open={!compact && !desktopGraphOpen && !timelineCollapsed ? 'true' : undefined}
       style={!compact ? { '--fc-chat-width': desktopLayout.mode === 'explore' ? '35%' : desktopLayout.percent + '%' } as CSSProperties : undefined}
       className={`fc-space ${!compact ? 'fc-desktop-workspace' : phone ? 'fc-phone' : ''} h-full min-h-0 w-full rounded-2xl ${
         ''
@@ -1598,6 +1601,27 @@ export function ForeConsultPage() {
         onTools={() => setDesktopToolsOpen(value => !value)} />}
       {!compact && desktopLayout.mode === 'split' && <ConsultWorkspaceSplit percent={desktopLayout.percent}
         onChange={percent => desktopLayout.changeLayout({ percent })} />}
+      {!compact && !desktopGraphOpen && (
+        <ConsultTimelineRail
+          sessions={history ?? []}
+          activeSessionId={viewSession?.id ?? activeConsultId ?? null}
+          collapsed={timelineCollapsed}
+          onToggleCollapsed={() => setTimelineCollapsed(value => !value)}
+          onSelect={(s) => {
+            if (s.devSessionId) {
+              resumeConsult(s)
+            } else {
+              setHistoryOpen(false)
+              setMobileToolsOpen(false)
+              setNewConsultDraftOpen(false)
+              setMobileView('consult')
+              setViewSession({ id: s.sessionId, title: s.questionTitle || displayName(s.systemName) })
+            }
+          }}
+          onOpenFullHistory={() => setHistoryOpen(true)}
+          displayName={displayName}
+        />
+      )}
       {compact && <div className={phone ? "fc-mobile-header fc-phone-header" : "fc-mobile-header"}>
         <div className="fc-mobile-header-row">
           {phone && openMobileNavigation && <button type="button" aria-label="打开导航" onClick={openMobileNavigation}><Menu className="size-5" /></button>}

@@ -172,18 +172,260 @@
   translate: none;
 }
 
-/* 专注模式：对话卡片优雅居中，宽屏下右侧为「近期升级」纸签自然留白 */
+/* 专注模式：对话卡片优雅居中；宽屏下支持左侧历史时间线 + 右侧「近期升级」纸签三栏协同 */
 .fc-desktop-workspace[data-desktop-view=focus] :is(.fc-desktop-conversation, .fc-desktop-archive, .fc-prompt-dock) {
   left: 50%;
   transform: translateX(-50%);
   width: min(calc(100% - 32px), 62rem);
 }
 
+@media (min-width: 1280px) {
+  .fc-desktop-workspace[data-desktop-view=focus][data-rail-open=true] :is(.fc-desktop-conversation, .fc-desktop-archive, .fc-prompt-dock) {
+    left: 282px;
+    right: 16px;
+    transform: none;
+    width: auto;
+    max-width: 64rem;
+  }
+}
+
 @media (min-width: 1440px) {
-  .fc-desktop-workspace[data-desktop-view=focus] :is(.fc-desktop-conversation, .fc-desktop-archive, .fc-prompt-dock) {
+  .fc-desktop-workspace[data-desktop-view=focus]:not([data-rail-open=true]) :is(.fc-desktop-conversation, .fc-desktop-archive, .fc-prompt-dock) {
     left: calc(50% - 88px);
     width: min(calc(100% - 280px), 64rem);
   }
+  .fc-desktop-workspace[data-desktop-view=focus][data-rail-open=true] :is(.fc-desktop-conversation, .fc-desktop-archive, .fc-prompt-dock) {
+    left: 282px;
+    right: 256px;
+    transform: none;
+    width: auto;
+    max-width: none;
+  }
+}
+
+/* 桌面左侧历史会话时间线侧栏 */
+.fc-timeline-rail {
+  display: none;
+}
+
+.fc-timeline-reopen {
+  display: none;
+}
+
+@media (min-width: 1280px) {
+  .fc-timeline-rail {
+    position: absolute;
+    inset: calc(var(--fc-header-height) + var(--fc-gutter)) auto var(--fc-gutter) var(--fc-gutter);
+    z-index: 36;
+    width: 254px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid color-mix(in oklab, var(--color-border) 84%, transparent);
+    border-radius: 16px;
+    background: var(--fc-surface);
+    box-shadow: var(--fc-surface-shadow);
+  }
+
+  .fc-timeline-reopen {
+    position: absolute;
+    left: var(--fc-gutter);
+    top: calc(var(--fc-header-height) + var(--fc-gutter));
+    z-index: 36;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 34px;
+    padding: 0 11px;
+    border-radius: 10px;
+    border: 1px solid color-mix(in oklab, var(--color-border) 86%, transparent);
+    background: var(--fc-surface);
+    color: var(--color-muted-foreground);
+    font-size: 12px;
+    font-weight: 500;
+    box-shadow: var(--fc-surface-shadow);
+    transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease;
+  }
+
+  .fc-timeline-reopen:hover {
+    color: var(--color-primary);
+    border-color: color-mix(in oklab, var(--color-primary) 35%, var(--color-border));
+    background: color-mix(in oklab, var(--color-primary) 6%, var(--fc-surface));
+  }
+}
+
+.fc-timeline-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 46px;
+  padding: 0 12px 0 14px;
+  border-bottom: 1px solid color-mix(in oklab, var(--color-border) 72%, transparent);
+  flex-shrink: 0;
+}
+
+.fc-timeline-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-foreground);
+}
+
+.fc-timeline-count {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  background: color-mix(in oklab, var(--color-muted) 75%, transparent);
+  color: var(--color-muted-foreground);
+}
+
+.fc-timeline-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  color: var(--color-muted-foreground);
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.fc-timeline-icon-btn:hover {
+  background: color-mix(in oklab, var(--color-muted) 75%, transparent);
+  color: var(--color-foreground);
+}
+
+.fc-timeline-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 10px 12px;
+}
+
+.fc-timeline-empty {
+  padding: 28px 12px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--color-muted-foreground);
+}
+
+.fc-timeline-group + .fc-timeline-group {
+  margin-top: 12px;
+}
+
+.fc-timeline-group-title {
+  padding: 0 8px 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-muted-foreground);
+  letter-spacing: 0.02em;
+}
+
+.fc-timeline-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.fc-timeline-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  text-align: left;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.fc-timeline-item:hover {
+  background: color-mix(in oklab, var(--color-muted) 55%, transparent);
+}
+
+.fc-timeline-item.is-active {
+  border-color: color-mix(in oklab, var(--color-primary) 26%, var(--color-border));
+  background: color-mix(in oklab, var(--color-primary) 8%, var(--color-card));
+}
+
+.fc-timeline-item.is-active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--color-primary);
+}
+
+.fc-timeline-item-title {
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--color-foreground);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+.fc-timeline-item.is-active .fc-timeline-item-title {
+  font-weight: 600;
+  color: var(--color-primary);
+}
+
+.fc-timeline-item-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--color-muted-foreground);
+  min-width: 0;
+}
+
+.fc-timeline-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--color-muted-foreground) 45%, transparent);
+  flex-shrink: 0;
+}
+
+.fc-timeline-dot.is-live {
+  background: #10b981;
+}
+
+.fc-timeline-footer {
+  flex-shrink: 0;
+  padding: 8px 10px;
+  border-top: 1px solid color-mix(in oklab, var(--color-border) 72%, transparent);
+}
+
+.fc-timeline-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  height: 32px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-muted-foreground);
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.fc-timeline-more:hover {
+  background: color-mix(in oklab, var(--color-muted) 65%, transparent);
+  color: var(--color-foreground);
 }
 
 /* 右侧系统图谱辅助工作区卡片 */
