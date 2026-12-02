@@ -88,7 +88,7 @@ flowchart LR
 - `frontend/src/features/fore-consult/pages/ForeConsultPage.tsx`：系统、模块、菜单、问题分类、咨询版本和当前咨询状态。
 - `frontend/src/features/fore-consult/components/ConsultConversation.tsx`：底层开发会话的只读/受控展示，不得抢占 Vibe Coding 当前会话。
 - `frontend/src/features/fore-consult/api.ts`：业务咨询 HTTP 契约。
-- 首问输入区与当前咨询窗口支持直接拖入文件，落下后进入原附件列表，无需打开选择器；仍可粘贴或点击附件。沿用10个附件及服务端上传限制，拖入文件夹、不可操作或超额时显示原因，不自动发送。行为与验证见[咨询附件拖入](../../openspec/changes/consult-file-drop/tasks.md)。
+- 首问输入区与当前咨询窗口支持直接拖入文件，落下后进入原附件列表，无需打开选择器；仍可粘贴或点击附件。沿用10个附件及服务端上传限制，拖入文件夹、不可操作或超额时显示原因，不自动发送。行为与验证见[咨询附件拖入](../../openspec/changes/archive/2026-11-10-consult-file-drop/tasks.md)。
 
 ### Java 业务模块
 
@@ -143,7 +143,7 @@ URL 是可选定位线索。平台共用咨询规则要求先利用截图、页�
 
 - 管理员在业务咨询右上角“配置”查看/修改全局附件上传与文本读取限制，并查看数据库地址、环境和已发布流程选择。附件策略保存后影响所有用户的后续操作，含旧咨询；连接编辑定位资源中心的原记录，资源选择继续在Agent流程保存候选并发布，不新增独立ERP配置。
 - 默认单文件上传100 MiB、文本附件读取50 MiB，可配置1至200 MiB且读取不超过上传/部署边界；服务器部署传输默认200/210 MiB。普通Vibe Coding附件仍用原50 MiB。图片模型总量限制、Office/PDF解析能力不变。
-- `read_consult_attachment`按本咨询签名读取当前会话登记的文本/HTML附件，单次最多50000字符，可用nextOffset续读，不受源码2 MiB限制误拦。HTML只读文本，不执行网页或脚本，内嵌图片/JS数据不能冒充已解析的业务明细。配置与验证范围见[管理员附件配置任务](../../openspec/changes/consult-admin-attachment-policy/tasks.md)。
+- `read_consult_attachment`按本咨询签名读取当前会话登记的文本/HTML附件，单次最多50000字符，可用nextOffset续读，不受源码2 MiB限制误拦。HTML只读文本，不执行网页或脚本，内嵌图片/JS数据不能冒充已解析的业务明细。配置与验证范围见[管理员附件配置任务](../../openspec/changes/archive/2026-11-10-consult-admin-attachment-policy/tasks.md)。
 
 - `consult-readonly` 提供受控源码、只读测试库和 DDL 静态核验；会话文档创作是具名写入例外，不授予通用文件/终端/数据库写权限。
 - 数据库执行必须是单条 `SELECT/WITH`，Java 后端再做一次只读校验。
@@ -158,7 +158,7 @@ URL 是可选定位线索。平台共用咨询规则要求先利用截图、页�
 
 执行器、权限与存储的唯一整体边界见[AI编程架构](../../docs/ai-coding-architecture.md)，详细契约和当前验收状态见[文档创作设计](../../openspec/changes/consult-model-document-design/design.md)与[任务记录](../../openspec/changes/consult-model-document-design/tasks.md)。代码通过检查不代表运行版本已加载；真实模型生成下载仍需重启授权后的验收。
 
-咨询附件读取使用同一个`read_consult_attachment`：文本/HTML按`offset/nextOffset`字符分页，XLSX先列出工作表，再按`sheet/startRow/maxRows`及`nextRow`继续。空值保留稀疏坐标，公式只返回保存缓存，不计算或刷新外链；大小、解压和解析规模超限不能通过终端绕过。旧XLS、Word/PDF需另存支持格式，图片沿用视觉输入。Excel导出每表最多5000数据行、40列，总计100000单元格（含表头）及1000000字符；原鉴权下载和受控目录不变。详情及未部署验收见[附件读取任务](../../openspec/changes/consult-xlsx-attachment/tasks.md)。
+咨询附件读取使用同一个`read_consult_attachment`：文本/HTML按`offset/nextOffset`字符分页，XLSX先列出工作表，再按`sheet/startRow/maxRows`及`nextRow`继续。空值保留稀疏坐标，公式只返回保存缓存，不计算或刷新外链；大小、解压和解析规模超限不能通过终端绕过。旧XLS、Word/PDF需另存支持格式，图片沿用视觉输入。Excel导出每表最多5000数据行、40列，总计100000单元格（含表头）及1000000字符；原鉴权下载和受控目录不变。详情及未部署验收见[附件读取任务](../../openspec/changes/archive/2026-11-10-consult-xlsx-attachment/tasks.md)。
 
 ## Graphify 常驻查询
 
