@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { Focus, LocateFixed, Maximize2, Minimize2, Minus, Plus, X, type LucideIcon } from 'lucide-react'
 import type { TopoLink } from '../api'
-import { fitMobileGraph, mobileGraphEdge, mobileGraphEdgeMidpoint, mobileGraphLayout, zoomMobileGraph, type GraphPoint, type GraphView } from '../mobileGraphLayout'
+import { desktopGraphEdge, fitMobileGraph, mobileGraphEdge, mobileGraphLayout, zoomMobileGraph, type GraphPoint, type GraphView } from '../mobileGraphLayout'
 import './mobile-system-graph.css'
 
 export interface MobileGraphSystem { name: string; label: string; category: string; Icon: LucideIcon }
@@ -38,8 +38,9 @@ export function MobileSystemGraph({ systems, links, categories, category, onCate
   const moved = useRef(false)
   const gestureStart = useRef<GraphPoint | null>(null)
   const arrowId = useId()
-  const layout = useMemo(() => mobileGraphLayout(systems.map(s => s.name)), [systems])
-  const fitted = fitMobileGraph(layout.bounds, size.width, size.height, desktop ? 1.3 : 1)
+  const layout = useMemo(() => mobileGraphLayout(systems.map(s => s.name), desktop), [systems, desktop])
+  const edgePairSet = useMemo(() => new Set(links.map(l => `${l.from}->${l.to}`)), [links])
+  const fitted = fitMobileGraph(layout.bounds, size.width, size.height, desktop ? 1.15 : 1)
   const view = manualView ?? fitted
   const focused = systems.find(s => s.name === selection)
   const related = links.filter(l => focused && (l.from === focused.name || l.to === focused.name))
@@ -150,7 +151,8 @@ export function MobileSystemGraph({ systems, links, categories, category, onCate
             {links.map((link, index) => {
               const a = layout.positions.get(link.from), b = layout.positions.get(link.to)
               if (!a || !b) return null
-              const path = mobileGraphEdge(a, b)
+              const bidirectional = edgePairSet.has(`${link.to}->${link.from}`)
+              const path = desktop ? desktopGraphEdge(a, b, bidirectional).path : mobileGraphEdge(a, b)
               const highlighted = !focused || link.from === focused.name || link.to === focused.name
               return <g key={index} opacity={highlighted ? 1 : 0.18}>
                 <title>{label(link.from)} → {label(link.to)} · {link.relation}</title>
@@ -164,7 +166,8 @@ export function MobileSystemGraph({ systems, links, categories, category, onCate
             if (!link.relation?.trim()) return null
             const a = layout.positions.get(link.from), b = layout.positions.get(link.to)
             if (!a || !b) return null
-            const mid = mobileGraphEdgeMidpoint(a, b)
+            const bidirectional = edgePairSet.has(`${link.to}->${link.from}`)
+            const { mid } = desktopGraphEdge(a, b, bidirectional)
             const highlighted = !focused || link.from === focused.name || link.to === focused.name
             return <span key={`rel-${index}`}
               className={`fc-map-edge-label ${focused && highlighted ? 'is-focused' : ''}`}

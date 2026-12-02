@@ -124,14 +124,16 @@
 }
 
 .fc-desktop-map .fc-mobile-map-lines path {
-  stroke: color-mix(in oklab, var(--color-muted-foreground) 55%, var(--color-border));
-  stroke-width: 1.5;
+  stroke: color-mix(in oklab, var(--color-muted-foreground) 52%, var(--color-border));
+  stroke-width: 1.45;
+  stroke-dasharray: 5 4;
   transition: stroke 160ms ease, stroke-width 160ms ease;
 }
 
 .fc-desktop-map .fc-mobile-map-lines path.is-focused {
   stroke: var(--color-primary);
-  stroke-width: 2.2;
+  stroke-width: 2;
+  stroke-dasharray: none;
 }
 
 /* 中心 Forge AI 核心柔光圆节点 */

@@ -100,11 +100,17 @@
   background: color-mix(in oklab, var(--color-muted) 80%, transparent);
   border: 1px solid color-mix(in oklab, var(--color-border) 70%, transparent);
 }
+.fc-desktop-conversation .fc-md {
+  overflow-x: auto;
+}
 .fc-desktop-conversation .fc-md table {
+  display: table;
+  width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  border: 1px solid color-mix(in oklab, var(--color-border) 85%, transparent);
+  border: 1px solid color-mix(in oklab, var(--color-border) 82%, transparent);
   border-radius: 10px;
+  overflow: hidden;
   margin-block: 0.85em;
   font-size: 13px;
 }

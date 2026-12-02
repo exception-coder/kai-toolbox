@@ -38,14 +38,54 @@ function edgeControlPoints(a: GraphPoint, b: GraphPoint) {
   }
 }
 
+/** Desktop quadratic curve: radiates cleanly from node edges, splits bidirectional pairs, and curves around Forge. */
+export function desktopGraphEdge(a: GraphPoint, b: GraphPoint, bidirectional: boolean): { path: string; mid: GraphPoint } {
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const dist = Math.hypot(dx, dy) || 1
+  const ux = dx / dist
+  const uy = dy / dist
+  const pad = 42
+  const p0 = { x: a.x + ux * pad, y: a.y + uy * pad }
+  const p1 = { x: b.x - ux * (pad + 4), y: b.y - uy * (pad + 4) }
+
+  // Unit normal perpendicular to a -> b
+  const nx = -uy
+  const ny = ux
+  const mx = (p0.x + p1.x) / 2
+  const my = (p0.y + p1.y) / 2
+  const nearCenter = Math.hypot(mx, my) < 70
+
+  let bend: number
+  if (bidirectional) {
+    bend = nearCenter ? 54 : 36
+  } else if (nearCenter) {
+    bend = 64
+  } else {
+    // Curve gently outward away from the central Forge core
+    const outward = mx * nx + my * ny >= 0 ? 1 : -1
+    bend = outward * 24
+  }
+
+  const cx = mx + nx * bend
+  const cy = my + ny * bend
+  return {
+    path: `M ${p0.x} ${p0.y} Q ${cx} ${cy} ${p1.x} ${p1.y}`,
+    mid: {
+      x: 0.25 * p0.x + 0.5 * cx + 0.25 * p1.x,
+      y: 0.25 * p0.y + 0.5 * cy + 0.25 * p1.y,
+    },
+  }
+}
+
 /** Logical pixels: node circles and labels have room of their own, independent of phone aspect ratio. */
-export function mobileGraphLayout(names: string[]) {
+export function mobileGraphLayout(names: string[], desktop = false) {
   const positions = new Map<string, GraphPoint>()
   let offset = 0
   let ring = 0
   while (offset < names.length) {
     const count = Math.min(names.length - offset, 6 + ring * 4)
-    const radius = 118 + ring * 112
+    const radius = (desktop ? 168 : 118) + ring * (desktop ? 136 : 112)
     for (let index = 0; index < count; index++) {
       const angle = -Math.PI / 2 + index * Math.PI * 2 / count
       positions.set(names[offset + index], { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius })
@@ -54,11 +94,12 @@ export function mobileGraphLayout(names: string[]) {
     ring++
   }
   const points = [{ x: 0, y: 0 }, ...positions.values()]
+  const padX = desktop ? 76 : 54
   const bounds = {
-    left: Math.min(...points.map(p => p.x)) - 54,
-    right: Math.max(...points.map(p => p.x)) + 54,
-    top: Math.min(...points.map(p => p.y)) - 36,
-    bottom: Math.max(...points.map(p => p.y)) + 76,
+    left: Math.min(...points.map(p => p.x)) - padX,
+    right: Math.max(...points.map(p => p.x)) + padX,
+    top: Math.min(...points.map(p => p.y)) - (desktop ? 52 : 36),
+    bottom: Math.max(...points.map(p => p.y)) + (desktop ? 92 : 76),
   }
   return { positions, bounds }
 }

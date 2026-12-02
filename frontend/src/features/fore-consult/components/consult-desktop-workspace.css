@@ -1,11 +1,11 @@
-/* 桌面业务咨询工作区：对话为主、图谱辅助、卡片分层 */
+/* 桌面业务咨询工作区：清透冷白玻璃质感、对话为主、图谱辅助 */
 .fc-desktop-workspace {
-  --fc-header-height: 58px;
-  --fc-gutter: 12px;
-  --fc-canvas-bg: color-mix(in oklab, var(--color-muted) 56%, var(--color-background));
+  --fc-header-height: 56px;
+  --fc-gutter: 14px;
+  --fc-canvas-bg: color-mix(in oklab, var(--color-muted) 38%, var(--color-background));
   --fc-surface: var(--color-card);
-  --fc-surface-subtle: color-mix(in oklab, var(--color-muted) 38%, var(--color-card));
-  --fc-surface-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -18px rgba(15, 23, 42, 0.14);
+  --fc-surface-subtle: color-mix(in oklab, var(--color-muted) 22%, var(--color-card));
+  --fc-surface-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 10px 28px -20px rgba(15, 23, 42, 0.12);
   background: var(--fc-canvas-bg);
 }
 
@@ -172,11 +172,18 @@
   translate: none;
 }
 
-/* 专注模式：对话卡片优雅居中，既宽敞又有明确边界，告别大屏白茫茫 */
+/* 专注模式：对话卡片优雅居中，宽屏下右侧为「近期升级」纸签自然留白 */
 .fc-desktop-workspace[data-desktop-view=focus] :is(.fc-desktop-conversation, .fc-desktop-archive, .fc-prompt-dock) {
   left: 50%;
   transform: translateX(-50%);
-  width: min(calc(100% - 32px), 70rem);
+  width: min(calc(100% - 32px), 62rem);
+}
+
+@media (min-width: 1440px) {
+  .fc-desktop-workspace[data-desktop-view=focus] :is(.fc-desktop-conversation, .fc-desktop-archive, .fc-prompt-dock) {
+    left: calc(50% - 88px);
+    width: min(calc(100% - 280px), 64rem);
+  }
 }
 
 /* 右侧系统图谱辅助工作区卡片 */
@@ -369,6 +376,20 @@
 .fc-desktop-workspace .fc-desktop-session-meta-extras > div {
   border-bottom: 0;
   padding: 0;
+  background: transparent !important;
+}
+
+.fc-desktop-workspace .fc-desktop-session-meta-extras summary {
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 12px;
+  color: var(--color-muted-foreground);
+}
+
+.fc-desktop-workspace .fc-desktop-session-meta-extras summary:hover {
+  background: color-mix(in oklab, var(--color-muted) 65%, transparent);
+  color: var(--color-foreground);
 }
 
 .fc-desktop-workspace .fc-desktop-meta-link {
@@ -479,54 +500,55 @@
   padding: 10px 20px 12px;
 }
 
-/* 跨天提示与延续提示（单行直出） */
+/* 跨天提示与延续提示（清透单行直出） */
 .fc-desktop-notice {
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px 16px;
-  padding: 7px 20px;
+  gap: 6px 16px;
+  padding: 6px 20px;
   font-size: 12px;
   line-height: 1.5;
-  border-bottom: 1px solid color-mix(in oklab, #f59e0b 24%, var(--color-border));
-  background: color-mix(in oklab, #f59e0b 7%, var(--color-card));
-  color: var(--color-foreground);
+  border-bottom: 1px solid color-mix(in oklab, var(--color-border) 70%, transparent);
+  background: color-mix(in oklab, var(--color-muted) 30%, var(--color-card));
+  color: var(--color-muted-foreground);
 }
 
 .fc-desktop-notice-text {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: color-mix(in oklab, #b45309 82%, var(--color-foreground));
-  font-weight: 500;
+  color: var(--color-muted-foreground);
+  font-weight: 450;
 }
 
 .fc-desktop-notice-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px;
 }
 
 .fc-desktop-notice button {
   display: inline-flex;
   align-items: center;
-  min-height: 28px;
-  padding: 0 10px;
-  border-radius: 7px;
-  border: 1px solid color-mix(in oklab, #f59e0b 32%, var(--color-border));
-  background: var(--color-card);
+  min-height: 26px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
   font-size: 12px;
   font-weight: 500;
   color: var(--color-foreground);
   text-decoration: none;
-  transition: background-color 140ms ease, border-color 140ms ease;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
 .fc-desktop-notice button:hover:not(:disabled) {
-  border-color: var(--color-primary);
+  border-color: color-mix(in oklab, var(--color-primary) 26%, var(--color-border));
   background: color-mix(in oklab, var(--color-primary) 8%, var(--color-card));
+  color: var(--color-primary);
 }
 
 /* 更多菜单浮层 */

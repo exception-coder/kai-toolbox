@@ -1694,7 +1694,7 @@ export function ForeConsultPage() {
       </header>}
 
       {user?.userId != null && <ConsultSuggestions key={user.userId} userId={user.userId} open={suggestionsOpen} onOpenChange={setSuggestionsOpen} fallbackFocusRef={mobileToolsTrigger} />}
-      <ConsultUpgradeNotice open={upgradeNotesOpen} onOpenChange={setUpgradeNotesOpen} fallbackFocusRef={mobileToolsTrigger} />
+      <ConsultUpgradeNotice userId={user?.userId} showPaper={!compact && !desktopGraphOpen} open={upgradeNotesOpen} onOpenChange={setUpgradeNotesOpen} fallbackFocusRef={mobileToolsTrigger} />
 
       {!initialSessionStateResolved && (
         <div
