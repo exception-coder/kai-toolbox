@@ -142,13 +142,13 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  width: 78px;
-  height: 78px;
+  width: 70px;
+  height: 70px;
   border-radius: 999px;
   border: 1px solid color-mix(in oklab, var(--color-primary) 24%, var(--color-border));
   background: radial-gradient(circle at 35% 30%, var(--color-card), color-mix(in oklab, var(--color-primary) 9%, var(--color-card)));
   color: var(--color-foreground);
-  box-shadow: 0 0 0 8px color-mix(in oklab, var(--color-primary) 5%, transparent), 0 8px 20px -12px rgba(15, 23, 42, 0.2);
+  box-shadow: 0 0 0 6px color-mix(in oklab, var(--color-primary) 5%, transparent), 0 8px 20px -12px rgba(15, 23, 42, 0.2);
 }
 
 .fc-desktop-map .fc-mobile-map-core span {

@@ -38,37 +38,50 @@ function edgeControlPoints(a: GraphPoint, b: GraphPoint) {
   }
 }
 
-/** Desktop quadratic curve: radiates cleanly from node edges, splits bidirectional pairs, and curves around Forge. */
+/** Desktop quadratic curve: exits along curve tangent to clear node labels, splits bidirectional pairs, and arcs cleanly around Forge. */
 export function desktopGraphEdge(a: GraphPoint, b: GraphPoint, bidirectional: boolean): { path: string; mid: GraphPoint } {
   const dx = b.x - a.x
   const dy = b.y - a.y
   const dist = Math.hypot(dx, dy) || 1
-  const ux = dx / dist
-  const uy = dy / dist
-  const pad = 42
-  const p0 = { x: a.x + ux * pad, y: a.y + uy * pad }
-  const p1 = { x: b.x - ux * (pad + 4), y: b.y - uy * (pad + 4) }
-
-  // Unit normal perpendicular to a -> b
-  const nx = -uy
-  const ny = ux
-  const mx = (p0.x + p1.x) / 2
-  const my = (p0.y + p1.y) / 2
-  const nearCenter = Math.hypot(mx, my) < 70
+  const nx = -dy / dist
+  const ny = dx / dist
+  const mx = (a.x + b.x) / 2
+  const my = (a.y + b.y) / 2
+  const nearCenter = Math.hypot(mx, my) < 75
 
   let bend: number
-  if (bidirectional) {
-    bend = nearCenter ? 54 : 36
-  } else if (nearCenter) {
-    bend = 64
+  if (nearCenter) {
+    // Arc generously outside the central Forge orb + relation pill so labels never touch Forge
+    bend = bidirectional ? 156 : 164
+  } else if (bidirectional) {
+    bend = 48
   } else {
     // Curve gently outward away from the central Forge core
     const outward = mx * nx + my * ny >= 0 ? 1 : -1
-    bend = outward * 24
+    bend = outward * 40
   }
 
   const cx = mx + nx * bend
   const cy = my + ny * bend
+
+  // Compute start/end ports along the tangent toward the control point so lines clear node orbs and bottom text labels
+  const startDx = cx - a.x
+  const startDy = cy - a.y
+  const startLen = Math.hypot(startDx, startDy) || 1
+  const sUx = startDx / startLen
+  const sUy = startDy / startLen
+  const startPad = sUy > 0.72 ? 56 : 42
+
+  const endDx = cx - b.x
+  const endDy = cy - b.y
+  const endLen = Math.hypot(endDx, endDy) || 1
+  const eUx = endDx / endLen
+  const eUy = endDy / endLen
+  const endPad = eUy > 0.72 ? 60 : 45
+
+  const p0 = { x: a.x + sUx * startPad, y: a.y + sUy * startPad }
+  const p1 = { x: b.x + eUx * endPad, y: b.y + eUy * endPad }
+
   return {
     path: `M ${p0.x} ${p0.y} Q ${cx} ${cy} ${p1.x} ${p1.y}`,
     mid: {
@@ -85,7 +98,7 @@ export function mobileGraphLayout(names: string[], desktop = false) {
   let ring = 0
   while (offset < names.length) {
     const count = Math.min(names.length - offset, 6 + ring * 4)
-    const radius = (desktop ? 168 : 118) + ring * (desktop ? 136 : 112)
+    const radius = (desktop ? 178 : 118) + ring * (desktop ? 140 : 112)
     for (let index = 0; index < count; index++) {
       const angle = -Math.PI / 2 + index * Math.PI * 2 / count
       positions.set(names[offset + index], { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius })
@@ -94,12 +107,12 @@ export function mobileGraphLayout(names: string[], desktop = false) {
     ring++
   }
   const points = [{ x: 0, y: 0 }, ...positions.values()]
-  const padX = desktop ? 76 : 54
+  const padX = desktop ? 86 : 54
   const bounds = {
     left: Math.min(...points.map(p => p.x)) - padX,
     right: Math.max(...points.map(p => p.x)) + padX,
-    top: Math.min(...points.map(p => p.y)) - (desktop ? 52 : 36),
-    bottom: Math.max(...points.map(p => p.y)) + (desktop ? 92 : 76),
+    top: Math.min(...points.map(p => p.y)) - (desktop ? 56 : 36),
+    bottom: Math.max(...points.map(p => p.y)) + (desktop ? 96 : 76),
   }
   return { positions, bounds }
 }
