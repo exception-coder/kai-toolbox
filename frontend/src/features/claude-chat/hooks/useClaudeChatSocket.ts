@@ -893,6 +893,7 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
         setItems(prev => {
           for (let i = prev.length - 1; i >= 0; i--) {
             const it = prev[i]
+            if (channel === 'consult' && it.kind === 'user') break
             if (it.kind === 'assistant' && !it.forkAnchor) {
               const copy = prev.slice()
               copy[i] = { ...it, forkAnchor: msg.anchor }

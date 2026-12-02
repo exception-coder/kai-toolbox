@@ -38,6 +38,9 @@ describe('咨询轮次归档', () => {
       .toBe('已确认记录。\n\n我继续查是用户要求，不是处理成功。')
     expect(parseConsultAnswer(['已有依据', '未完成<<<CONSULT_RECOGNITION>>>']).answer)
       .toBe('已有依据\n\n未完成')
+    expect(parseConsultAnswer(['完整正文', recognition])).toMatchObject({
+      answer: '完整正文', recognition: { recognitionStatus: 'PARTIAL' },
+    })
   })
 
   it('使用最后一次完整结论并保留后续纠正，不串入下一轮', () => {

@@ -1026,17 +1026,17 @@ async function executeCodexAppServerTurn(options: AppServerTurnOptions, runtime:
           message: codexIncompleteTurnMessage(completionAssessment),
         })
       }
-      if (completedTurnId) options.emit({ type: 'forkAnchor', anchor: completedTurnId })
-      options.emit({
-        type: 'turnInfo', requestedModel: options.model ?? null, responseModel: options.model ?? null,
-        viaGateway: false, baseUrl: null, transport: 'appServer',
-      })
       const stopReason = status !== 'completed'
         ? status
         : completionAssessment.queueReleaseSafe ? 'end_turn' : 'incomplete'
       if (options.finalAnswerOnly && stopReason === 'end_turn') {
         options.emit({ type: 'assistantSnapshot', text: finalAnswer ?? unphasedAnswer })
       }
+      if (completedTurnId) options.emit({ type: 'forkAnchor', anchor: completedTurnId })
+      options.emit({
+        type: 'turnInfo', requestedModel: options.model ?? null, responseModel: options.model ?? null,
+        viaGateway: false, baseUrl: null, transport: 'appServer',
+      })
       closeOpenCodexAppServerActivities(
         emitActivity,
         commandActivities,

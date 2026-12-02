@@ -106,9 +106,12 @@ it('hides a browser protocol bubble while retaining the follow-up and tool failu
     { kind: 'assistant', id: 'directive', text: marker.slice(0, -3), ts: 1 }]
   const { rerender } = render(<ConsultConversation {...props} />)
   expect(screen.queryByText(/::browser-complete/)).not.toBeInTheDocument()
+  expect(screen.queryByText('我会检查页面。')).not.toBeInTheDocument()
   chat.items = [...chat.items.slice(0, -1),
     { kind: 'assistant', id: 'directive', text: marker, ts: 1 },
     { kind: 'assistant', id: 'reply', text: marker + '登录已失效，请在原咨询检查登录。' }]
+  chat.running = false
+  mocks.phase = 'idle'
   rerender(<ConsultConversation {...props} />)
   expect(screen.queryByText(/::browser-complete/)).not.toBeInTheDocument()
   expect(screen.getByText('登录已失效，请在原咨询检查登录。')).toBeVisible()
@@ -131,6 +134,29 @@ it('shows a terminal browser failure when only its protocol marker followed the 
   rerender(<ConsultConversation {...props} />)
   expect(screen.getByText('登录过期，可在原咨询检查登录。')).toBeVisible()
   expect(screen.queryByText(/本轮没有返回页面结果/)).not.toBeInTheDocument()
+})
+
+it('renders only the complete reply of each researched turn from the restored journal', () => {
+  const { chat, props } = setup()
+  chat.running = false
+  mocks.phase = 'idle'
+  const answer = '缺货排单记录客户尚未满足的要货需求。\n\n回货后转成大货任务安排配货。'
+  chat.items = [
+    { kind: 'user', id: 'q0', text: '首问' },
+    { kind: 'assistant', id: 'a0', text: '首问的答复' },
+    { kind: 'user', id: 'q1', text: '缺货排单的逻辑是怎样的' },
+    { kind: 'assistant', id: 'plan', text: '我会重点核对。' },
+    { kind: 'tool', id: 't1', toolName: 'source_search', input: {} },
+    { kind: 'assistant', id: 'progress', text: '已经核实排单量。' },
+    { kind: 'tool', id: 't2', toolName: 'source_read', input: {} },
+    { kind: 'assistant', id: 'final', text: answer },
+    { kind: 'result', id: 'r', stopReason: 'end_turn' },
+  ]
+  render(<ConsultConversation {...props} />)
+  expect(screen.getByText('首问的答复')).toBeVisible()
+  expect(screen.queryByText('我会重点核对。')).not.toBeInTheDocument()
+  expect(screen.queryByText('已经核实排单量。')).not.toBeInTheDocument()
+  expect(screen.getByText(/缺货排单记录客户/)).toHaveTextContent('回货后转成大货任务安排配货。')
 })
 
 it('keeps follow-up drafts separate when switching to a new consultation and back', () => {

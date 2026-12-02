@@ -33,4 +33,16 @@ describe('applyAssistantSnapshot', () => {
       { kind: 'assistant', id: 'assistant-snapshot:20', text: '校准', ts: 20 },
     ])
   })
+
+  it('appends a consultation reply after a restored question without a result boundary', () => {
+    const items: ChatItem[] = [
+      { kind: 'assistant', id: 'previous', text: '上一轮答复' },
+      { kind: 'user', id: 'follow-up', text: '那缺货呢？' },
+      { kind: 'tool', id: 'lookup', toolName: 'search', input: {} },
+    ]
+    expect(applyAssistantSnapshot(items, '本轮完整答复', 20)).toEqual([
+      ...items,
+      { kind: 'assistant', id: 'assistant-snapshot:20', text: '本轮完整答复', ts: 20 },
+    ])
+  })
 })

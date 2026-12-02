@@ -1,6 +1,6 @@
 import type { ChatItem, MsgAttachment } from '../claude-chat/types'
 import type { ArchiveTurnItem, ConsultAttRef } from './api'
-import { parseConsultAnswer } from './consultAnswer'
+import { consultAnswerItems, parseConsultAnswer } from './consultAnswer'
 
 export function consultAttachmentRef(attachment: MsgAttachment): ConsultAttRef | null {
   // Older snapshots kept the storage path only inside the history endpoint URL.
@@ -14,7 +14,7 @@ export function extractTurns(items: ChatItem[]): ArchiveTurnItem[] {
   type Acc = { question: string; answerParts: string[]; atts: ConsultAttRef[]; traceId?: string | null; createdAt?: number }
   const raw: Acc[] = []
   let cur: Acc | null = null
-  for (const it of items) {
+  for (const it of consultAnswerItems(items)) {
     if (it.kind === 'user') {
       if (cur) raw.push(cur)
       const atts: ConsultAttRef[] = (it.attachments ?? [])

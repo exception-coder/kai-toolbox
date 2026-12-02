@@ -14,7 +14,7 @@ import { once } from 'node:events'
 import { codexResidentAppServers } from './codexResidentAppServer.js'
 
 // Real pipes and EOF, with a local JSON-RPC peer: no account, tools or model calls.
-function fixture(mode: 'resident' | 'skillPriority' | 'browserDenied' | 'consultPlugins' | 'managedConsult' | 'consultConfigMissing' | 'nativeStatus' | 'nativeFailure' | 'complete' | 'warnings' | 'hold' | 'holdError' | 'holdCancel' | 'cancel' | 'rpcError' | 'resumeError' | 'slowResume' | 'lostTerminal' | 'crash' | 'steer' | 'transport' | 'externalSource' | 'externalSourceUnexpected' = 'complete', rolloutPath?: string) {
+function fixture(mode: 'resident' | 'skillPriority' | 'browserDenied' | 'consultPlugins' | 'managedConsult' | 'consultFinal' | 'consultConfigMissing' | 'nativeStatus' | 'nativeFailure' | 'complete' | 'warnings' | 'hold' | 'holdError' | 'holdCancel' | 'cancel' | 'rpcError' | 'resumeError' | 'slowResume' | 'lostTerminal' | 'crash' | 'steer' | 'transport' | 'externalSource' | 'externalSourceUnexpected' = 'complete', rolloutPath?: string) {
   const child = spawn(process.execPath, ['-e', `
     const mode = ${JSON.stringify(mode)};
     const rolloutPath = ${JSON.stringify(rolloutPath)};
@@ -50,7 +50,7 @@ function fixture(mode: 'resident' | 'skillPriority' | 'browserDenied' | 'consult
     function complete() {
       send({method:'item/completed',params:{threadId:'lifecycle-thread',turnId:'lifecycle-turn',
         item:{type:'agentMessage',id:'answer',text:mode === 'externalSource' ? '{"answer":true}' : 'fixture answer',
-          ...(mode === 'externalSource' ? {phase:'final_answer'} : {})}}});
+          ...(mode === 'externalSource' || mode === 'consultFinal' ? {phase:'final_answer'} : {})}}});
       if (mode !== 'lostTerminal') send({method:'turn/completed',params:{threadId:'lifecycle-thread',turn:{id:'lifecycle-turn',status:'completed'}}});
     }
     rl.on('line', line => {
@@ -150,7 +150,7 @@ function fixture(mode: 'resident' | 'skillPriority' | 'browserDenied' | 'consult
         send({id:m.id,result:{turn:{id:'lifecycle-turn'}}});
         process.send?.('turn-started');
         if (m.params.outputSchema) process.send?.({ outputSchema: m.params.outputSchema, input: m.params.input });
-        if (mode === 'externalSource') {
+        if (mode === 'externalSource' || mode === 'consultFinal') {
           send({method:'item/agentMessage/delta',params:{threadId:'lifecycle-thread',turnId:'lifecycle-turn',itemId:'comment',delta:'Inspecting image'}});
           send({method:'item/completed',params:{threadId:'lifecycle-thread',turnId:'lifecycle-turn',
             item:{type:'agentMessage',id:'comment',phase:'commentary',text:'Inspecting image'}}});
@@ -238,6 +238,7 @@ test('only interactive consultation requests a prediction after a safe completed
       toolPolicy: 'consult-readonly', permissionMode: 'bypassPermissions', signal: new AbortController().signal,
       emit: () => {}, setSdkSessionId: () => {},
     }, async options => {
+      assert.equal(options.finalAnswerOnly, true)
       options.setThreadId('consult-thread')
       options.emit({ type: 'forkAnchor', anchor: 'consult-turn' })
       options.emit({ type: 'result', usage: {}, stopReason: 'end_turn', queueReleaseSafe })
@@ -250,6 +251,24 @@ test('only interactive consultation requests a prediction after a safe completed
   assert.equal(prediction.threadId, 'consult-thread')
   assert.equal(prediction.sourceTurnId, 'consult-turn')
   assert.equal(prediction.sample, true)
+})
+
+test('interactive consultation delivers one native final answer after the progress updates', async t => {
+  const home = await mkdtemp(join(tmpdir(), 'consult-final-'))
+  t.after(() => rm(home, { recursive: true, force: true }))
+  const peer = fixture('consultFinal')
+  t.after(() => peer.release())
+  t.mock.method(codexPredictions, 'start', () => {})
+  const events: Record<string, unknown>[] = []
+  await runCodexTurn({
+    sessionId: 'consult', text: '缺货排单怎么算', cwd: home, codexHome: home,
+    toolPolicy: 'consult-readonly', consultToolAssembly: { mcpServers: [], tools: [] },
+    permissionMode: 'bypassPermissions', signal: new AbortController().signal,
+    emit: event => events.push(event), setSdkSessionId: () => {},
+  }, options => runCodexAppServerTurn(options, peer.runtime))
+  assert.deepEqual(events.filter(event => event.type === 'assistantDelta' || event.type === 'assistantSnapshot'),
+    [{ type: 'assistantSnapshot', text: 'fixture answer' }])
+  assert.equal(events.find(event => event.type === 'result')?.stopReason, 'end_turn')
 })
 
 test('external user resumes the exact native thread with independent instructions and a marked title', async t => {
@@ -302,6 +321,8 @@ test('external source turn admits the consultation tool and rejects unexpected i
       await execution
       assert.deepEqual(events.filter(event => event.type === 'assistantSnapshot'),
         [{ type: 'assistantSnapshot', text: '{"answer":true}' }])
+      assert.ok(events.findIndex(event => event.type === 'assistantSnapshot') <
+        events.findIndex(event => event.type === 'forkAnchor'))
       assert.equal(events.some(event => event.type === 'assistantDelta'), false)
       assert.equal(events.find(event => event.type === 'result')?.stopReason, 'end_turn')
     } else {

@@ -15,7 +15,7 @@ import { classifyConsultQuestion, dispatchConsultQuestion, registerBug, submitFe
 import { buildConsultTurnAudits, type AuditEvidence, type AuditState, type ConsultTurnAudit } from '../consultAudit'
 import type { ConsultDraftAttachment } from '../consultAttachmentDispatch'
 import { useConsultConversationRuntimeState } from '../consultConversationState'
-import { visibleConsultAnswer } from '../consultAnswer'
+import { consultAnswerItems, visibleConsultAnswer } from '../consultAnswer'
 import { ConsultMessageActions } from './ConsultMessageActions'
 import { ConsultAttachmentThumbnail } from './ConsultAttachmentThumbnail'
 import { ConsultAnswerContent, ConsultPanel } from './ConsultPanel'
@@ -209,7 +209,7 @@ export function ConsultConversation({
     }).catch(() => {})
   }
 
-  const items = chat?.items ?? []
+  const items = chat.items
   const running = !!chat?.running
   const busy = running || dispatching
   const pending = chat?.pending
@@ -225,6 +225,8 @@ export function ConsultConversation({
   const responseRecovery = useConsultResponseRecovery(runtime.turnKey, runtime.state.phase, reloadResponseHistory)
   const conversationState = responseRecovery.phase === runtime.state.phase ? runtime.state
     : { ...runtime.state, phase: responseRecovery.phase, waiting: responseRecovery.phase === 'checking' }
+  const displayingActiveTurn = !readOnly && conversationState.phase === 'running'
+  const displayedItems = useMemo(() => consultAnswerItems(items, displayingActiveTurn), [items, displayingActiveTurn])
   const sendLocked = !sessionReady
     || conversationState.phase === 'dispatching'
     || conversationState.phase === 'running'
@@ -592,16 +594,17 @@ export function ConsultConversation({
           )}
           {(() => {
             let userCount = 0
-            return items.map((it, idx) => {
+            return displayedItems.map((it, idx) => {
               if (it.kind === 'user') userCount += 1
               const turnIdx = userCount
-              const next = items[idx + 1]
+              const next = displayedItems[idx + 1]
               const quotable = it.kind === 'assistant' ? visibleConsultAnswer(stripBug(it.text), running && !next) : it.kind === 'user' ? it.displayText ?? it.text : ''
               if (it.kind === 'assistant' && !quotable && !bugTurns.has(it.id)) return null
-              if (it.kind === 'tool' && hasUnansweredBrowserFailure(items, idx, running)) {
+              if (it.kind === 'tool' && hasUnansweredBrowserFailure(displayedItems, idx, displayingActiveTurn)) {
                 return <p key={it.id} role="status" className="pl-1 text-xs text-slate-600">浏览器调用失败，本轮没有返回页面结果。可以在本咨询中重试。</p>
               }
-              const showRating = it.kind === 'assistant' && !!quotable && (!next || next.kind === 'user') && !running
+              if (it.kind !== 'assistant' && it.kind !== 'user' && it.kind !== 'error') return null
+              const showRating = it.kind === 'assistant' && !!quotable && (!next || next.kind === 'user' || next.kind === 'result') && !running
               return (
                 <div key={it.id} className="group space-y-1.5">
                   <MessageRow item={it} shown={quotable} onImageClick={setLightbox} />

@@ -5,7 +5,7 @@ export type VoiceTranscriptItem = Extract<ChatItem, { kind: 'user' | 'assistant'
 const VOICE_MESSAGE_PREFIX = 'voice-transcript:'
 
 export function isVoiceTranscriptItem(item: ChatItem): boolean {
-  return item.id.startsWith(VOICE_MESSAGE_PREFIX)
+  return item.id?.startsWith(VOICE_MESSAGE_PREFIX) === true
 }
 
 /** Keeps each spoken utterance stable while its final transcription corrects partial text. */

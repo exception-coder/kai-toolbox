@@ -556,7 +556,7 @@ export async function runCodexTurn(ctx: CodexTurnCtx, runNative = runCodexAppSer
         : consultReadonly || browser ? requiredMcpTools : undefined,
       forbidMcpTools: reviewOnly || (ctx.strictThreadContinuity && !ctx.externalSourceScope),
       enforceMcpToolAllowlist: ctx.externalSourceScope,
-      finalAnswerOnly: ctx.finalAnswerOnly,
+      finalAnswerOnly: ctx.finalAnswerOnly || (consultReadonly && !voice),
     }
     const runAppServer = (options: Parameters<typeof runCodexAppServerTurn>[0]) => runCodexAppServerWithStartupRetry(
       () => runNative(options),

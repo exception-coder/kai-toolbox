@@ -175,6 +175,7 @@ export function ConsultHistoryDetail({ sessionId, title, onClose, embedded = fal
       return {
         ...saved,
         attachments: saved.attachments?.length ? saved.attachments : original.attachments,
+        answer: original.answer && (!saved.answer || saved.answer.endsWith(original.answer)) ? original.answer : saved.answer,
       }
     })
   }, [data])

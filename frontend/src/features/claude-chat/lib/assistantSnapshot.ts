@@ -5,7 +5,7 @@ import { isVoiceTranscriptItem } from './voiceTranscript'
 export function applyAssistantSnapshot(items: ChatItem[], text: string, now = Date.now(), engine?: Engine): ChatItem[] {
   for (let index = items.length - 1; index >= 0; index--) {
     const item = items[index]
-    if (item.kind === 'result' || item.kind === 'error') break
+    if (item.kind === 'user' || item.kind === 'result' || item.kind === 'error') break
     if (item.kind !== 'assistant' || isVoiceTranscriptItem(item) || item.engine !== engine) continue
     const copy = items.slice()
     copy[index] = { ...item, text }
