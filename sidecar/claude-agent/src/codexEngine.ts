@@ -590,7 +590,7 @@ export async function runCodexTurn(ctx: CodexTurnCtx, runNative = runCodexAppSer
       && predictionEligible && predictionThreadId && predictionTurnId) {
       codexPredictions.start({ sessionId: ctx.sessionId, threadId: predictionThreadId,
         sourceTurnId: predictionTurnId, codexHome: home, cwd: safeCwd,
-        model: ctx.model || undefined, config: baseConfig, resident, emit: ctx.emit })
+        model: ctx.model || undefined, config: baseConfig, resident, sample: consultReadonly, emit: ctx.emit })
     }
   } catch (error) {
     if (error instanceof CodexAppServerTurnError && error.outcomeUnknown) {

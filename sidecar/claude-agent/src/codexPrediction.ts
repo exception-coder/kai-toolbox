@@ -18,6 +18,7 @@ export interface CodexPredictionOptions {
   model?: string
   config?: Record<string, unknown>
   resident?: boolean
+  sample?: boolean
   emit: (event: Record<string, unknown>) => void
 }
 
@@ -34,6 +35,16 @@ const FOLLOW_UP_PROMPT = [
 function predictionText(value: unknown): string | null {
   const text = typeof value === 'string' ? value.trim() : ''
   return text && text.length <= MAX_TEXT_LENGTH && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(text) ? text : null
+}
+
+function sampleParams(options: CodexPredictionOptions) {
+  return { threadId: options.threadId, expectedTurnId: options.sourceTurnId,
+    prompt: FOLLOW_UP_PROMPT, effort: 'low', disableMcp: true, turnTrigger: 'prompt_suggestion' }
+}
+
+function sampleText(value: unknown, sourceTurnId: string): string | null {
+  const result = value as { sourceTurnId?: unknown; text?: unknown } | null | undefined
+  return result?.sourceTurnId === sourceTurnId ? predictionText(result.text) : null
 }
 
 /** Only a correlated notification carries a prediction; request acknowledgement does not. */
@@ -117,7 +128,7 @@ export async function readCodexPrediction(
   if (signal.aborted) return null
   if (options.resident) return readResidentPrediction(options, signal, runtime?.timeoutMs ?? SAMPLE_TIMEOUT_MS)
   return codexResidentAppServers.withIsolatedThread(options, () => readIsolatedPrediction(options, signal,
-    runtime ?? { open: createCodexPredictionProcess, timeoutMs: PREDICTION_TIMEOUT_MS }))
+    runtime ?? { open: createCodexPredictionProcess, timeoutMs: options.sample ? SAMPLE_TIMEOUT_MS : PREDICTION_TIMEOUT_MS }))
 }
 
 async function readResidentPrediction(options: CodexPredictionOptions, signal: AbortSignal, timeoutMs: number): Promise<string | null> {
@@ -148,13 +159,10 @@ async function readResidentPrediction(options: CodexPredictionOptions, signal: A
         }
       },
     })
-    const sample = channel.startRequest('thread/sample', {
-      threadId: options.threadId, expectedTurnId: options.sourceTurnId,
-      prompt: FOLLOW_UP_PROMPT, effort: 'low', disableMcp: true, turnTrigger: 'prompt_suggestion',
-    }, timeoutMs + 1_000)
+    const sample = channel.startRequest('thread/sample', sampleParams(options), timeoutMs + 1_000)
     requestId = sample.id
     const result = await Promise.race([sample.result, cancelled])
-    const text = result?.sourceTurnId === options.sourceTurnId ? predictionText(result.text) : null
+    const text = sampleText(result, options.sourceTurnId)
     outcome = text ? 'completed' : result ? 'empty_or_stale' : signal.aborted ? 'cancelled' : 'unavailable'
     return text
   } catch {
@@ -253,11 +261,18 @@ async function readIsolatedPrediction(
     await request('thread/resume', { threadId: options.threadId, excludeTurns: true, cwd: options.cwd,
       model: options.model ?? null, approvalPolicy: 'never', sandbox: 'read-only', config: transport.config,
       ...(transport.modelProvider ? { modelProvider: transport.modelProvider } : {}) })
+    if (options.sample) {
+      const text = sampleText(await request('thread/sample', sampleParams(options)), options.sourceTurnId)
+      console.info(JSON.stringify({ event: 'codex_isolated_sample_finished', sessionId: options.sessionId,
+        outcome: text ? 'completed' : 'empty_or_stale' }))
+      return text
+    }
     predictionRequested = true
     await request('thread/prediction/request', { threadId: options.threadId, sourceTurnId: options.sourceTurnId })
     return await prediction
   } catch {
-    if (!signal.aborted && !predictionText) console.info(JSON.stringify({ event: 'codex_prediction_unavailable', sessionId: options.sessionId }))
+    if (!signal.aborted && !predictionText) console.info(JSON.stringify({ event: 'codex_prediction_unavailable',
+      sessionId: options.sessionId, protocol: options.sample ? 'thread/sample' : 'thread/prediction/request' }))
     return predictionText
   } finally {
     finish()

@@ -249,6 +249,7 @@ test('only interactive consultation requests a prediction after a safe completed
   assert.equal(prediction.sessionId, 'consult-interactive')
   assert.equal(prediction.threadId, 'consult-thread')
   assert.equal(prediction.sourceTurnId, 'consult-turn')
+  assert.equal(prediction.sample, true)
 })
 
 test('external user resumes the exact native thread with independent instructions and a marked title', async t => {

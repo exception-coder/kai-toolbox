@@ -60,3 +60,5 @@ Forge 质量门禁 JSON 为 PASSED、进程 exit 0：`executedCheckers` 为空�
 
 - [x] Claude Code 官方开发会话消费 Agent SDK 原生建议，绑定回复 UUID，复用普通和可回复共享输入框。
 - [ ] 运行版 Claude Code 第二轮及以后的原生建议与真机点按验收。
+
+- [x] 修复业务咨询隔离进程仍调用未实现的预测方法的问题，改用 `thread/sample`。41 项 Sidecar 定向测试及 OpenSpec strict 通过。使用真实 Codex 0.171.0 对虚构咨询完成采样，得到非空建议并确认进程退出。Forge 门禁验证当前实例 API；修复尚未在运行实例加载。

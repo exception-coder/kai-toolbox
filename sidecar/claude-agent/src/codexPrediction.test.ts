@@ -102,6 +102,30 @@ test('requests the real native prediction contract and waits beyond its empty ac
   assert.deepEqual(methods, ['initialize', 'initialized', 'config/read', 'thread/read', 'thread/resume', 'thread/prediction/request'])
 })
 
+test('isolated consultation uses native sampling and rejects suggestions from a different turn', async () => {
+  for (const sourceTurnId of ['turn-one', 'older-turn']) {
+    const methods: string[] = []
+    const fake = fakeProcess((message, send) => {
+      methods.push(String(message.method))
+      if (message.id == null) return
+      if (message.method === 'thread/sample') {
+        const params = message.params as Record<string, unknown>
+        assert.equal(params.threadId, 'native-thread')
+        assert.equal(params.expectedTurnId, 'turn-one')
+        assert.equal(params.disableMcp, true)
+        send({ id: message.id, result: { sourceTurnId, text: '在哪里查配货记录？' } })
+      } else {
+        send({ id: message.id, result: {} })
+      }
+    })
+    const result = await readCodexPrediction({ ...options(), sample: true }, new AbortController().signal,
+      { open: () => fake, timeoutMs: 1_000 })
+    assert.equal(result, sourceTurnId === 'turn-one' ? '在哪里查配货记录？' : null)
+    assert.deepEqual(methods.slice(-2), ['thread/resume', 'thread/sample'])
+    assert.equal(fake.closed, true)
+  }
+})
+
 test('accepts a notification before acknowledgement and disables session MCP overrides', async () => {
   const fake = fakeProcess((message, send) => {
     if (message.id == null) return
