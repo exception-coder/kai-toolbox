@@ -1586,7 +1586,6 @@ export function ForeConsultPage() {
     >
       {!compact && <ConsultDesktopHeader disabled={desktopActionDisabled} graphOpen={desktopGraphOpen} historyOpen={historyOpen} toolsOpen={desktopToolsOpen}
         toolsRef={mobileToolsTrigger}
-        suggestionEntry={user?.userId != null ? <ConsultSuggestionEntry userId={user.userId} variant="header" onOpen={() => { setDesktopToolsOpen(false); setSuggestionsOpen(true) }} /> : undefined}
         onNew={() => openDesktopDraft()} onHistory={(event?: MouseEvent<HTMLButtonElement>) => {
           historyTrigger.current = event?.currentTarget ?? null
           setDesktopToolsOpen(false)
@@ -1647,7 +1646,6 @@ export function ForeConsultPage() {
           {!compact && currentConsult && (newConsultDraftOpen || viewSession) && (
             <button type="button" onClick={() => { setDesktopToolsOpen(false); returnToDesktopConsult() }}>返回当前咨询</button>
           )}
-          {compact && user?.userId != null && <ConsultSuggestionEntry userId={user.userId} onOpen={() => { setDesktopToolsOpen(false); setSuggestionsOpen(true) }} />}
           {isAdmin && <ConsultSkinToggle skin={skin} onToggle={toggleSkin} remembered={remembered} />}
           {isAdmin && (
             <button
@@ -1681,7 +1679,6 @@ export function ForeConsultPage() {
         </div>
       </header>}
 
-      {user?.userId != null && <ConsultSuggestions key={user.userId} userId={user.userId} open={suggestionsOpen} onOpenChange={setSuggestionsOpen} fallbackFocusRef={mobileToolsTrigger} />}
       <ConsultUpgradeNotice userId={user?.userId} showPaper={!compact && !desktopGraphOpen} open={upgradeNotesOpen} onOpenChange={setUpgradeNotesOpen} fallbackFocusRef={mobileToolsTrigger} />
 
       {!initialSessionStateResolved && (
