@@ -971,7 +971,8 @@
   margin-inline: auto;
 }
 
-.fc-desktop-workspace .fc-prompt-dock > .fc-prompt-field {
+.fc-space.fc-desktop-workspace .fc-prompt-dock > .fc-prompt-field,
+.fc-space.fc-desktop-workspace[data-consult-skin] .fc-prompt-dock > .fc-prompt-field {
   margin: 0 auto;
   border-radius: 14px;
   border: 1px solid color-mix(in oklab, var(--color-border) 95%, transparent);
@@ -980,7 +981,8 @@
   transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 
-.fc-desktop-workspace .fc-prompt-dock > .fc-prompt-field:focus-within {
+.fc-space.fc-desktop-workspace .fc-prompt-dock > .fc-prompt-field:focus-within,
+.fc-space.fc-desktop-workspace[data-consult-skin] .fc-prompt-dock > .fc-prompt-field:focus-within {
   border-color: color-mix(in oklab, var(--color-primary) 55%, var(--color-border));
   box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-primary) 12%, transparent), 0 4px 16px -6px rgba(15, 23, 42, 0.12);
 }
