@@ -34,6 +34,7 @@ const testRuntime = vi.hoisted(() => ({
     models: [{ value: 'gpt-5.6-sol', displayName: 'GPT-5.6-Sol', description: '' }] as Array<Pick<ModelInfo, 'value' | 'displayName'> & Partial<ModelInfo>>,
     currentEngine: 'codex',
     multiEngine: false,
+    switchEngine: vi.fn(),
     engineSwitching: false,
     currentProviderKind: 'official',
     currentProviderBaseUrl: null as string | null,
@@ -128,6 +129,7 @@ afterEach(() => {
   testRuntime.chat.currentProviderBaseUrl = null
   testRuntime.chat.currentEngine = 'codex'
   testRuntime.chat.multiEngine = false
+  testRuntime.chat.switchEngine.mockClear()
   testRuntime.chat.engineSwitching = false
   testRuntime.chat.currentModel = 'gpt-5.6-sol'
   testRuntime.chat.currentProviderKind = 'official'
@@ -395,7 +397,7 @@ describe('ChatPage session configuration', () => {
     expect(screen.getByText('未选项目，将在 second 工作区中执行')).toBeInTheDocument()
     const create = screen.getByRole('button', { name: '创建会话' })
     fireEvent.click(create); fireEvent.click(create)
-    expect(testRuntime.chat.open).toHaveBeenCalledExactlyOnceWith('D:/second', undefined, undefined, 'codex', { codexHome: undefined }, undefined)
+    expect(testRuntime.chat.open).toHaveBeenCalledExactlyOnceWith('D:/second', undefined, undefined, 'codex', { codexHome: undefined, multiEngine: false }, undefined)
   })
 
   it('keeps creation options visible and unlocks retry after the engine rejects a new session', async () => {
@@ -428,7 +430,7 @@ describe('ChatPage session configuration', () => {
     expect(screen.getByRole('button', { name: '创建会话' })).toBeDisabled()
     await pickChoice('项目', '不选项目 · 使用工作区')
     fireEvent.click(screen.getByRole('button', { name: '创建会话' }))
-    expect(testRuntime.chat.open).toHaveBeenCalledExactlyOnceWith('D:/work', undefined, undefined, 'codex', { codexHome: undefined }, undefined)
+    expect(testRuntime.chat.open).toHaveBeenCalledExactlyOnceWith('D:/work', undefined, undefined, 'codex', { codexHome: undefined, multiEngine: false }, undefined)
   })
 
   it('refreshes and selects the registered workspace after saving a previously bookmarked directory', async () => {
@@ -878,7 +880,7 @@ describe('ChatPage session configuration', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: /^按最近配置创建会话/ })).toBeEnabled())
     fireEvent.click(screen.getByRole('button', { name: /^按最近配置创建会话/ }))
     expect(testRuntime.chat.open).toHaveBeenCalledWith('D:/second/project', 'current-model', undefined, 'codex',
-      { providerProfileId: 'gateway', apiBaseUrl: 'https://gateway.invalid' }, undefined)
+      { providerProfileId: 'gateway', apiBaseUrl: 'https://gateway.invalid', multiEngine: false }, undefined)
     const stored = JSON.parse(localStorage.getItem(newSessionPreferenceKey())!)
     expect(stored).toEqual({ version: 1, workspaceRoot: 'D:/second', cwd: 'D:/second/project', engine: 'codex', providerId: 'gateway',
       recent: { workspaceRoot: 'D:/second', cwd: 'D:/second/project', engine: 'codex', providerId: 'gateway' } })
@@ -904,6 +906,39 @@ describe('ChatPage session configuration', () => {
     expect(screen.getByRole('button', { name: '创建会话' })).toBeEnabled()
     expect(JSON.parse(localStorage.getItem(newSessionPreferenceKey())!).providerId).toBe('')
   })
+  it('switches the desktop reply engine using named icons and skips unavailable engines with arrow keys', async () => {
+    testRuntime.chat.multiEngine = true
+    mountChat()
+    const name = '下一条消息使用的引擎'
+    const choices = within(await screen.findByRole('radiogroup', { name }))
+    expect(screen.queryByRole('combobox', { name })).not.toBeInTheDocument()
+    const icons = choices.getAllByRole('radio')
+    expect(icons).toHaveLength(11)
+    const current = choices.getByRole('radio', { name: 'Codex', checked: true })
+    expect(current).toHaveAttribute('title', 'Codex')
+    expect(current).not.toHaveTextContent('Codex')
+    fireEvent.click(current)
+    expect(testRuntime.chat.switchEngine).not.toHaveBeenCalled()
+
+    const claude = choices.getByRole('radio', { name: 'Claude' })
+    const pi = await choices.findByRole('radio', { name: 'Pi' })
+    expect(choices.getByRole('radio', { name: /Antigravity.*暂不可用/ })).toBeDisabled()
+    fireEvent.keyDown(claude, { key: 'ArrowRight' })
+    expect(pi).toHaveFocus()
+    expect(testRuntime.chat.switchEngine).not.toHaveBeenCalled()
+    fireEvent.click(pi)
+    expect(testRuntime.chat.switchEngine).toHaveBeenCalledExactlyOnceWith('pi')
+  })
+
+  it('disables the desktop reply engine icons during a running turn', async () => {
+    testRuntime.chat.multiEngine = true
+    testRuntime.chat.running = true
+    mountChat()
+    const choices = within(await screen.findByRole('radiogroup', { name: '下一条消息使用的引擎' }))
+    for (const icon of choices.getAllByRole('radio')) expect(icon).toBeDisabled()
+    expect(choices.getByRole('radio', { name: 'Codex', checked: true })).toBeDisabled()
+  })
+
   it('places icon-based multi-engine options above the mobile composer pill so the plus menu stays anchored left', async () => {
     vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: query.includes('max-width'), addEventListener: vi.fn(), removeEventListener: vi.fn() })))
     testRuntime.chat.multiEngine = true

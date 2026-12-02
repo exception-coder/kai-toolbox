@@ -13,4 +13,19 @@
   .cc-desktop-composer .mobile-composer-card > button[aria-label^='会话配置'] {
     max-width: 160px; height: 36px; border: 0; background: transparent;
   }
+  .cc-desktop-composer:has(.cc-composer-tools > [role='radiogroup']) {
+    container: engine-composer / inline-size;
+  }
+  @container engine-composer (max-width: 28rem) {
+    .cc-desktop-composer .cc-inline-composer {
+      grid-template-columns: auto auto auto minmax(0, 1fr) auto;
+      grid-template-rows: auto auto auto;
+    }
+    .cc-composer-text { grid-column: 1 / -1; }
+    .cc-composer-tools { display: contents; }
+    .cc-composer-tools > [role='radiogroup'] { grid-area: 2 / 1 / 3 / -1; }
+    .cc-composer-tools > :not([role='radiogroup']) { grid-row: 3; }
+    .cc-inline-composer > button[aria-label^='会话配置'] { grid-area: 3 / 4; width: 100%; }
+    .cc-inline-composer > .cc-composer-send { grid-area: 3 / 5; }
+  }
 }
