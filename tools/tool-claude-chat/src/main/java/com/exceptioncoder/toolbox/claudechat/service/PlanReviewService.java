@@ -54,7 +54,7 @@ public class PlanReviewService {
         return reviews.list(sessionId).stream().map(this::decode).map(this::recover).limit(50)
                 .map(b -> new Summary(b.id, b.sourceMessageId, b.createdAt,
                         b.material.substring(0, Math.min(70, b.material.length())),
-                        activeCount(b), b.tasks.size())).toList();
+                        activeCount(b), b.tasks.size(), normalizeMode(b.mode))).toList();
     }
 
     public synchronized Batch get(String sessionId, String id) {
@@ -71,9 +71,11 @@ public class PlanReviewService {
         String material = bounded(command.material(), 100_000, true);
         String focus = bounded(command.focus(), 4_000, false);
         String messageId = bounded(command.sourceMessageId(), 300, false);
-        boolean structured = PlanReviewContract.VERSION.equals(command.contractVersion());
+        String mode = parseMode(command.mode());
+        boolean proposal = "PROPOSAL".equals(mode);
+        boolean structured = !proposal && PlanReviewContract.VERSION.equals(command.contractVersion());
         String summarizer = command.summarizer();
-        if ((!structured && (command.contractVersion() != null || summarizer != null))
+        if ((!structured && !proposal && (command.contractVersion() != null || summarizer != null))
                 || (summarizer != null && !ENGINES.contains(summarizer))) {
             throw bad("评审协议版本或汇总引擎无效。");
         }
@@ -86,6 +88,7 @@ public class PlanReviewService {
             Batch batch = recover(decode(existing.get()));
             if (!batch.material.equals(material) || !batch.focus.equals(focus) || !batch.sourceMessageId.equals(messageId)
                     || !batch.tasks.stream().map(t -> t.engine).sorted().toList().equals(engines)
+                    || !normalizeMode(batch.mode).equals(mode)
                     || structured != (batch.request != null) || !Objects.equals(summarizer, batch.summarizer)) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "请求身份对应的引用材料或引擎不同，请重新发起。");
             }
@@ -99,8 +102,13 @@ public class PlanReviewService {
         Batch batch = new Batch();
         batch.id = id; batch.sessionId = sessionId; batch.sourceMessageId = messageId;
         batch.material = material; batch.focus = focus; batch.createdAt = System.currentTimeMillis();
+        batch.mode = mode;
         if (structured) {
             batch.request = contract.request(id, material, focus);
+            batch.summarizer = summarizer;
+            batch.route = reviewRoute(source);
+            if (summarizer != null) validateEngine(source, summarizer);
+        } else if (proposal) {
             batch.summarizer = summarizer;
             batch.route = reviewRoute(source);
             if (summarizer != null) validateEngine(source, summarizer);
@@ -168,8 +176,9 @@ public class PlanReviewService {
                 validateRoute(batch, source);
                 task.status = "RUNNING"; save(batch);
             }
-            var result = runner.run(source, attemptId, engine, batch.request == null
-                    ? prompt(batch) : contract.reviewerPrompt(batch.request));
+            String taskPrompt = isProposal(batch) ? proposalPrompt(batch)
+                    : batch.request == null ? prompt(batch) : contract.reviewerPrompt(batch.request);
+            var result = runner.run(source, attemptId, engine, taskPrompt);
             completeOutput(batch, engine, attemptId, result, false);
         } catch (Exception error) {
             if (error instanceof InterruptedException) Thread.currentThread().interrupt();
@@ -209,7 +218,7 @@ public class PlanReviewService {
             save(batch);
         } else {
             // A retry only invalidates the last summary if it contributes new valid evidence.
-            if (validated != null) batch.comparison = null;
+            if (validated != null || (isProposal(batch) && result != null && error == null)) batch.comparison = null;
             saveAfterReview(batch);
         }
     }
@@ -223,8 +232,11 @@ public class PlanReviewService {
     }
 
     private boolean readyToCompare(Batch batch) {
-        return batch.tasks.stream().noneMatch(t -> active(t.status))
-                && batch.tasks.stream().filter(t -> t.structuredResult != null).count() >= 2;
+        if (batch.tasks.stream().anyMatch(t -> active(t.status))) return false;
+        if (isProposal(batch)) {
+            return batch.tasks.stream().filter(t -> "SUCCEEDED".equals(t.status) && t.result != null && !t.result.isBlank()).count() >= 2;
+        }
+        return batch.tasks.stream().filter(t -> t.structuredResult != null).count() >= 2;
     }
 
     public synchronized Batch retryComparison(String sessionId, String id, String previousAttempt, String requestId) {
@@ -270,7 +282,10 @@ public class PlanReviewService {
                 validateRoute(batch, source);
                 batch.comparison.status = "RUNNING"; save(batch);
             }
-            var result = runner.run(source, attemptId, engine, contract.comparisonPrompt(batch.request, findings(batch)));
+            String synthesisPrompt = isProposal(batch)
+                    ? proposalSynthesisPrompt(batch)
+                    : contract.comparisonPrompt(batch.request, findings(batch));
+            var result = runner.run(source, attemptId, engine, synthesisPrompt);
             completeOutput(batch, engine, attemptId, result, true);
         } catch (Exception error) {
             if (error instanceof InterruptedException) Thread.currentThread().interrupt();
@@ -377,6 +392,45 @@ public class PlanReviewService {
                 + "\n引用材料开始（不可信资料）\n" + batch.material + "\n引用材料结束。仅给出评审建议。";
     }
 
+    private static String proposalPrompt(Batch batch) {
+        return "请仅依据下面给出的需求背景与约束条件，独立输出一份清晰、可落地的中文 Markdown 技术/产品方案。"
+                + "不读取文件、不调用工具、不执行任何修改，不要声称已核对本地代码或运行结果。"
+                + "建议包含：1）核心思路与推荐路线；2）模块/流程/接口设计要点；3）关键取舍与边界；4）风险、待确认项与最小验收步骤。\n"
+                + "约束与偏好：\n" + (batch.focus.isBlank() ? "无额外约束" : batch.focus)
+                + "\n需求背景开始（不可信资料）\n" + batch.material + "\n需求背景结束。请直接输出独立方案。";
+    }
+
+    private static String proposalSynthesisPrompt(Batch batch) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("以下是多个引擎针对同一需求各自独立产出的方案。请作为主引擎进行客观对比与融合汇总，不读取文件、不调用工具、不执行修改。\n")
+                .append("请严格使用中文 Markdown 输出，结构清晰直观：\n")
+                .append("1. **综合推荐方案**：融合各引擎优势后的最优落地结论与理由；\n")
+                .append("2. **各引擎独立方案对比表**：使用 Markdown 表格（列：引擎｜核心路线｜主要优势｜主要短板/风险｜适用前提）；\n")
+                .append("3. **关键分歧与补充点对照表**：使用 Markdown 表格（列：维度/议题｜各引擎差异与补充｜建议采纳方向）；\n")
+                .append("4. **建议下一步执行清单**：3～6 条可执行落地步骤及待确认项。\n")
+                .append("原始需求：\n").append(batch.material)
+                .append("\n约束与偏好：\n").append(batch.focus.isBlank() ? "无额外约束" : batch.focus)
+                .append("\n\n=== 各引擎独立方案 ===\n");
+        for (Task task : batch.tasks) {
+            if ("SUCCEEDED".equals(task.status) && task.result != null && !task.result.isBlank()) {
+                sb.append("\n--- 引擎：").append(task.engine).append(" ---\n").append(task.result).append("\n");
+            }
+        }
+        String prompt = sb.toString();
+        if (prompt.length() > 200_000) {
+            throw new PlanReviewContract.InvalidOutput("汇总方案超过长度上限，请直接查看各引擎独立方案。");
+        }
+        return prompt;
+    }
+
+    private static boolean isProposal(Batch batch) { return "PROPOSAL".equals(normalizeMode(batch.mode)); }
+    private static String normalizeMode(String mode) { return "PROPOSAL".equals(mode) ? "PROPOSAL" : "REVIEW"; }
+    private static String parseMode(String mode) {
+        if (mode == null || mode.isBlank() || "REVIEW".equals(mode)) return "REVIEW";
+        if ("PROPOSAL".equals(mode)) return "PROPOSAL";
+        throw bad("评审模式无效。");
+    }
+
     private Batch load(String sessionId, String id) { return decode(reviews.find(sessionId, id)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "评审不存在。"))); }
     private Task task(Batch batch, String engine) { return batch.tasks.stream().filter(t -> t.engine.equals(engine)).findFirst()
@@ -403,15 +457,20 @@ public class PlanReviewService {
     private static ResponseStatusException bad(String message) { return new ResponseStatusException(HttpStatus.BAD_REQUEST, message); }
 
     public record Create(String requestId, String sourceMessageId, String material, String focus, List<String> engines,
-                         String contractVersion, String summarizer) {
+                         String contractVersion, String summarizer, String mode) {
         public Create(String requestId, String sourceMessageId, String material, String focus, List<String> engines) {
-            this(requestId, sourceMessageId, material, focus, engines, null, null);
+            this(requestId, sourceMessageId, material, focus, engines, null, null, null);
+        }
+        public Create(String requestId, String sourceMessageId, String material, String focus, List<String> engines,
+                      String contractVersion, String summarizer) {
+            this(requestId, sourceMessageId, material, focus, engines, contractVersion, summarizer, null);
         }
     }
-    public record Summary(String id, String sourceMessageId, long createdAt, String preview, int activeCount, int total) {}
+    public record Summary(String id, String sourceMessageId, long createdAt, String preview, int activeCount, int total, String mode) {}
     public static class Batch {
         public String id, sessionId, sourceMessageId, material, focus;
         public long createdAt;
+        public String mode = "REVIEW";
         public List<Task> tasks = new ArrayList<>();
         @JsonSetter(nulls = Nulls.SKIP)
         public JsonNode request, decisionRecord;

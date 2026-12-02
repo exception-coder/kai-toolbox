@@ -327,7 +327,7 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
     })
   }, [chat?.sessionId, linkedPrd])
   const messageListRef = useRef<MessageListHandle>(null)
-  const [planReviewEntry, setPlanReviewEntry] = useState<{ sessionId: string; initial?: { id: string; text: string } } | null>(null)
+  const [planReviewEntry, setPlanReviewEntry] = useState<{ sessionId: string; initial?: { id: string; text: string }; mode?: 'REVIEW' | 'PROPOSAL' } | null>(null)
   const planReviewTrigger = useRef<HTMLElement | null>(null)
   useEffect(() => { setPlanReviewEntry(null) }, [chat?.sessionId])
   const [focusWide, setFocusWide] = useState(false)
@@ -828,20 +828,34 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
     )
     setPlanReviewEntry({
       sessionId: chat.sessionId,
+      mode: 'REVIEW',
       initial: latestAssistant ? { id: latestAssistant.id, text: latestAssistant.text } : undefined,
     })
   }, [chat?.sessionId, chat?.items, reviewOnlySession, mockMode])
+  const openProposalSynthesis = useCallback((trigger?: HTMLElement | null) => {
+    if (!chat?.sessionId || reviewOnlySession || mockMode) return
+    planReviewTrigger.current = trigger ?? composerMoreTrigger.current
+    const seed = draft.trim()
+    setPlanReviewEntry({
+      sessionId: chat.sessionId,
+      mode: 'PROPOSAL',
+      initial: seed ? { id: '', text: seed } : undefined,
+    })
+  }, [chat?.sessionId, draft, reviewOnlySession, mockMode])
   useEffect(() => {
     const onShortcut = (event: KeyboardEvent) => {
       if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey) return
-      if (event.key.toLowerCase() !== 'r') return
+      const key = event.key.toLowerCase()
+      if (key !== 'r' && key !== 'p') return
       if (!chat?.sessionId || reviewOnlySession || mockMode || planLocked) return
       event.preventDefault()
-      openLatestPlanReview(document.activeElement instanceof HTMLElement ? document.activeElement : null)
+      const activeEl = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      if (key === 'p') openProposalSynthesis(activeEl)
+      else openLatestPlanReview(activeEl)
     }
     window.addEventListener('keydown', onShortcut)
     return () => window.removeEventListener('keydown', onShortcut)
-  }, [chat?.sessionId, reviewOnlySession, mockMode, planLocked, openLatestPlanReview])
+  }, [chat?.sessionId, reviewOnlySession, mockMode, planLocked, openLatestPlanReview, openProposalSynthesis])
   const { uploadFiles: handleFiles, error: attachmentUploadError, clearError: clearAttachmentUploadError }
     = useComposerFileUpload({ sessionId: chat?.sessionId, disabled: planLocked, limit: MAX_ATTACHMENTS })
   const communicationUser = codexSyncAuth.user?.userId ?? 'local'
@@ -1770,8 +1784,8 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
           }} />
       )}
       {planReviewEntry && planReviewEntry.sessionId === chat.sessionId && (
-        <PlanReviewDialog key={`${planReviewEntry.sessionId}:${planReviewEntry.initial?.id ?? 'history'}`}
-          sessionId={planReviewEntry.sessionId} initial={planReviewEntry.initial} engines={selectableEngines}
+        <PlanReviewDialog key={`${planReviewEntry.sessionId}:${planReviewEntry.mode ?? 'REVIEW'}:${planReviewEntry.initial?.id ?? 'history'}`}
+          sessionId={planReviewEntry.sessionId} initial={planReviewEntry.initial} initialMode={planReviewEntry.mode} engines={selectableEngines}
           currentEngine={chat.currentEngine}
           onClose={() => setPlanReviewEntry(null)}
           returnFocus={() => (planReviewTrigger.current?.isConnected ? planReviewTrigger.current : sessionToolsTriggerRef.current)?.focus()}
@@ -2261,6 +2275,16 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
                           <ListChecks aria-hidden="true" className="size-4 text-[var(--color-primary)]" />
                           <span className="min-w-0 flex-1 truncate">多引擎方案评审</span>
                           {!mobileLayout && <kbd className="rounded border px-1 py-0.5 text-[10px] text-[var(--color-muted-foreground)]">Alt+Shift+R</kbd>}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={planLocked}
+                          onClick={() => { setMoreOpen(false); setCmdMenuOpen(false); openProposalSynthesis(composerMoreTrigger.current) }}
+                          className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-[var(--color-accent)] disabled:opacity-50"
+                        >
+                          <Sparkles aria-hidden="true" className="size-4 text-[var(--color-primary)]" />
+                          <span className="min-w-0 flex-1 truncate">多引擎独立出方案</span>
+                          {!mobileLayout && <kbd className="rounded border px-1 py-0.5 text-[10px] text-[var(--color-muted-foreground)]">Alt+Shift+P</kbd>}
                         </button>
                       </div>
                     )}

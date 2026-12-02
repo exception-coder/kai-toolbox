@@ -10,11 +10,11 @@ import { engineName } from './chatStatus'
 import { Markdown } from './Markdown'
 import { PlanReviewComparison, StructuredReview } from './PlanReviewComparison'
 import { changePlanReview, createPlanReview, getPlanReview, listPlanReviews, planReviewRequestId,
-  REVIEW_ENGINES, REVIEW_ENGINE_LIMITATIONS, retryPlanReviewComparison, reviewQuote, reviewUuid,
-  savePlanReviewDecisions, type DecisionRecord, type PlanReview, type PlanReviewTask } from '../lib/planReviewApi'
+  proposalSynthesisQuote, REVIEW_ENGINES, REVIEW_ENGINE_LIMITATIONS, retryPlanReviewComparison, reviewQuote, reviewUuid,
+  savePlanReviewDecisions, type DecisionRecord, type PlanReview, type PlanReviewMode, type PlanReviewTask } from '../lib/planReviewApi'
 
 interface Props {
-  sessionId: string; initial?: { id: string; text: string }; engines: Engine[]; currentEngine?: Engine
+  sessionId: string; initial?: { id: string; text: string }; initialMode?: PlanReviewMode; engines: Engine[]; currentEngine?: Engine
   onClose: () => void; onQuote: (text: string) => void; returnFocus: () => void
 }
 const labels: Record<PlanReviewTask['status'], string> = {
@@ -34,10 +34,11 @@ function submissionFeedback(failure: unknown, dispatched: boolean): SubmitFeedba
   return { title: '提交结果待确认', detail: '未收到明确的提交结果，请先查看历史记录，避免重复调用。材料已保留。', action: 'history' }
 }
 
-export function PlanReviewDialog({ sessionId, initial, engines, currentEngine, onClose, onQuote, returnFocus }: Props) {
+export function PlanReviewDialog({ sessionId, initial, initialMode = 'REVIEW', engines, currentEngine, onClose, onQuote, returnFocus }: Props) {
   const portal = useFullscreenPortalContainer()
   const queries = useQueryClient()
   const available = REVIEW_ENGINES.filter(engine => engines.includes(engine) && !REVIEW_ENGINE_LIMITATIONS[engine])
+  const [mode, setMode] = useState<PlanReviewMode>(initialMode)
   const defaultReviewers = (() => {
     const others = currentEngine ? available.filter(engine => engine !== currentEngine) : available
     if (others.length >= 2) return others.slice(0, 2)
@@ -50,7 +51,7 @@ export function PlanReviewDialog({ sessionId, initial, engines, currentEngine, o
   const [material, setMaterial] = useState(initial?.text ?? '')
   const [focus, setFocus] = useState('')
   const draftBaseline = useRef({ material: initial?.text ?? '', focus: '' })
-  const [composing, setComposing] = useState(!!initial)
+  const [composing, setComposing] = useState(!!initial || initialMode === 'PROPOSAL')
   const [reviewId, setReviewId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const busyRef = useRef(false)
@@ -81,8 +82,15 @@ export function PlanReviewDialog({ sessionId, initial, engines, currentEngine, o
     busyRef.current = true; setBusy(true); setError(null); setSubmitFeedback(null)
     let dispatched = false
     try {
-      const input = { sourceMessageId: initial?.id ?? '', material: material.trim(), focus: focus.trim(), engines: selected,
-        contractVersion: '1.0' as const, summarizer: selected.length > 1 && summarizer ? summarizer : undefined }
+      const input = mode === 'PROPOSAL'
+        ? {
+          sourceMessageId: initial?.id ?? '', material: material.trim(), focus: focus.trim(), engines: selected,
+          mode: 'PROPOSAL' as const, summarizer: selected.length > 1 && summarizer ? summarizer : undefined,
+        }
+        : {
+          sourceMessageId: initial?.id ?? '', material: material.trim(), focus: focus.trim(), engines: selected,
+          contractVersion: '1.0' as const, summarizer: selected.length > 1 && summarizer ? summarizer : undefined,
+        }
       const requestId = planReviewRequestId(sessionId, input)
       dispatched = true
       const result = await createPlanReview(sessionId, { ...input, requestId })
@@ -141,13 +149,16 @@ export function PlanReviewDialog({ sessionId, initial, engines, currentEngine, o
     <Dialog.Content className="fixed inset-2 z-[81] flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border bg-[var(--color-background)] outline-none sm:inset-y-8 sm:left-1/2 sm:w-[min(56rem,calc(100vw-3rem))] sm:-translate-x-1/2"
       onCloseAutoFocus={event => { event.preventDefault(); returnFocus() }}>
       <header className="flex shrink-0 items-center gap-2 border-b px-4 py-2">
-        <div className="min-w-0 flex-1"><Dialog.Title className="text-base font-semibold">多引擎方案评审</Dialog.Title>
-          <Dialog.Description className="text-xs text-[var(--color-muted-foreground)]">独立评审引用文字 · 不改代码 · 不切换当前引擎</Dialog.Description></div>
+        <div className="min-w-0 flex-1"><Dialog.Title className="text-base font-semibold">{mode === 'PROPOSAL' && composing ? '多引擎独立出方案' : '多引擎方案评审'}</Dialog.Title>
+          <Dialog.Description className="text-xs text-[var(--color-muted-foreground)]">{mode === 'PROPOSAL' && composing
+            ? '多引擎并行独立设计方案 · 主引擎对比汇总融合 · 不改代码'
+            : '独立评审引用文字 · 不改代码 · 不切换当前引擎'}</Dialog.Description></div>
         <Dialog.Close asChild><Button variant="ghost" className="min-h-11 min-w-11" aria-label="关闭方案评审" disabled={busy}><X className="size-4" /></Button></Dialog.Close>
       </header>
       <div className="shrink-0 space-y-2 border-b px-4 py-2">
         <div className="flex flex-wrap gap-2">
-          <Button className="min-h-11" variant={composing ? 'secondary' : 'ghost'} disabled={busy || decisionDirty} onClick={() => setComposing(true)}>引用材料评审</Button>
+          <Button className="min-h-11" variant={composing && mode === 'REVIEW' ? 'secondary' : 'ghost'} disabled={busy || decisionDirty} onClick={() => { setMode('REVIEW'); setComposing(true) }}>引用材料评审</Button>
+          <Button className="min-h-11" variant={composing && mode === 'PROPOSAL' ? 'secondary' : 'ghost'} disabled={busy || decisionDirty} onClick={() => { setMode('PROPOSAL'); setComposing(true) }}>独立出方案</Button>
           <Button className="min-h-11" variant={!composing ? 'secondary' : 'ghost'} disabled={busy} onClick={() => setComposing(false)}>历史评审{history.data ? `（${history.data.length}）` : ''}</Button>
         </div>
         {busy && !composing && <p role="status" className="text-sm">正在提交操作，请稍候…</p>}
@@ -159,12 +170,12 @@ export function PlanReviewDialog({ sessionId, initial, engines, currentEngine, o
             <Button variant="ghost" className="min-h-11" onClick={onClose}>放弃编辑并关闭</Button></div></div>}
         {history.isError && <div role="alert" className="text-sm"><p>评审列表读取失败：{history.error.message}</p><Button variant="outline" onClick={() => void history.refetch()}>重试读取</Button></div>}
         {composing ? <div className="space-y-4">
-          <label className="block space-y-1 text-sm"><span>引用的方案材料</span>
-            <textarea aria-label="引用的方案材料" className="min-h-48 w-full rounded-md border bg-transparent p-3" maxLength={100000} value={material} disabled={busy} onChange={e => setMaterial(e.target.value)} />
-            <span className="block text-xs text-[var(--color-muted-foreground)]">可删减或粘贴方案原文。不会自动读取完整会话、附件或项目文件。{material.length}/100000 字符</span></label>
-          <label className="block space-y-1 text-sm"><span>重点关注（可选）</span>
-            <textarea aria-label="重点关注" className="min-h-20 w-full rounded-md border bg-transparent p-3" maxLength={4000} value={focus} disabled={busy} onChange={e => setFocus(e.target.value)} placeholder="例如：权限边界、遗漏场景、实现成本" /></label>
-          <fieldset ref={enginesRef} disabled={busy} tabIndex={-1}><legend className="mb-1 text-sm">选择评审引擎</legend>
+          <label className="block space-y-1 text-sm"><span>{mode === 'PROPOSAL' ? '需求描述与背景' : '引用的方案材料'}</span>
+            <textarea aria-label={mode === 'PROPOSAL' ? '需求描述与背景' : '引用的方案材料'} className="min-h-48 w-full rounded-md border bg-transparent p-3" maxLength={100000} value={material} disabled={busy} onChange={e => setMaterial(e.target.value)} placeholder={mode === 'PROPOSAL' ? '描述你的业务目标、现状背景与预期效果…' : undefined} />
+            <span className="block text-xs text-[var(--color-muted-foreground)]">{mode === 'PROPOSAL' ? '各引擎彼此隔离、各自从零独立设计方案，完成后由主引擎对比并融合汇总。' : '可删减或粘贴方案原文。不会自动读取完整会话、附件或项目文件。'}{material.length}/100000 字符</span></label>
+          <label className="block space-y-1 text-sm"><span>{mode === 'PROPOSAL' ? '约束条件与偏好（可选）' : '重点关注（可选）'}</span>
+            <textarea aria-label={mode === 'PROPOSAL' ? '约束条件与偏好' : '重点关注'} className="min-h-20 w-full rounded-md border bg-transparent p-3" maxLength={4000} value={focus} disabled={busy} onChange={e => setFocus(e.target.value)} placeholder={mode === 'PROPOSAL' ? '例如：技术栈限制、兼容性要求、最小改动范围' : '例如：权限边界、遗漏场景、实现成本'} /></label>
+          <fieldset ref={enginesRef} disabled={busy} tabIndex={-1}><legend className="mb-1 text-sm">{mode === 'PROPOSAL' ? '选择独立出方案的引擎' : '选择评审引擎'}</legend>
             <div className="grid grid-cols-2 gap-x-3 gap-y-1">{REVIEW_ENGINES.map(engine => <label key={engine} className="flex min-h-11 min-w-0 items-start gap-2 py-2 text-sm">
               <input className="mt-1 shrink-0" type="checkbox" checked={selected.includes(engine)} disabled={!available.includes(engine)} onChange={e => setSelected(current => e.target.checked ? [...current, engine] : current.filter(item => item !== engine))} />
               <span className="min-w-0 break-words">{engineName(engine)}{!available.includes(engine) && <span className="block text-xs text-[var(--color-muted-foreground)]">{REVIEW_ENGINE_LIMITATIONS[engine] || '运行检测未就绪，请在引擎设置中检查安装与登录'}</span>}</span>
@@ -193,6 +204,28 @@ export function PlanReviewDialog({ sessionId, initial, engines, currentEngine, o
               <p className="text-xs text-[var(--color-muted-foreground)]">状态自动更新，关闭窗口后可从历史评审返回。</p>
             </div>
             <details className="border-b pb-3"><summary className="min-h-11 cursor-pointer text-sm">查看本次引用材料与关注点</summary><pre className="whitespace-pre-wrap break-words text-sm">{detail.data.material}</pre><p className="mt-3 text-sm">关注点：{detail.data.focus || '通用方案评审'}</p></details>
+            {detail.data.mode === 'PROPOSAL' && <section aria-label="主引擎方案对比汇总" className="space-y-3 border-b pb-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold">主引擎对比与融合汇总</h2>
+                {detail.data.summarizer && <span className="text-xs text-[var(--color-muted-foreground)]">汇总引擎 {engineName(detail.data.summarizer)}{detail.data.comparison?.model ? ` · ${detail.data.comparison.model}` : ''}</span>}
+              </div>
+              {!detail.data.comparison && <p className="text-sm text-[var(--color-muted-foreground)]">
+                {detail.data.summarizer
+                  ? (detail.data.tasks.some(active) ? '等待各引擎独立方案全部完成（至少 2 份有效方案）后自动由主引擎对比汇总…' : '有效方案少于两份，可直接查看下方各引擎独立方案。')
+                  : '未选择汇总引擎，可直接对比下方各引擎独立方案。'}
+              </p>}
+              {detail.data.comparison && active(detail.data.comparison) && <p role="status" className="text-sm">主引擎正在对比各独立方案并生成融合汇总…</p>}
+              {detail.data.comparison && !active(detail.data.comparison) && detail.data.comparison.status !== 'SUCCEEDED' && <div className="space-y-2">
+                <p className="text-sm text-[var(--color-destructive)]">{detail.data.comparison.error || '汇总未完成，可重试或直接查看各引擎独立方案。'}</p>
+                <Button type="button" variant="outline" className="min-h-11" disabled={busy} onClick={() => retryComparison(detail.data!.comparison!.attemptId)}>重试汇总</Button>
+              </div>}
+              {detail.data.comparison?.status === 'SUCCEEDED' && detail.data.comparison.result && <>
+                <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-muted)]/20 p-3">
+                  <Markdown text={detail.data.comparison.result} className="min-w-0 break-words" />
+                </div>
+                <Button type="button" className="min-h-11" disabled={busy} onClick={() => { onQuote(proposalSynthesisQuote(detail.data!)); onClose() }}>引用主引擎汇总方案到草稿</Button>
+              </>}
+            </section>}
             {detail.data.request && <PlanReviewComparison
               key={`${detail.data.id}:${detail.data.comparison?.attemptId}:${detail.data.decisionRecord?.revision}`}
               review={detail.data} busy={busy} onRetry={retryComparison} onDirtyChange={setDecisionDirty}
@@ -221,7 +254,7 @@ export function PlanReviewDialog({ sessionId, initial, engines, currentEngine, o
           {submitFeedback.action === 'history' && <Button variant="outline" className="min-h-11" onClick={() => { setComposing(false); void history.refetch() }}>查看历史确认结果</Button>}
         </div>}
         {busy && <p role="status" className="text-sm">正在创建评审，成功后将自动显示进度…</p>}
-        <Button className="min-h-11 w-full sm:w-auto" disabled={busy || !material.trim() || material.length > 100000 || !selected.length || history.isError} onClick={() => void submit()}>{busy ? '正在提交…' : `开始评审（${selected.length} 个引擎）`}</Button>
+        <Button className="min-h-11 w-full sm:w-auto" disabled={busy || !material.trim() || material.length > 100000 || !selected.length || history.isError} onClick={() => void submit()}>{busy ? '正在提交…' : mode === 'PROPOSAL' ? `开始独立出方案（${selected.length} 个引擎）` : `开始评审（${selected.length} 个引擎）`}</Button>
       </footer>}
     </Dialog.Content>
   </Dialog.Portal></Dialog.Root>

@@ -32,17 +32,19 @@ export interface Decision {
 export interface DecisionRecord {
   schemaVersion: '1.0'; inputRevision: string; comparisonId: string; revision: number; decisions: Decision[]
 }
+export type PlanReviewMode = 'REVIEW' | 'PROPOSAL'
 export interface PlanReview {
   id: string; sessionId: string; sourceMessageId: string; material: string; focus: string; createdAt: number; tasks: PlanReviewTask[]
+  mode?: PlanReviewMode
   request?: { schemaVersion: '1.0'; inputRevision: string; options: ReviewOption[]; dimensions: (ReviewOption & { criterion: string })[] } | null
   summarizer?: Engine | null
   comparison?: (Omit<PlanReviewTask, 'structuredResult'> & { structuredResult?: { summary: string; issues: ReviewIssue[] } | null }) | null
   decisionRecord?: DecisionRecord | null
 }
-export interface PlanReviewSummary { id: string; sourceMessageId: string; createdAt: number; preview: string; activeCount: number; total: number }
+export interface PlanReviewSummary { id: string; sourceMessageId: string; createdAt: number; preview: string; activeCount: number; total: number; mode?: PlanReviewMode }
 export interface PlanReviewInput {
   requestId: string; sourceMessageId: string; material: string; focus: string; engines: Engine[]
-  contractVersion?: '1.0'; summarizer?: Engine
+  contractVersion?: '1.0'; summarizer?: Engine; mode?: PlanReviewMode
 }
 const base = (id: string) => `/claude-chat/sessions/${encodeURIComponent(id)}/plan-reviews`
 export const listPlanReviews = (id: string, signal?: AbortSignal) => http<PlanReviewSummary[]>(base(id), { signal })
@@ -81,7 +83,18 @@ export function planReviewRequestId(sessionId: string, input: Omit<PlanReviewInp
 }
 
 export function reviewQuote(review: PlanReview, task: PlanReviewTask): string {
+  if (review.mode === 'PROPOSAL') {
+    return `请参考以下 ${task.engine} 独立产出的方案并结合项目现状继续推进。\n`
+      + `方案批次：${review.id}；引擎：${task.engine}；模型：${task.model || '原生默认（未报告具体型号）'}\n\n`
+      + `原始需求：\n${review.material}\n\n独立方案：\n${task.result}`
+  }
   return `请评估以下独立评审建议，并说明采纳或不采纳的理由，再按我的要求完善方案。评审意见尚未经项目验证。\n`
     + `评审批次：${review.id}；来源消息：${review.sourceMessageId || '手动引用'}；引擎：${task.engine}；模型：${task.model || '原生默认（未报告具体型号）'}\n\n`
     + `本次评审的引用材料：\n${review.material}\n\n关注点：${review.focus || '通用方案评审'}\n\n评审建议：\n${task.result}`
+}
+
+export function proposalSynthesisQuote(review: PlanReview): string {
+  return `以下是多引擎各自独立出方案后，由主引擎对比融合生成的综合方案，请按此方案结合项目实际代码核验并推进落地：\n`
+    + `方案批次：${review.id}；汇总引擎：${review.summarizer || '默认'}\n\n`
+    + `${review.comparison?.result ?? ''}`
 }

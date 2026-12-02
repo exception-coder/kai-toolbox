@@ -244,4 +244,23 @@ class PlanReviewServiceTest {
         assertThatThrownBy(() -> service.create("source", new PlanReviewService.Create(UUID.randomUUID().toString(), "m", "x".repeat(100001), "", List.of("codex"))))
                 .isInstanceOf(ResponseStatusException.class);
     }
+
+    @Test void proposalModeRunsIndependentPlansAndSynthesizesWithMainEngine() throws Exception {
+        when(runner.run(any(), any(), eq("claude"), any())).thenReturn(new PlanReviewRunner.Result("## Claude 独立方案\n分层解耦", "claude-4"));
+        when(runner.run(any(), any(), eq("deepseekHarness"), any())).thenReturn(new PlanReviewRunner.Result("## DeepSeek 独立方案\n事件驱动", "deepseek-v4"));
+        when(runner.run(any(), any(), eq("codex"), any())).thenReturn(new PlanReviewRunner.Result("## 综合推荐方案\n| 引擎 | 核心路线 |\n|---|---|\n| claude | 分层解耦 |", "gpt-5"));
+
+        var batch = service.create("source", new PlanReviewService.Create(
+                UUID.randomUUID().toString(), "", "需要设计一套多引擎方案对比流程", "最小改动",
+                List.of("claude", "deepseekHarness"), null, "codex", "PROPOSAL"));
+        while (!work.isEmpty()) work.removeFirst().run();
+
+        var done = service.get("source", batch.id);
+        assertThat(done.mode).isEqualTo("PROPOSAL");
+        assertThat(done.tasks).allSatisfy(t -> assertThat(t.status).isEqualTo("SUCCEEDED"));
+        assertThat(done.comparison).isNotNull();
+        assertThat(done.comparison.engine).isEqualTo("codex");
+        assertThat(done.comparison.status).isEqualTo("SUCCEEDED");
+        assertThat(done.comparison.result).contains("综合推荐方案");
+    }
 }

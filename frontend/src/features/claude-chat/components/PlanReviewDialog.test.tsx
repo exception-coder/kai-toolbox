@@ -232,3 +232,38 @@ it('defaults to reviewing with other engines while keeping the current engine as
   expect(await screen.findByRole('table', { name: '主引擎汇总差异与补充对比表' })).toBeVisible()
   expect(screen.getByText('主引擎综合结论：方案整体可行，优先补齐幂等校验。')).toBeVisible()
 })
+
+it('supports independent multi-engine proposal mode and quotes the main engine synthesis into the draft', async () => {
+  const proposalBatch: api.PlanReview = {
+    ...batch,
+    mode: 'PROPOSAL',
+    summarizer: 'codex',
+    tasks: [
+      { engine: 'claude', attemptId: 'p1', status: 'SUCCEEDED', result: 'Claude 独立方案', error: null, model: 'claude-4' },
+      { engine: 'deepseekHarness', attemptId: 'p2', status: 'SUCCEEDED', result: 'DeepSeek 独立方案', error: null, model: 'deepseek-v4' },
+    ],
+    comparison: {
+      engine: 'codex', attemptId: 'cmp-p', status: 'SUCCEEDED',
+      result: '主引擎对比融合方案：推荐结合两家优势。', error: null, model: 'gpt-5',
+    },
+  }
+  vi.mocked(api.createPlanReview).mockResolvedValue(proposalBatch)
+  vi.mocked(api.getPlanReview).mockResolvedValue(proposalBatch)
+  const onQuote = vi.fn(), onClose = vi.fn()
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(<QueryClientProvider client={client}><PlanReviewDialog sessionId="session" initialMode="PROPOSAL"
+    initial={{ id: '', text: '请设计一个轻量任务编排器' }}
+    engines={['codex', 'claude', 'deepseekHarness']} currentEngine="codex"
+    onClose={onClose} onQuote={onQuote} returnFocus={vi.fn()} /></QueryClientProvider>)
+
+  fireEvent.click(screen.getByRole('button', { name: '开始独立出方案（2 个引擎）' }))
+  await waitFor(() => expect(api.createPlanReview).toHaveBeenCalledTimes(1))
+  expect(vi.mocked(api.createPlanReview).mock.calls[0][1]).toMatchObject({
+    mode: 'PROPOSAL', material: '请设计一个轻量任务编排器', summarizer: 'codex',
+  })
+  const quoteBtn = await screen.findByRole('button', { name: '引用主引擎汇总方案到草稿' })
+  expect(screen.getByText('主引擎对比融合方案：推荐结合两家优势。')).toBeVisible()
+  fireEvent.click(quoteBtn)
+  expect(onQuote).toHaveBeenCalledWith(expect.stringContaining('主引擎对比融合方案：推荐结合两家优势。'))
+  expect(onClose).toHaveBeenCalledTimes(1)
+})
