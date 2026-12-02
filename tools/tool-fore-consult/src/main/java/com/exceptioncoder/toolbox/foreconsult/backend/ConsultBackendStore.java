@@ -64,18 +64,6 @@ public class ConsultBackendStore {
                 (r, n) -> "@" + r.getString(1), clientId, tenantId, userId).stream().findFirst().orElse(userId);
     }
 
-    public Optional<String> externalSessionSwitch(String clientId, String userId, String requestId) {
-        return jdbc.query("SELECT session_id FROM consult_external_session_switch WHERE client_id = ? AND external_user_id = ? AND request_id = ?",
-                (r, n) -> r.getString(1), clientId, userId, requestId).stream().findFirst();
-    }
-
-    public String createExternalSessionSwitch(Client client, String userId, String requestId) {
-        jdbc.update("INSERT INTO consult_external_session_switch (client_id, tenant_id, external_user_id, request_id, session_id) "
-                        + "VALUES (?, ?, ?, ?, ?) ON CONFLICT (client_id, external_user_id, request_id) DO NOTHING",
-                client.id(), client.tenantId(), userId, requestId, java.util.UUID.randomUUID().toString());
-        return externalSessionSwitch(client.id(), userId, requestId).orElseThrow();
-    }
-
     public void acquireExternalSession(ExternalSession session, String taskId) {
         if (jdbc.update("UPDATE consult_external_session SET active_task_id = ? WHERE session_id = ? AND project_ids = ? AND active_task_id IS NULL",
                 taskId, session.id(), session.projects()) != 1) {

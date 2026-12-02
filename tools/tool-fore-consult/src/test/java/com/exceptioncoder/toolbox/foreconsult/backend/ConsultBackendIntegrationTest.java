@@ -246,7 +246,7 @@ class ConsultBackendIntegrationTest {
         service.tick(); awaitTerminal(second.taskId());
         assertThat(conversations.get(1).id()).isEqualTo(conversations.getFirst().id());
         assertThat(conversations.get(1).threadId()).isEqualTo("native-" + conversations.getFirst().id());
-        var other = service.submit(principal, externalInput("external-003", "user-b"));
+        var other = service.submit(principal, externalInput("external-003", "itcs-feishu-曾红玲-4921"));
         service.tick(); awaitTerminal(other.taskId());
         assertThat(conversations.get(2).id()).isNotEqualTo(conversations.getFirst().id());
         assertThat(conversations.get(2).threadId()).isNull();
@@ -260,27 +260,8 @@ class ConsultBackendIntegrationTest {
         var a = store.externalSession(anotherClient, input, "account", "model");
         var b = store.externalSession(anotherTenant, input, "account", "model");
         assertThat(a.id()).isNotEqualTo(b.id()).isNotEqualTo(conversations.getFirst().id());
-        var switched = service.startExternalSession(principal, "itcs-feishu-曾红玲-0837", "switch-001");
-        assertThat(switched.sessionId()).isNotEqualTo(conversations.getFirst().id());
-        var start = "/api/fore-consult/v1/external-sessions/{id}/start";
-        mvc.perform(post(start, "itcs-feishu-曾红玲-0837").header("Idempotency-Key", "switch-001")).andExpect(status().isUnauthorized());
-        mvc.perform(post(start, "itcs-feishu-曾红玲-0837").header("Idempotency-Key", "switch-001").header("Authorization", "Bearer " + token()))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.sessionId").value(switched.sessionId()));
-        assertThat(service.startExternalSession(principal, "itcs-feishu-曾红玲-0837", "switch-001")).isEqualTo(switched);
-        var next = service.submit(principal, externalInput("external-after-switch", "itcs-feishu-曾红玲-0837"));
-        assertThatThrownBy(() -> service.startExternalSession(principal, "itcs-feishu-曾红玲-0837", "switch-002"))
-                .isInstanceOfSatisfying(ConsultBackendException.class,
-                        error -> assertThat(error.code()).isEqualTo("EXTERNAL_SESSION_BUSY"));
-        service.tick(); awaitTerminal(next.taskId());
-        assertThat(conversations.get(3).id()).isEqualTo(switched.sessionId());
-        assertThat(conversations.get(3).threadId()).isNull();
-        assertThat(service.get(principal, first.taskId()).result().path("session").path("id").asText())
-                .isEqualTo(conversations.getFirst().id());
-        assertThat(store.findExternalSession(principal.id(), principal.tenantId(), "user-b").orElseThrow().id())
-                .isEqualTo(conversations.get(2).id());
-        var further = service.startExternalSession(principal, "itcs-feishu-曾红玲-0837", "switch-002");
-        assertThat(service.startExternalSession(principal, "itcs-feishu-曾红玲-0837", "switch-001")).isEqualTo(switched);
-        assertThat(service.startExternalSession(principal, "itcs-feishu-曾红玲-0837", "switch-002")).isEqualTo(further);
+        mvc.perform(post("/api/fore-consult/v1/external-sessions/{id}/start", "itcs-feishu-曾红玲-0837")
+                .header("Authorization", "Bearer " + token())).andExpect(status().isNotFound());
     }
 
     @Test void externalRequestsKeepIdempotencyRejectOverlapAndDoNotReplayUnknownTurns() throws Exception {

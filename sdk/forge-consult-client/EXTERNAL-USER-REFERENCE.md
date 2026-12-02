@@ -75,8 +75,4 @@ FORGE_FLEX 的 `businessInstructions` 仍只用于本次业务表达与 `busines
 
 ## 手动开启新会话
 
-使用同一 ITCS 应用 Bearer 调用 `POST /api/fore-consult/v1/external-sessions/{externalUserId}/start`。中文路径段请按 UTF-8 百分号编码。无需请求体。每次手动操作生成并保存一个独立的 `Idempotency-Key`（建议 UUID）。200 返回 `{"sessionId":"新会话 ID"}`。如果调用超时，用原切换键重试，返回该次切换回执。每次有意再次切换时使用新键。
-
-当前用户有排队、运行或取消中的任务时，Forge 返回 `409 EXTERNAL_SESSION_BUSY`，完成后再试。如果旧任务已失败且仍占用旧会话，可手动切换，让后续新消息进入新会话。旧占用仍由原任务的恢复流程核对。
-
-切换后用原 `externalUserId` 提交下一条新消息。该轮创建全新的原生线程，结果的 `session.id` 对应该次选中的会话。旧任务继续按原任务 ID 或原请求号查询。日常发送和查询沿用当前 SDK，ITCS 通过 HTTP 调用这个手动切换接口。
+ITCS 为该用户另存一个新的稳定 externalUserId，下一轮沿用 analysis-tasks 提交本轮材料。新标识使用独立原生线程。旧任务按原任务 ID 或原 requestId 查询。

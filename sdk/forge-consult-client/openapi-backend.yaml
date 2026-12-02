@@ -136,24 +136,6 @@ paths:
                   requestId: { type: string }
                   result: { $ref: '#/components/schemas/AnalysisResult' }
         default: { $ref: '#/components/responses/Failure' }
-  /api/fore-consult/v1/external-sessions/{externalUserId}/start:
-    post:
-      operationId: startExternalConsultSession
-      description: Select a fresh logical session for future submissions by the same authenticated application user. The next submitted turn creates its native Codex thread. Retrying the same Idempotency-Key returns the original switch receipt.
-      parameters:
-        - { in: path, name: externalUserId, required: true, schema: { $ref: '#/components/schemas/ExternalUserIdentifier' } }
-        - { in: header, name: Idempotency-Key, required: true, schema: { type: string, minLength: 1, maxLength: 100 } }
-      responses:
-        '200':
-          description: New logical session selected.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [sessionId]
-                properties:
-                  sessionId: { type: string, format: uuid }
-        default: { $ref: '#/components/responses/Failure' }
   /api/fore-consult/v1/analysis-tasks:
     post:
       operationId: submitConsultAnalysis

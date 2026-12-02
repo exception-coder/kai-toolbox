@@ -188,19 +188,6 @@ public class ConsultAnalysisService {
                 taskId, threadId, actor, outcome, evidenceRef);
     }
 
-    public record SessionSwitch(String sessionId) {}
-
-    public synchronized SessionSwitch startExternalSession(ConsultBackendStore.Client client, String userId, String requestId) {
-        ConsultAnalysisInput.validateExternalUserId(userId);
-        ConsultBackendAuth.identifier(requestId, "requestId");
-        var existing = store.externalSessionSwitch(client.id(), userId, requestId);
-        if (existing.isPresent()) return new SessionSwitch(existing.get());
-        if (store.externalUserPending(client.id(), client.tenantId(), userId)) {
-            throw new ConsultBackendException(409, "EXTERNAL_SESSION_BUSY", "该用户已有进行中任务，请先查询原任务", true);
-        }
-        return new SessionSwitch(store.createExternalSessionSwitch(client, userId, requestId));
-    }
-
     public synchronized TaskView submit(ConsultBackendStore.Client client, String raw) {
         var input = parse(raw);
         authorize(client, input);
