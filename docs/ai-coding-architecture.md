@@ -4,6 +4,8 @@
 
 产品与交互决策遵循 [产品哲学](product-philosophy.md)。具体行为以 OpenSpec 为准，调用参数和实现细节回到组件文档；本文维护整体关系，不替代它们。
 
+AI Harness 的设计与维护遵循 Team Standards 工程宪法中的[最小充分引导原则](https://gitee.com/wyoooni/team-standards/blob/main/plugins/team-standards/skills/change-readiness/references/engineering-principles.md#ai-harness-最小充分引导原则)。Forge 按项目授权提供必要的上下文、工具与执行反馈，Agent 在清晰边界内自主判断。
+
 面向使用者的能力介绍与上手路径见 [Forge README](../README.md)。[移动协作功能总览](diagrams/Forge移动协作功能总览.drawio)与[团队开发协作架构](diagrams/Forge团队开发协作架构.drawio)提供可编辑的概览视图，分别配有[功能预览](diagrams/Forge移动协作功能总览.png)和[架构预览](diagrams/Forge团队开发协作架构.png)；它们概括现有实现，不改变本文的组件职责、上下文权威或交付边界。
 
 ## 整体协作图
