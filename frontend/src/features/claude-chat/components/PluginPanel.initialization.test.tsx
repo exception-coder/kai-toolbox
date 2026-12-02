@@ -27,7 +27,7 @@ it('查看面板不自动写入，初始化按钮只启动仓库同步且防止�
       selectable: false, probe: { status: 'dependencyMissing', detail: '需要安装 Hermes' },
     }],
   }} />)
-  expect(screen.getByRole('list', { name: '对话引擎运行时' }).children).toHaveLength(11)
+  expect(screen.getByRole('list', { name: '对话引擎运行时' }).children).toHaveLength(10)
   expect(screen.getByText('需要安装 Hermes')).toBeInTheDocument()
   expect(screen.getByText('会话不可选')).toBeInTheDocument()
   const initialize = await screen.findByRole('button', { name: '初始化缺失仓库（1）' })

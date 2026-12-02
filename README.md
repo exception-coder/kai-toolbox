@@ -84,7 +84,7 @@ Codex 本身已经提供丰富的开发能力，官方也支持手机远程开�
 
 以 Codex、Claude Code、Antigravity、OpenCode 等引擎为入口，按任务选择模型、服务商档案和可用权限模式。会话内切换时保留原生身份与增量交接，便于先分析、再实现、再换一个视角复核。
 
-仓库还提供 Qwen Code、TraeCode CLI、Pi、GitHub Copilot 的适配；实际可用项以本机安装、授权和运行时引擎目录为准。各引擎对附件、模型目录、权限、流式事件及恢复的支持并不相同。DeepSeek Harness 已有适配与隔离验证，Forge 端到端加载验收仍待完成，详见[引擎任务](openspec/changes/complete-deepseek-harness-engine/tasks.md)。
+仓库还提供 Qwen Code、Pi、GitHub Copilot 的适配；实际可用项以本机安装、授权和运行时引擎目录为准。各引擎对附件、模型目录、权限、流式事件及恢复的支持并不相同。DeepSeek Harness 已有适配与隔离验证，Forge 端到端加载验收仍待完成，详见[引擎任务](openspec/changes/complete-deepseek-harness-engine/tasks.md)。
 
 另有**纯 LLM**控制模式，用于不需要代码工具的讨论；它与 Code Agent 分开保存会话，不因切换获得代码执行权限。
 

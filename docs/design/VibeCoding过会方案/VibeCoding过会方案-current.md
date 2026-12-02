@@ -88,7 +88,7 @@ Forge 在原生引擎之上增加六类能力。默认走轻量开发路径，�
 | Claude Code | 官方 Agent SDK | 稳定使用；官方模型选择与完整回复兜底已修复，待加载 |
 | Qwen Code、OpenCode、Antigravity | 各自 CLI / SDK 适配 | 已适配；Qwen 待运行验收，OpenCode 第三方路径待真实供应商验收 |
 | Pi、GitHub Copilot | 固定版本 SDK | 代码完成，待真实账号验收 |
-| TraeCode CLI | CLI 2.0 探活 | 代码完成，需登录 CLI 后验收 |
+| TraeCode CLI | 历史会话识别 | 已退出新会话与引擎切换目录 |
 | DeepSeek Harness | 官方 Runtime 握手 | 隔离验证通过，Forge 端到端待验收 |
 
 本块待拍板。
@@ -228,7 +228,7 @@ Codex 本身已支持手机远程开发、任务排队、代码评审和 worktre
 
 | 能力 | 当前状态 | 还差什么 |
 | --- | --- | --- |
-| 会话、多引擎切换、断线恢复 | 已在日常使用 | Qwen、Pi、Copilot、Trae、DeepSeek 的真实账号验收 |
+| 会话、多引擎切换、断线恢复 | 已在日常使用 | Qwen、Pi、Copilot、DeepSeek 的真实账号验收 |
 | 持久队列与完成核对 | 代码完成待验收 | 队列控制、可靠续发、中断恢复需加载新版本后验证 |
 | 自动推进 | 基础版本已完成并归档 | 需求持续推进、规格预检与绑定、轻量流程待运行验收 |
 | 评审协作 | 后端已加载、只读冒烟通过 | 提交到执行的完整链路与真机验收 |

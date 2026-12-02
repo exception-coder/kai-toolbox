@@ -21,7 +21,7 @@ describe('引擎账号汇总', () => {
   })
   it('展示所有登记引擎，不给第三方或无适配接口的引擎发查询', () => {
     const rows = subscriptionQuotaRows([session('a', undefined, { providerKind: 'thirdParty' }), session('p', undefined, { engine: 'pi' })])
-    expect(new Set(rows.map(row => row.engine)).size).toBe(11)
+    expect(new Set(rows.map(row => row.engine)).size).toBe(10)
     expect(rows.filter(row => row.queryable)).toHaveLength(0)
     expect(rows.find(row => row.engine === 'pi')?.reason).toContain('尚无已核验')
     expect(rows.find(row => row.engine === 'pi')?.billing).toBe('unsupported')
@@ -30,9 +30,10 @@ describe('引擎账号汇总', () => {
   })
   it('尊重权威目录，保留已加载会话的其他历史引擎', () => {
     const catalog: EngineCatalogView = { protocolVersion: 1, engines: [{ id: 'codex', displayName: 'Codex', capabilities: [], selectable: true, availability: 'stable', probe: { status: 'ready' } }] }
-    const rows = subscriptionQuotaRows([session('a', undefined, { engine: 'claude' })], undefined, catalog)
-    expect(rows.map(row => row.engine)).toEqual(['codex', 'claude'])
+    const rows = subscriptionQuotaRows([session('a', undefined, { engine: 'claude' }), session('t', undefined, { engine: 'trae' })], undefined, catalog)
+    expect(rows.map(row => row.engine)).toEqual(['codex', 'claude', 'trae'])
     expect(rows[1].queryable).toBe(true)
+    expect(rows[2].queryable).toBe(false)
   })
   it('目录核验成功时跳过已删除的 Codex 授权目录，保留默认账号和历史会话', () => {
     const sources = [session('removed', 'C:/Users/u/.codex-account-pro'), session('active', 'c:\\users\\u\\.codex'), session('default'), session('external', 'D:/trusted/codex-home')]

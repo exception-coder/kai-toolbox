@@ -173,7 +173,7 @@ class MultiEngineSessionServiceTest {
         assertThat(nativeHistory.readPi(piFile.toString())).extracting(ChatMessageView::kind, ChatMessageView::text)
                 .containsExactly(org.assertj.core.groups.Tuple.tuple("user", "Pi 问题"), org.assertj.core.groups.Tuple.tuple("assistant", "Pi 回复"));
         assertThat(nativeHistory.readPi(outsidePi.toString())).isNull();
-        assertThat(MultiEngineSessionService.ENGINES).contains("hermes", "zcode", "pi", "qwen", "copilot", "opencode", "trae");
+        assertThat(MultiEngineSessionService.ENGINES).contains("hermes", "zcode", "pi", "qwen", "copilot", "opencode").doesNotContain("trae");
 
         // 4. Qwen Code JSONL
         Path qwenRoot = Files.createDirectories(workspace.resolve("qwen-projects"));

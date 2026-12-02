@@ -7,7 +7,7 @@ export function supportsSessionProvider(engine: Engine): boolean {
 export const STABLE_ENGINE_IDS: readonly Engine[] = ['claude', 'codex', 'qwen', 'opencode']
 
 export const KNOWN_ENGINE_IDS: readonly Engine[] = [
-  'claude', 'codex', 'qwen', 'trae', 'zcode', 'hermes', 'antigravity', 'opencode', 'pi', 'copilot', 'deepseekHarness',
+  'claude', 'codex', 'qwen', 'zcode', 'hermes', 'antigravity', 'opencode', 'pi', 'copilot', 'deepseekHarness',
 ]
 
 /** 本地偏好只能恢复已知引擎；实际可用性仍由运行目录判断。 */
@@ -23,7 +23,7 @@ export function selectableEngineIds(catalog?: EngineCatalogView): Engine[] {
   if (!catalog || catalog.error || catalog.engines.length === 0) return [...STABLE_ENGINE_IDS]
   const result = catalog.engines.flatMap(entry => {
     if (!isKnownEngine(entry.id) || !entry.selectable) return []
-    if ((entry.id === 'trae' || entry.id === 'zcode' || entry.id === 'hermes') && entry.probe.status !== 'ready') return []
+    if ((entry.id === 'zcode' || entry.id === 'hermes') && entry.probe.status !== 'ready') return []
     if (entry.availability === 'experimental' && entry.probe.status !== 'ready') return []
     return [entry.id]
   })

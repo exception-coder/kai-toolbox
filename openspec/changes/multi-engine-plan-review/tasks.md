@@ -16,7 +16,7 @@
 - [x] 4. 定向后端/Sidecar/前端测试、编译构建、质量门禁及本地提交。
 - [ ] 5. [MANUAL_CONFIRMATION] 经当次重启授权后加载版本并完成真实引擎及手机/桌面运行验收。
 - [x] 6. 完整展示 11 个引擎与不可用原因；新增 Harness/ZCode/Hermes/Qwen/OpenCode 无工具适配，支持九引擎选择并保留全局并发上限。
-- [ ] 7. 补齐 Trae/Antigravity 的可验证无工具原生能力；完成 Hermes/OpenCode 运行排障及 Qwen 账号配置后的真实调用验收。本项未完成，不能声称 11 个引擎全部可执行。
+- [ ] 7. 补齐 Antigravity 的可验证无工具原生能力；完成 Hermes/OpenCode 运行排障及 Qwen 账号配置后的真实调用验收。TraeCode 已按用户要求退出可选目录。
 
 ## 开发验证（2026-11-16）
 

@@ -1,22 +1,17 @@
 ## ADDED Requirements
 
-### Requirement: Trae is an independently probed engine
-Forge SHALL identify TraeCode CLI separately and SHALL allow selection only after the local CLI 2.0 probe succeeds.
+### Requirement: Retired Trae session identity
 
-#### Scenario: CLI is absent
-- **WHEN** the Sidecar cannot execute TraeCode CLI 2.0
-- **THEN** the catalog reports a non-selectable Trae entry with an installation diagnostic
+Forge SHALL retain the Trae engine identity on historical records and exclude Trae from runtime discovery and engine selection.
 
-### Requirement: Trae session identity is isolated
-Forge SHALL persist a Trae native session identity under the current Forge session and MUST NOT implicitly resume the latest CLI session.
+#### Scenario: Existing conversation
+- **WHEN** a saved conversation identifies Trae as its engine
+- **THEN** its historical engine identity remains intact
 
-#### Scenario: Continue a Forge conversation
-- **WHEN** the current Forge session has a persisted Trae native identity
-- **THEN** the next turn explicitly resumes only that identity
+#### Scenario: New execution
+- **WHEN** a client requests a new Trae session or a switch to Trae
+- **THEN** Forge rejects the request without dispatching it to another engine
 
-### Requirement: Trae failures and permissions remain explicit
-Forge SHALL use a workspace-constrained default, read-only planning, and opt-in unrestricted mode, and SHALL report a failed CLI turn without switching provider.
-
-#### Scenario: CLI exits without a final answer
-- **WHEN** the CLI exits nonzero or provides no supported assistant result
-- **THEN** Forge marks the turn failed and shows a CLI-specific recovery diagnostic
+#### Scenario: Engine catalog
+- **WHEN** a user opens the engine selector or the plan review dialog
+- **THEN** the available choices exclude Trae even if an older Sidecar advertises it

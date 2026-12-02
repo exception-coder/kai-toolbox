@@ -1,4 +1,5 @@
 import type { ClaudeChatSessionView, Engine, EngineCatalogView } from '../types'
+import { isKnownEngine, KNOWN_ENGINE_IDS } from './engineCatalog'
 
 /** subscription=可查询服务商订阅窗口；metered=API 按量计费；unsupported=引擎无已核验额度接口；unbound=尚无会话账号。 */
 export type QuotaBilling = 'subscription' | 'metered' | 'unsupported' | 'unbound'
@@ -36,7 +37,7 @@ export function subscriptionQuotaRows(
     return !scannedParents.has(parent) || availableHomes.has(home)
   })
   const engines = [...new Set<Engine>([
-    ...(catalog?.engines.map(entry => entry.id) ?? Object.keys(LABELS) as Engine[]),
+    ...(catalog?.engines.map(entry => entry.id).filter(isKnownEngine) ?? KNOWN_ENGINE_IDS),
     ...eligibleSessions.map(session => session.engine ?? 'claude'),
   ])]
   const rows: QuotaAccountRow[] = []

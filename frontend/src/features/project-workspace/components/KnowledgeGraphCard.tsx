@@ -5,11 +5,14 @@ import { ChevronDown, ChevronRight, Network, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { useConfirm } from '@/components/ui/confirm-dialog'
-import { engineName, type Engine } from '@/features/claude-chat/public-api'
+import { engineName } from '@/features/claude-chat/public-api'
 import { CHAT_ROUTE } from '@/features/claude-chat/public-api/runtime'
 import { GRAPHIFY_LABEL, GRAPHIFY_TONE, graphifyStatus, type ProjectStatusSnapshot } from '@/features/knowledge-graph/public-api'
 import { navigateWithLaunchIntent } from '@/shell/launch-intent/api'
 import { ProjectKnowledgeEntry } from './ProjectKnowledgeEntry'
+
+const GRAPH_ENGINES = ['codex', 'claude', 'qwen', 'antigravity', 'opencode'] as const
+type GraphEngine = typeof GRAPH_ENGINES[number]
 
 /** Graphify 按需检测，业务与拓扑探索复用项目库入口；折叠不扫描目录。 */
 export function KnowledgeGraphCard({ projectPath, snapshot }: {
@@ -20,7 +23,7 @@ export function KnowledgeGraphCard({ projectPath, snapshot }: {
   const cache = useQueryClient()
   const [expanded, setExpanded] = useState(false)
   const [showKnowledge, setShowKnowledge] = useState(false)
-  const [engine, setEngine] = useState<Engine>('codex')
+  const [engine, setEngine] = useState<GraphEngine>('codex')
   const [launchError, setLaunchError] = useState<string | null>(null)
   useEffect(() => { setExpanded(false); setShowKnowledge(false); setLaunchError(null) }, [projectPath])
   const graph = useQuery({ queryKey: ['kg-graphify-status', projectPath],
@@ -53,8 +56,8 @@ export function KnowledgeGraphCard({ projectPath, snapshot }: {
         <p className="text-xs text-[var(--color-muted-foreground)]">{graph.data ? `检测于 ${new Date(graph.data.checkedAt).toLocaleString()}` : snapshot ? `历史检测于 ${new Date(snapshot.checkedAt).toLocaleString()}，尚未实时检查` : '尚未检测。展开不会自动扫描项目。'}</p>
         <div className="flex flex-wrap items-center gap-3"><Button size="sm" variant="outline" disabled={graph.isFetching} onClick={() => void graph.refetch()}>
           <RefreshCw className={graph.isFetching ? 'size-4 animate-spin' : 'size-4'} />{graph.isFetching ? '正在检测，可收起取消' : '检查最新状态'}</Button>
-          {graph.data && <><label className="flex items-center gap-2 text-xs">图谱执行引擎<select aria-label="图谱执行引擎" className="h-8 rounded-md border border-[var(--color-border)] bg-[var(--color-background)] px-2" value={engine} onChange={event => setEngine(event.target.value as Engine)}>
-            {(['codex', 'claude', 'qwen', 'antigravity', 'opencode'] as Engine[]).map(item => <option key={item} value={item}>{engineName(item)}</option>)}</select></label>
+          {graph.data && <><label className="flex items-center gap-2 text-xs">图谱执行引擎<select aria-label="图谱执行引擎" className="h-8 rounded-md border border-[var(--color-border)] bg-[var(--color-background)] px-2" value={engine} onChange={event => setEngine(event.target.value as GraphEngine)}>
+            {GRAPH_ENGINES.map(item => <option key={item} value={item}>{engineName(item)}</option>)}</select></label>
             <Button size="sm" variant="outline" onClick={() => void launch(graph.data.state === 'STALE' ? 'update' : 'full')}>
               {graph.data.state === 'NOT_GENERATED' ? '一键生成' : graph.data.state === 'STALE' ? '更新' : '强制重新生成'}</Button></>}
         </div>

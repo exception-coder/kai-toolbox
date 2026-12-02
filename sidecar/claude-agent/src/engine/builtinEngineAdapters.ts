@@ -46,9 +46,6 @@ const descriptors = [
   descriptor('qwen', 'Qwen Code', [
     'resume', 'interrupt', 'runtimeState', 'modelCatalog',
   ]),
-  descriptor('trae', 'TraeCode CLI', [
-    'resume', 'interrupt', 'runtimeState',
-  ]),
   descriptor('zcode', 'ZCode', ['resume', 'interrupt', 'runtimeState', 'attachments']),
   descriptor('hermes', 'Hermes Agent', ['resume', 'interrupt', 'runtimeState', 'attachments']),
   descriptor('antigravity', 'Antigravity', [

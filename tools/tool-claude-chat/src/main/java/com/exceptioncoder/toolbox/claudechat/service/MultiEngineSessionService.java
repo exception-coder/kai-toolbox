@@ -24,7 +24,7 @@ import java.util.Set;
 public class MultiEngineSessionService {
     public static final Set<String> ENGINES = Set.of(
             "codex", "claude", "antigravity", "deepseekHarness",
-            "hermes", "zcode", "pi", "qwen", "copilot", "opencode", "trae");
+            "hermes", "zcode", "pi", "qwen", "copilot", "opencode");
     private static final String CONTEXT = "[[FORGE_MULTI_ENGINE_HISTORY_V1]]\n";
     private static final String USER = "\n[[FORGE_MULTI_ENGINE_REQUEST_V1]]\n";
     private static final String END = "\n[[FORGE_MULTI_ENGINE_REQUEST_END]]";

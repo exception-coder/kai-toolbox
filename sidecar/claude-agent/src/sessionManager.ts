@@ -43,7 +43,6 @@ import { claudeGatewayUserCapabilities, claudeUserPlugins, claudeSessionRoutingO
 import { runQwenTurn } from './qwenEngine.js'
 import { runPiTurn } from './piEngine.js'
 import { runCopilotTurn } from './copilotEngine.js'
-import { runTraeTurn } from './traeEngine.js'
 import { runZCodeTurn } from './zcodeEngine.js'
 import { runHermesTurn } from './hermesEngine.js'
 import { runZCodeReview } from './zcodeReview.js'
@@ -295,7 +294,6 @@ export class Session {
       qwen: request => this.runQwenTurn(request.text, request.developerInstructions, [...request.additionalDirectories]),
       pi: request => this.runEmbeddedTurn(runPiTurn, request.text, request.developerInstructions),
       copilot: request => this.runEmbeddedTurn(runCopilotTurn, request.text, request.developerInstructions, [...request.additionalDirectories]),
-      trae: request => this.runTraeTurn(request.text, request.developerInstructions, [...request.additionalDirectories]),
       zcode: request => {
         if (request.images?.length) throw new Error('ZCode 需要本轮已校验的附件路径；当前入口无法直接发送图片')
         return this.runZCodeTurn(request.text, request.developerInstructions)
@@ -1004,20 +1002,6 @@ export class Session {
     } finally { clearTimeout(timeout); this.abort = undefined }
   }
 
-  /** TraeCode CLI 2.0 JSONL remains isolated from the Forge event contract. */
-  private async runTraeTurn(text: string, developerInstructions?: string, additionalDirectories: string[] = []): Promise<void> {
-    const ac = new AbortController()
-    this.abort = ac
-    try {
-      await runTraeTurn({ text, developerInstructions, additionalDirectories, cwd: this.cwd, model: this.model,
-        sdkSessionId: this.sdkSessionId, permissionMode: this.permissionMode, toolPolicy: this.toolPolicy,
-        signal: ac.signal, emit: event => this.emitTurn(event),
-        setSdkSessionId: id => { this.sdkSessionId = id } })
-    } finally {
-      this.abort = undefined
-    }
-  }
-
   private async runZCodeTurn(text: string, developerInstructions?: string): Promise<void> {
     const ac = new AbortController()
     this.abort = ac
@@ -1111,7 +1095,7 @@ export class Session {
         .catch(error => console.warn(`[sidecar] Antigravity 模型目录暂不可用，保留当前选择：${error instanceof Error ? error.message : String(error)}`))
       return
     }
-    if (this.engine === 'deepseekHarness' || this.engine === 'trae' || this.engine === 'zcode' || this.engine === 'hermes') {
+    if (this.engine === 'deepseekHarness' || this.engine === 'zcode' || this.engine === 'hermes') {
       this.emitTurn({
         type: 'init', sdkSessionId: this.engine !== 'deepseekHarness' ? this.sdkSessionId ?? null : null,
         slashCommands: [], skills: [], agents: [], mcpServers: [], outputStyle: null,
@@ -1918,7 +1902,7 @@ export class SessionManager {
     const state = this.runtimeState(id)
     if (!source || source.toolPolicy !== 'default' || source.demo || state.active || state.pendingDecision
         || state.backgroundTaskCount > 0 || this.handoffs.has(id)
-        || !['codex', 'claude', 'antigravity', 'deepseekHarness', 'hermes', 'zcode', 'pi', 'qwen', 'copilot', 'opencode', 'trae'].includes(engine)
+        || !['codex', 'claude', 'antigravity', 'deepseekHarness', 'hermes', 'zcode', 'pi', 'qwen', 'copilot', 'opencode'].includes(engine)
         || (engine === 'deepseekHarness' && activation?.mode !== 'default')
         || (engine === 'codex' && activation?.mode === 'plan')
         || !activation?.cwd || !this.acceptEngine(id, engine)) {
@@ -2032,6 +2016,10 @@ export class SessionManager {
   }
 
   private acceptEngine(id: string, engine: unknown): boolean {
+    if (engine === 'trae') {
+      this.emit(id, { type: 'error', code: 'ENGINE_UNAVAILABLE', message: 'TraeCode 已停止接入，请选择其他引擎。' })
+      return false
+    }
     if (!isEngineId(engine)) return true
     if (!RUNTIME_PROBED_ENGINES.has(engine) || this.engineCatalog?.selectableNow(engine) === true) return true
     this.emit(id, {

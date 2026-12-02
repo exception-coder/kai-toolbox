@@ -59,7 +59,8 @@ public class EngineCatalogService {
 
     /** 返回新建入口可展示的拒绝原因，探测原始输出仍由引擎目录提供。 */
     String creationIssue(String engine) {
-        if (!"deepseekHarness".equals(engine) && !"antigravity".equals(engine) && !"trae".equals(engine)
+        if ("trae".equals(engine)) return "TraeCode 已停止接入，请选择其他引擎。";
+        if (!"deepseekHarness".equals(engine) && !"antigravity".equals(engine)
                 && !"zcode".equals(engine) && !"hermes".equals(engine)) return null;
 
         EngineCatalogView catalog = load(false, "deepseekHarness".equals(engine)
@@ -85,7 +86,9 @@ public class EngineCatalogService {
         List<EngineCatalogView.EngineEntry> engines = new ArrayList<>();
         JsonNode source = root.path("engines");
         if (source.isArray()) {
-            source.forEach(node -> engines.add(parseEntry(node)));
+            for (JsonNode node : source) {
+                if (!"trae".equals(node.path("id").asText())) engines.add(parseEntry(node));
+            }
         }
         String error = textOrNull(root.path("error"));
         return new EngineCatalogView(root.path("protocolVersion").asInt(1), List.copyOf(engines), error);

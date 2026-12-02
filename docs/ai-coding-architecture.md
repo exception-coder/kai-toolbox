@@ -57,7 +57,7 @@ flowchart LR
 
 内部多引擎方案评审以原会话和用户确认的文字快照为边界。Forge 拥有版本化的 Review Request、Review Result、Review Comparison 和 Decision Record 协议及校验规则。Java 冻结输入、管理批次与并发、校验结果和来源覆盖，Sidecar 创建独立的受限原生会话。所有独立评审结束且至少两份有效结果时，经用户所选引擎额外执行一次汇总。前端按候选方案与维度生成对比矩阵，并展示可追溯的意见、差异和独有发现。确认的决策绑定输入和汇总版本，引用回原会话草稿后由用户发送。关闭、刷新或重启不自动重放未确认的尝试。汇总失败时仍可查看原文与矩阵。旧批次继续按文字呈现。
 
-评审调用只处理用户确认的材料，使用独立原生句柄和受限工具策略。界面展示全部 11 个引擎，九个具有受限文字适配。Trae/Antigravity 保留未核验禁用工具说明。Harness 使用独立最小配置，ZCode 使用空工具白名单，Hermes 使用隔离原生 profile，Qwen/OpenCode 使用原生工具禁用。评审结果的证据仅限本次材料。引擎适配、专项验证和部署状态见[多引擎评审任务](../openspec/changes/multi-engine-plan-review/tasks.md)。
+评审调用只处理用户确认的材料，使用独立原生句柄和受限工具策略。界面显示十个引擎，九个具有受限文字适配。Antigravity 单独说明普通对话就绪状态和无工具评审限制。Harness 使用独立最小配置，ZCode 使用空工具白名单，Hermes 使用隔离原生 profile，Qwen/OpenCode 使用原生工具禁用。评审结果的证据仅限本次材料。引擎适配、专项验证和部署状态见[多引擎评审任务](../openspec/changes/multi-engine-plan-review/tasks.md)。
 
 ![多引擎方案评审](diagrams/ForgeVibeCoding运行架构-方案评审.png)
 
@@ -686,7 +686,7 @@ flowchart LR
 
 #### 引擎契约与适配
 
-Forge 把 Claude Code、Codex、Qwen Code、TraeCode CLI、Antigravity 与 OpenCode 视为独立 Agent 引擎。Sidecar 的统一引擎契约只承载会话、轮次、权限、中断、运行态、模型目录和公开事件；供应商 SDK/CLI 的请求、消息与错误必须停留在各自适配器内，不能泄漏到 Java 或浏览器。Codex 使用官方 `@openai/codex-sdk`，Qwen Code 使用官方 `@qwen-code/sdk` 并从当前认证的 SDK 控制请求读取模型目录；TraeCode CLI 2.0 通过 `exec --json` 适配，不以二进制版本号 `2.x` 判断产品代际（本机官方安装包报告 `0.206.1`），而按 CLI 命令能力和登录状态探测后开放选择；后续轮次仅通过 `exec resume <SESSION_ID>` 显式恢复所属 Forge 会话。CLI 已安装但尚未登录，JSONL 实流和工具事件仍待登录后的运行验收。QwenWork 桌面端不属于 Qwen Code SDK 的可控制范围，其登录与模型列表不能代替 Qwen Code 的认证和可用模型。切换引擎时清理旧引擎模型 ID；DashScope 模型 API 也不能被描述成完整 Agent 引擎。
+Forge 把 Claude Code、Codex、Qwen Code、Antigravity 与 OpenCode 视为独立 Agent 引擎。Sidecar 的统一引擎契约只承载会话、轮次、权限、中断、运行态、模型目录和公开事件；供应商 SDK/CLI 的请求、消息与错误必须停留在各自适配器内，不能泄漏到 Java 或浏览器。Codex 使用官方 `@openai/codex-sdk`，Qwen Code 使用官方 `@qwen-code/sdk` 并从当前认证的 SDK 控制请求读取模型目录。TraeCode 已退出运行目录，历史会话仍可识别。QwenWork 桌面端不属于 Qwen Code SDK 的可控制范围，其登录与模型列表不能代替 Qwen Code 的认证和可用模型。切换引擎时清理旧引擎模型 ID；DashScope 模型 API 也不能被描述成完整 Agent 引擎。
 
 ```mermaid
 flowchart LR
@@ -694,14 +694,14 @@ flowchart LR
     CONTRACT --> CLAUDE["Claude Code 适配器"]
     CONTRACT --> CODEX["Codex 适配器<br/>App Server / Codex SDK"]
     CONTRACT --> QWEN["Qwen Code 适配器<br/>Qwen Code SDK"]
-    CONTRACT --> TRAE["TraeCode CLI 适配器<br/>exec JSONL；登录后运行验收"]
+
     CONTRACT --> ZCODE["ZCode 实验适配器<br/>原生 CLI stream-json；运行待验收"]
     CONTRACT --> HERMES["Hermes 实验适配器<br/>原生 ACP；运行待验收"]
     CONTRACT --> OTHER["Antigravity / OpenCode 适配器"]
     CLAUDE --> EVENTS["统一公开事件"]
     CODEX --> EVENTS
     QWEN --> EVENTS
-    TRAE --> EVENTS
+
     ZCODE --> EVENTS
     HERMES --> EVENTS
     OTHER --> EVENTS

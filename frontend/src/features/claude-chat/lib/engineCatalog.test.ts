@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { selectableEngineIds } from './engineCatalog'
+import { newSessionEngines } from './newSessionWorkspace'
 import type { EngineCatalogView } from '../types'
 
 describe('selectableEngineIds', () => {
@@ -52,11 +53,19 @@ describe('selectableEngineIds', () => {
     expect(selectableEngineIds(catalog)).toEqual(['antigravity'])
   })
 
-  it.each(['trae', 'zcode', 'hermes'] as const)('never guesses %s availability from a missing or failed catalog', engine => {
+  it('excludes retired TraeCode from new sessions and switches even with an older ready catalog', () => {
+    const catalog: EngineCatalogView = { protocolVersion: 1, engines: [
+      { id: 'trae', displayName: 'TraeCode CLI', capabilities: [], availability: 'stable', selectable: true, probe: { status: 'ready' } },
+    ] }
+    expect(selectableEngineIds(catalog)).not.toContain('trae')
+    expect(newSessionEngines(catalog)).toEqual([])
+  })
+
+  it.each(['zcode', 'hermes'] as const)('never guesses %s availability from a missing or failed catalog', engine => {
     expect(selectableEngineIds()).not.toContain(engine)
     const catalog: EngineCatalogView = { protocolVersion: 1, engines: [
       { id: engine, displayName: engine, capabilities: [], availability: 'experimental',
-        selectable: false, probe: { status: 'dependencyMissing', detail: 'Install traecli' } },
+        selectable: false, probe: { status: 'dependencyMissing', detail: 'CLI not installed' } },
     ] }
     expect(selectableEngineIds(catalog)).not.toContain(engine)
     catalog.engines[0].selectable = true

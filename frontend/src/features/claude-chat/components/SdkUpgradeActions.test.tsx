@@ -29,7 +29,7 @@ it('submits multiple selected engines in one request and disables an empty selec
 it('lists every known engine and selects only the four eligible SDKs', () => {
   render(<SdkUpgradeActions options={options} onUpdated={vi.fn()} />)
   fireEvent.click(screen.getByRole('button', { name: '全选可升级项' }))
-  expect(screen.getAllByRole('checkbox')).toHaveLength(11)
+  expect(screen.getAllByRole('checkbox')).toHaveLength(10)
   expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(4)
   expect(screen.getByRole('checkbox', { name: /Antigravity/ })).toBeDisabled()
   expect(screen.getByRole('checkbox', { name: /DeepSeek Harness/ })).toBeDisabled()

@@ -1,3 +1,5 @@
+2026-12-02：TraeCode 已退出可选引擎目录。以下为原接入记录，当前兼容边界见本变更的规格。
+
 ## Why
 
 Vibe Coding 尚不能以独立引擎调用 TraeCode CLI。Trae 官方提供 CLI 2.0 的非交互 `exec --json` 与显式会话恢复，而非与 Codex SDK 同型的官方 Node SDK。

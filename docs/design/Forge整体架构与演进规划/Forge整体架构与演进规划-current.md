@@ -36,7 +36,7 @@ updatedAt: 2026-11-10
 | --- | --- | --- |
 | 手机 / 平板 / 桌面浏览器 | 交互、查看进度、确认与复核 | 不运行构建，不保存会话 |
 | Forge 工作台（React + Spring Boot + SQLite） | 会话、队列、任务、评审、资源登记；统一账号权限与治理 | 不替代引擎本身的推理与编码能力 |
-| Agent Sidecar / 引擎适配 | 对接 Codex、Claude Code、Qwen Code、OpenCode、Antigravity、Pi、Copilot、TraeCode、DeepSeek Harness 的原生会话，注入团队约束 | 不复制供应商的探活与模型规则 |
+| Agent Sidecar / 引擎适配 | 对接 Codex、Claude Code、Qwen Code、OpenCode、Antigravity、Pi、Copilot、DeepSeek Harness 的原生会话，注入团队约束 | 不复制供应商的探活与模型规则 |
 | 工程方法与证据 | Team Standards 提供工程约定，OpenSpec 提供行为与验收依据，Graphify 提供代码关系，按任务读取 | 不把“已生成”当作正确性证明 |
 | 项目与受控资源 | 源码、Git、本地文件；已登记的数据库与 Web 测试环境 | 生产与未知环境不放开写入 |
 

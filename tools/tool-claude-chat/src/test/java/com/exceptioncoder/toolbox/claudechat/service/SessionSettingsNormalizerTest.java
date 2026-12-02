@@ -53,7 +53,7 @@ class SessionSettingsNormalizerTest {
         assertThat(SessionSettingsNormalizer.normalizeConsultEvidenceSystems(java.util.Arrays.asList(" ERP", "srm", "erp", "oa", null, "scm")))
                 .containsExactly("erp", "srm", "scm");
         assertThat(SessionSettingsNormalizer.authKey("  ")).isEqualTo("__default__");
-        assertThat(SessionSettingsNormalizer.canResumeWithoutNativeSessionId("trae")).isTrue();
+        assertThat(SessionSettingsNormalizer.canResumeWithoutNativeSessionId("trae")).isFalse();
         assertThat(SessionSettingsNormalizer.canResumeWithoutNativeSessionId("zcode")).isTrue();
         assertThat(SessionSettingsNormalizer.canResumeWithoutNativeSessionId("hermes")).isTrue();
         assertThat(SessionSettingsNormalizer.canResumeWithoutNativeSessionId("codex")).isFalse();

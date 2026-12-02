@@ -21,6 +21,17 @@ class EngineCatalogServiceTest {
     private final SidecarProcessRegistry processRegistry = mock(SidecarProcessRegistry.class);
 
     @Test
+    void retiredEngineCannotBeSelectedEvenWhenAnOlderSidecarReportsItReady() throws Exception {
+        SidecarClient sidecar = mock(SidecarClient.class);
+        when(sidecar.queryEngineCatalog(false, 100_000L)).thenReturn(Optional.of(mapper.readTree("""
+                {"engines":[{"id":"trae","selectable":true,"probe":{"status":"ready"}}]}
+                """)));
+        EngineCatalogService catalog = new EngineCatalogService(sidecar, processRegistry);
+        assertThat(catalog.selectable("trae")).isFalse();
+        assertThat(catalog.list(false).engines()).isEmpty();
+    }
+
+    @Test
     void preservesSidecarReadinessAndProbeDetails() throws Exception {
         SidecarClient sidecar = mock(SidecarClient.class);
         when(sidecar.queryEngineCatalog(anyBoolean(), anyLong())).thenReturn(Optional.of(mapper.readTree("""

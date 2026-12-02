@@ -67,15 +67,17 @@ it('saves human decisions before quoting them into the development draft', async
 
 it('shows the complete engine catalog with explicit availability and review restrictions', () => {
   mount()
-  expect(screen.getAllByRole('checkbox')).toHaveLength(11)
+  expect(screen.queryByRole('checkbox', { name: /TraeCode/ })).not.toBeInTheDocument()
+  expect(screen.getAllByRole('checkbox')).toHaveLength(10)
   expect(screen.getByRole('checkbox', { name: /DeepSeek Harness/ })).toBeDisabled()
   expect(screen.getByRole('checkbox', { name: /ZCode/ })).toBeDisabled()
   expect(screen.getByRole('checkbox', { name: /Antigravity/ })).toBeDisabled()
-  expect(screen.getByText('原生 CLI 尚未核验禁用全部工具的能力')).toBeTruthy()
+  expect(screen.queryByText(/普通对话已就绪/)).not.toBeInTheDocument()
 })
 
 it('submits all nine supported engines without the previous four-engine limit', async () => {
   mount(true, [...api.REVIEW_ENGINES])
+  expect(screen.getByRole('checkbox', { name: /Antigravity.*普通对话已就绪.*禁用全部工具/ })).toBeDisabled()
   for (const checkbox of screen.getAllByRole('checkbox') as HTMLInputElement[]) {
     if (!checkbox.disabled && !checkbox.checked) fireEvent.click(checkbox)
   }

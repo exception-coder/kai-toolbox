@@ -120,7 +120,7 @@ import { SessionWorkViews, SessionViewTabs, type SessionView } from '../componen
 
 const MULTI_ENGINE_CHOICES: readonly Engine[] = [
   'codex', 'claude', 'antigravity', 'deepseekHarness',
-  'hermes', 'zcode', 'pi', 'qwen', 'copilot', 'opencode', 'trae',
+  'hermes', 'zcode', 'pi', 'qwen', 'copilot', 'opencode',
 ]
 
 const TrajectoryView = lazy(() => import('../components/TrajectoryView').then(m => ({ default: m.TrajectoryView })))
@@ -1344,7 +1344,7 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
                           {eng === chat.currentEngine && <Check className="size-3.5 shrink-0" />}
                         </button>
                       ))}
-                      {(['antigravity', 'trae', 'zcode', 'hermes'] as const).filter(eng => !selectableEngines.includes(eng)).map(eng => (
+                      {(['antigravity', 'zcode', 'hermes'] as const).filter(eng => !selectableEngines.includes(eng)).map(eng => (
                         <button
                           key={eng}
                           type="button"

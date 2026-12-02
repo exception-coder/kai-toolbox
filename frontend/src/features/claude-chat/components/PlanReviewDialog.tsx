@@ -178,7 +178,11 @@ export function PlanReviewDialog({ sessionId, initial, initialMode = 'REVIEW', e
           <fieldset ref={enginesRef} disabled={busy} tabIndex={-1}><legend className="mb-1 text-sm">{mode === 'PROPOSAL' ? '选择独立出方案的引擎' : '选择评审引擎'}</legend>
             <div className="grid grid-cols-2 gap-x-3 gap-y-1">{REVIEW_ENGINES.map(engine => <label key={engine} className="flex min-h-11 min-w-0 items-start gap-2 py-2 text-sm">
               <input className="mt-1 shrink-0" type="checkbox" checked={selected.includes(engine)} disabled={!available.includes(engine)} onChange={e => setSelected(current => e.target.checked ? [...current, engine] : current.filter(item => item !== engine))} />
-              <span className="min-w-0 break-words">{engineName(engine)}{!available.includes(engine) && <span className="block text-xs text-[var(--color-muted-foreground)]">{REVIEW_ENGINE_LIMITATIONS[engine] || '运行检测未就绪，请在引擎设置中检查安装与登录'}</span>}</span>
+              <span className="min-w-0 break-words">{engineName(engine)}{!available.includes(engine) && (
+                <span className="block text-xs text-[var(--color-muted-foreground)]">
+                  {engines.includes(engine) && '普通对话已就绪。'}{REVIEW_ENGINE_LIMITATIONS[engine] || '运行检测未就绪，请在引擎设置中检查安装与登录'}
+                </span>
+              )}</span>
             </label>)}</div>
           </fieldset>
           {selected.length > 1 && <label className="block space-y-1 text-sm">

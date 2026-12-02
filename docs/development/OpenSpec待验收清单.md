@@ -91,7 +91,7 @@
 | [fix-mobile-navigation-selection](../../openspec/changes/fix-mobile-navigation-selection/tasks.md) | 1 / 4 | 2026-10-31 | 真实华为手机确认当前功能、跨模块、搜索均可操作；本次不重启或推送。 |
 | [fullscreen-git-status-diff](../../openspec/changes/fullscreen-git-status-diff/tasks.md) | 1 / 3 | 2026-10-31 | 发布到其他同事使用的环境并确认目标版本，无自动推送或重启。 |
 | [initialize-team-repository-workspace](../../openspec/changes/initialize-team-repository-workspace/tasks.md) | 1 / 4 | 2026-10-31 | 用户授权后加载新后端，浏览器真实端点验收与稳定观察。 |
-| [integrate-traecode-cli](../../openspec/changes/integrate-traecode-cli/tasks.md) | 1 / 5 | 2026-10-31 | 用户登录 TraeCode CLI 后，验证真实 JSONL、恢复、中断和 UI；仅获本次重启确认后部署并观察稳定性。 |
+| [integrate-traecode-cli](../../openspec/changes/integrate-traecode-cli/tasks.md) | 1 / 5 | 2026-10-31 | 已取消后续接入和登录验收，历史记录保留。 |
 | [isolate-engine-provider-overrides](../../openspec/changes/isolate-engine-provider-overrides/tasks.md) | 1 / 4 | 2026-10-31 | 用户授权重启后真实供应商运行验收。 |
 | [layer-agent-conversation-messages](../../openspec/changes/layer-agent-conversation-messages/tasks.md) | 2 / 10 | 2026-10-31 | 登录后的真实会话页面运行验收。 |
 | [lighten-autopilot-flow](../../openspec/changes/lighten-autopilot-flow/tasks.md) | 1 / 3 | 2026-10-31 | 经用户确认本次重启后，核验目标版本、真实模型续跑和手机/桌面恢复；当前未启动新版，未验收。 |

@@ -103,7 +103,7 @@ final class SessionSettingsNormalizer {
 
     /** 这些引擎即使尚无原生句柄，也能在恢复后从下一轮创建新的运行时会话。 */
     static boolean canResumeWithoutNativeSessionId(String engine) {
-        return "deepseekHarness".equals(engine) || "antigravity".equals(engine) || "trae".equals(engine)
+        return "deepseekHarness".equals(engine) || "antigravity".equals(engine)
                 || "zcode".equals(engine) || "hermes".equals(engine);
     }
 

@@ -105,14 +105,14 @@ describe('服务商订阅额度', () => {
     expect(screen.queryByText('查看失败原因')).not.toBeInTheDocument()
   })
 
-  it('多个账号并发读取时只提示一次，11 个引擎不自动展开', async () => {
+  it('多个账号并发读取时只提示一次，引擎列表不自动展开', async () => {
     vi.mocked(fetchSubscriptionQuota).mockImplementation(() => new Promise(() => {}))
     mount([session({}), session({ id: 'b', codexHome: 'home-b' }), session({ id: 'c', engine: 'claude' })])
     await waitFor(() => expect(fetchSubscriptionQuota).toHaveBeenCalledTimes(1))
     fireEvent.click(screen.getByRole('button', { name: /同引擎其他账号/ }))
     await waitFor(() => expect(fetchSubscriptionQuota).toHaveBeenCalledTimes(2))
     expect(screen.getAllByRole('status')).toHaveLength(1)
-    expect(screen.getByText('额度说明 · 9 个引擎无订阅额度')).toBeVisible()
+    expect(screen.getByText('额度说明 · 8 个引擎无订阅额度')).toBeVisible()
     expect(screen.queryByRole('button', { name: /Claude Code/ })).not.toBeInTheDocument()
   })
 

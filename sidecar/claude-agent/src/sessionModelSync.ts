@@ -160,8 +160,6 @@ export class SessionModelSync {
       void this.refresh(id)
     } else if (s.engine === 'zcode' || s.engine === 'hermes') {
       this.emit(id, { type: 'models', models: [], current: null })
-    } else if (s.engine === 'trae') {
-      this.emit(id, { type: 'models', models: [], current: s.model ?? null })
     } else if (s.engine === 'antigravity') {
       void listAntigravityModels()
         .then(models => this.emit(id, { type: 'models', models, current: s.model ?? null }))

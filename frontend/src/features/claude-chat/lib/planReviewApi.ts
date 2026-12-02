@@ -1,10 +1,9 @@
 import { http } from '@/lib/api'
 import type { Engine } from '../types'
 
-export const REVIEW_ENGINES: Engine[] = ['claude', 'codex', 'pi', 'copilot', 'deepseekHarness', 'zcode', 'hermes', 'qwen', 'trae', 'opencode', 'antigravity']
+export const REVIEW_ENGINES: Engine[] = ['claude', 'codex', 'pi', 'copilot', 'deepseekHarness', 'zcode', 'hermes', 'qwen', 'opencode', 'antigravity']
 export const REVIEW_ENGINE_LIMITATIONS: Partial<Record<Engine, string>> = {
-  trae: '尚未接入完整禁用工具的评审模式',
-  antigravity: '原生 CLI 尚未核验禁用全部工具的能力',
+  antigravity: '评审和独立出方案要求禁用全部工具，当前适配尚未支持。',
 }
 export interface PlanReviewTask {
   engine: Engine; attemptId: string; status: 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'CANCELLED' | 'INTERRUPTED' | 'INCOMPLETE'
