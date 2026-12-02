@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { ConsultSuggestions } from './ConsultSuggestions'
+import { ConsultSuggestionEntry, ConsultSuggestions } from './ConsultSuggestions'
 import { listSuggestions, normalizeSuggestion, submitSuggestion, retrySuggestionReview, readDevelopmentSession, type SuggestionDraft } from '../suggestionApi'
 vi.mock('../suggestionApi', () => ({ listSuggestions: vi.fn(), normalizeSuggestion: vi.fn(), submitSuggestion: vi.fn(), retrySuggestionReview: vi.fn(), readDevelopmentSession: vi.fn() }))
 const draft: SuggestionDraft = { title: '手机快速回到最新消息', problem: '长回答不容易定位', expected: '点击回到最新消息', acceptance: '' }
@@ -14,9 +14,10 @@ beforeEach(() => {
   vi.mocked(readDevelopmentSession).mockResolvedValue({ id: null, title: '后台开发会话', messages: [], hasMore: false, nextBefore: 0 })
 })
 afterEach(() => { cleanup(); client.clear(); sessionStorage.clear(); vi.resetAllMocks() })
-function mount(open = true, userId = 7, compact = false) {
+function mount(open = true, userId = 7) {
   const close = vi.fn()
-  render(<QueryClientProvider client={client}><ConsultSuggestions userId={userId} open={open} onOpenChange={close} compact={compact} /></QueryClientProvider>)
+  render(<QueryClientProvider client={client}><ConsultSuggestions userId={userId} open={open} onOpenChange={close} /></QueryClientProvider>)
+  if (open) fireEvent.click(screen.getByText('提出建议'))
   return close
 }
 
@@ -25,7 +26,7 @@ it('opens the independent background session without losing the feedback draft',
     { sequence: 2, suggestionId: 'suggestion-1', phase: '待发布', content: '代码已提交，尚未发布', createdAt: 1 },
     { sequence: 1, suggestionId: 'suggestion-1', phase: '实现中', content: '开始后台编码', createdAt: 0 },
   ], hasMore: false, nextBefore: 1 })
-  mount(true, 7, true)
+  mount(true, 7)
   fireEvent.change(screen.getByLabelText('你的原始建议'), { target: { value: '保留我的新建议' } })
   fireEvent.click(screen.getByRole('button', { name: '开发会话' }))
   expect(await screen.findByText('代码已提交，尚未发布')).toBeInTheDocument()
@@ -42,7 +43,7 @@ it('distinguishes review, rejection and committed-but-not-published results', as
     { ...saved, id: 'retry', title: '审核未完成的建议', state: 'REVIEW_FAILED' },
   ], total: 3 })
   vi.mocked(retrySuggestionReview).mockResolvedValue(undefined)
-  mount(true, 7, true)
+  mount(true, 7)
   expect(await screen.findByText(/未通过审核 ·/)).toBeInTheDocument()
   expect(screen.getByText('涉及权限放开，不予接收')).toBeInTheDocument()
   expect(screen.getByText(/提交 aaaaaaaa · 尚未发布/)).toBeInTheDocument()
@@ -74,7 +75,7 @@ it('retains raw feedback, lets users edit normalization and safely retries the s
 
 it('keeps the draft after normalization failure and allows manual completion', async () => {
   vi.mocked(normalizeSuggestion).mockRejectedValueOnce(new Error('engine unavailable'))
-  mount(true, 8, true)
+  mount(true, 8)
   expect(screen.queryByLabelText('业务咨询需求建议卡片')).not.toBeInTheDocument()
   fireEvent.change(screen.getByLabelText('你的原始建议'), { target: { value: '希望历史更好用' } })
   fireEvent.click(screen.getByRole('button', { name: '整理成需求描述' }))
@@ -85,18 +86,29 @@ it('keeps the draft after normalization failure and allows manual completion', a
   fireEvent.change(screen.getByLabelText('期望改进'), { target: { value: '按关键词搜索记录' } })
   expect(screen.getByRole('button', { name: '提交建议' })).toBeEnabled()
   cleanup()
-  mount(true, 8, true)
+  mount(true, 8)
   expect(screen.getByLabelText('你的原始建议')).toHaveValue('希望历史更好用')
   expect(screen.getByLabelText('需求标题')).toHaveValue('历史快速定位')
 })
 
-it('shows one compact list card and recovers from loading failure', async () => {
+it('loads the list on demand and recovers from loading failure in the drawer', async () => {
   vi.mocked(listSuggestions).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ items: [saved], total: 1 })
   mount(false)
-  fireEvent.click(await screen.findByRole('button', { name: '读取失败，重试' }))
-  await screen.findByRole('button', { name: draft.title })
-  expect(screen.getAllByLabelText('业务咨询需求建议卡片')).toHaveLength(1)
-  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(listSuggestions).not.toHaveBeenCalled()
+  expect(screen.queryByLabelText('业务咨询需求建议卡片')).not.toBeInTheDocument()
+  cleanup()
+  mount()
+  await screen.findByRole('alert')
+  fireEvent.click(screen.getByRole('button', { name: '刷新清单' }))
+  expect(await screen.findByText(draft.title)).toBeVisible()
+})
+
+it('labels the server-wide pending review count separately from all suggestions', async () => {
+  vi.mocked(listSuggestions).mockResolvedValue({ items: [saved], total: 35, pendingReviewCount: 12 })
+  const onOpen = vi.fn()
+  render(<QueryClientProvider client={client}><ConsultSuggestionEntry userId={7} onOpen={onOpen} /></QueryClientProvider>)
+  fireEvent.click(await screen.findByRole('button', { name: '需求清单 待确认 12' }))
+  expect(onOpen).toHaveBeenCalledOnce()
 })
 
 it('prevents closing and duplicate generation while the request is running', async () => {

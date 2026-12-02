@@ -17,6 +17,7 @@ it('notices midnight and allows unchanged continuation without starting or archi
   expect(screen.queryByRole('complementary')).toBeNull()
   act(() => vi.advanceTimersByTime(60_000))
   expect(screen.getByRole('complementary', { name: '跨天咨询提醒' })).toBeVisible()
+  fireEvent.click(screen.getByText(/跨天咨询选项/))
   fireEvent.click(screen.getByRole('button', { name: '带上旧内容新建' })); expect(onExtend).toHaveBeenCalledOnce()
   fireEvent.click(screen.getByRole('button', { name: '继续当前对话' }))
   expect(screen.queryByRole('complementary')).toBeNull(); expect(onNew).not.toHaveBeenCalled()
@@ -29,17 +30,16 @@ it('reads only a well-shaped durable source reference', () => {
     .toEqual({ sourceSessionId: 'old', sourceTitle: '库存', excerptTurnCount: 3 })
 })
 
-it('keeps one graph return action and makes conversation expansion explicit', () => {
-  const onExpand = vi.fn()
-  const props = { title: '采购咨询', disabled: false, hasSession: true, draftOpen: false, graphOpen: false, toolsOpen: false,
-    onNew: vi.fn(), onContinue: vi.fn(), onExtend: vi.fn(), onHistory: vi.fn(), onGraph: vi.fn(), onTools: vi.fn(), onExpand }
+it('keeps primary actions in the header and exposes the selected graph state', () => {
+  const props = { disabled: false, graphOpen: false, toolsOpen: false, onNew: vi.fn(), onHistory: vi.fn(), onGraph: vi.fn(), onTools: vi.fn() }
   const view = render(<ConsultDesktopHeader {...props} />)
-  expect(screen.getByRole('button', { name: '展开对话窗口' })).toHaveAttribute('aria-pressed', 'false')
-  fireEvent.click(screen.getByRole('button', { name: '展开对话窗口' }))
-  expect(onExpand).toHaveBeenCalledOnce()
-  view.rerender(<ConsultDesktopHeader {...props} expanded />)
-  expect(screen.getByRole('button', { name: '还原对话窗口' })).toHaveAttribute('aria-pressed', 'true')
-  view.rerender(<ConsultDesktopHeader {...props} graphOpen />)
-  expect(screen.getByRole('button', { name: '返回对话' })).toBeVisible()
-  expect(screen.queryByRole('button', { name: '返回当前咨询' })).not.toBeInTheDocument()
+  expect(screen.getAllByRole('button')).toHaveLength(4)
+  fireEvent.click(screen.getByRole('button', { name: '新建咨询' }))
+  fireEvent.click(screen.getByRole('button', { name: '历史咨询' }))
+  fireEvent.click(screen.getByRole('button', { name: '系统图谱', pressed: false }))
+  fireEvent.click(screen.getByRole('button', { name: '更多咨询设置', expanded: false }))
+  for (const callback of [props.onNew, props.onHistory, props.onGraph, props.onTools]) expect(callback).toHaveBeenCalledOnce()
+  view.rerender(<ConsultDesktopHeader {...props} graphOpen toolsOpen />)
+  expect(screen.getByRole('button', { name: '系统图谱', pressed: true })).toBeVisible()
+  expect(screen.getByRole('button', { name: '更多咨询设置', expanded: true })).toBeVisible()
 })

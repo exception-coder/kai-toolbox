@@ -249,8 +249,15 @@ it('sends automatic consultation follow-ups directly to their existing agent', (
 
 it('uses an inline themed composer in a desktop embedded panel without opening a mobile editor', () => {
   const { props } = setup()
-  render(<ConsultConversation {...props} embedded compactComposer={false} />)
+  render(<ConsultConversation {...props} questionTitle="订单审核" embedded compactComposer={false} />)
   const input = screen.getByRole('textbox', { name: '追问草稿' })
+  expect(input).toHaveAttribute('rows', '1')
+  const context = screen.getByText('订单审核').closest('details')!
+  expect(context).not.toHaveAttribute('open')
+  expect(context.querySelector('summary')).toHaveTextContent('ERP')
+  expect(screen.queryByRole('button', { name: '结束归档' })).not.toBeInTheDocument()
+  fireEvent.click(context.querySelector('summary')!)
+  expect(screen.getByText('当前系统 · ERP')).toBeVisible()
   fireEvent.change(input, { target: { value: '在面板内继续输入' } })
   expect(input).toHaveValue('在面板内继续输入')
   expect(input.closest('.fc-desktop-composer')).toBeInTheDocument()
@@ -284,6 +291,10 @@ it.each([false, true])('shows only recorded evidence in the disclosure (phone=%s
   expect(screen.queryByText('查看依据')).not.toBeInTheDocument()
   chat.items = [
     { kind: 'tool', id: 'lookup', toolName: 'mcp__domain-knowledge__query', input: {}, output: '订单处理规则' },
+    { kind: 'tool', id: 'read', toolName: 'mcp__consult-readonly__source_read',
+      input: { project: 'ERP', path: 'src/Approval.java', startLine: 68 }, output: '原始源码' },
+    { kind: 'tool', id: 'database', toolName: 'mcp__consult-readonly__consult_resource_query',
+      input: { bindingId: 'ERP-UAT', sql: 'select * from orders' }, output: '整行客户资料' },
     answer,
   ]
   view.rerender(<ConsultConversation {...props} embedded={phoneLayout} phoneLayout={phoneLayout} />)
@@ -291,4 +302,10 @@ it.each([false, true])('shows only recorded evidence in the disclosure (phone=%s
   expect(screen.getByText('业务图 · 1 次')).not.toBeVisible()
   expect(screen.queryByText(/代码图/)).not.toBeInTheDocument()
   expect(screen.queryByText(/未查询/)).not.toBeInTheDocument()
+  fireEvent.click(screen.getByText('查看依据'))
+  fireEvent.click(screen.getByText('源码 · 1 次'))
+  expect(screen.getByText(/src\/Approval.java · 第 68 行/)).toBeVisible()
+  fireEvent.click(screen.getByText('只读库查询'))
+  expect(screen.getByText(/ERP-UAT/)).toBeVisible()
+  expect(screen.queryByText(/整行客户资料|select \* from orders|原始源码/)).not.toBeInTheDocument()
 })

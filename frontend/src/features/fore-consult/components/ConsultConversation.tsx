@@ -2,7 +2,7 @@ import {
   memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState,
   type ClipboardEvent as ReactClipboardEvent, type ReactNode,
 } from 'react'
-import { Archive, Bug, ChevronDown, CircleDashed, Database, GitBranch, Loader2, MessagesSquare, Paperclip, Send, ShieldAlert, Square, ThumbsDown, ThumbsUp, X } from 'lucide-react'
+import { Archive, BookOpen, Bug, ChevronDown, CircleDashed, Database, FileCode2, GitBranch, Loader2, MessagesSquare, Paperclip, Send, ShieldAlert, Square, ThumbsDown, ThumbsUp, X } from 'lucide-react'
 import {
   ComposerTextarea,
   attachmentRequestUrl,
@@ -510,16 +510,17 @@ export function ConsultConversation({
   }
 
   const title = questionTitle?.trim() || systemLabel
-  const phoneContext = (systemStatus: string, routing: ReactNode) => (
-    <details className="fc-phone-context" data-reading={readingHistory || undefined}>
+  const sessionContext = (systemStatus: string, routing: ReactNode) => (
+    <details className="fc-phone-context fc-session-context" data-reading={readingHistory || undefined}>
       <summary>
-        <span className="fc-phone-title">{title}</span>
-        <span className="fc-phone-context-status">{readOnly ? '已归档' : archiving ? '归档中…' : systemStatus}</span>
+        <span className="fc-phone-title" title={title}>{title}</span>
+        {(readOnly || archiving) && <span className="fc-session-archive-state">{readOnly ? '已归档' : '归档中…'}</span>}
+        {systemStatus !== title && <span className="fc-phone-context-status">{systemStatus}</span>}
         <ChevronDown className="size-4 shrink-0" aria-hidden="true" />
       </summary>
       <div className="fc-phone-context-details">
-        <h2>{title}</h2>
         {routing ?? <p className="px-3 pb-2 text-xs text-muted-foreground">当前系统 · {systemStatus}</p>}
+        {onViewGraph && <button type="button" onClick={onViewGraph} className="px-3 py-2 text-xs text-muted-foreground underline underline-offset-4">查看系统图谱</button>}
         {!readOnly && !startupPending && <ConsultPersonalLogin key={consultId} consultId={consultId} />}
       </div>
     </details>
@@ -533,9 +534,9 @@ export function ConsultConversation({
         <div className="fc-console-scan" />
 
         {/* 头部 */}
-        {phoneLayout ? (!readOnly && sourceRoutingEnabled
-          ? <ConsultRoutingStatus consultId={consultId} render={phoneContext} />
-          : phoneContext(systemLabel, null)) : <>
+        {embedded ? (!readOnly && sourceRoutingEnabled
+          ? <ConsultRoutingStatus consultId={consultId} render={sessionContext} />
+          : sessionContext(systemLabel, null)) : <>
         <div className="fc-conversation-header flex shrink-0 items-center justify-between gap-3 border-b border-slate-200/80 p-4">
           <div className="flex min-w-0 items-center gap-2.5">
             <MessagesSquare className="size-4 shrink-0 text-sky-600" />
@@ -582,7 +583,6 @@ export function ConsultConversation({
 
         {/* 消息流 */}
         <div ref={scrollRef} onScroll={handleMessageScroll} className="fc-message-stream min-h-0 min-w-0 flex-1 space-y-3 overflow-y-auto px-4 py-4">
-          {embedded && !phoneLayout && onViewGraph && <button type="button" onClick={onViewGraph} className="min-h-11 text-xs text-slate-600">咨询上下文：{systemLabel} · 查看图谱 →</button>}
           {historyPagingEnabled && chat.historyLoading && items.length > 0 && (
             <div className="flex items-center justify-center gap-1.5 py-1 text-[11px] text-slate-400">
               <Loader2 className="size-3 animate-spin" /> 正在加载更早消息…
@@ -606,31 +606,25 @@ export function ConsultConversation({
                 return <p key={it.id} role="status" className="pl-1 text-xs text-slate-600">浏览器调用失败，本轮没有返回页面结果。可以在本咨询中重试。</p>
               }
               if (it.kind !== 'assistant' && it.kind !== 'user' && it.kind !== 'error') return null
-              const showRating = it.kind === 'assistant' && !!quotable && (!next || next.kind === 'user' || next.kind === 'result') && !running
+              const showRating = it.kind === 'assistant' && !!quotable && ((!next && !running) || next?.kind === 'user' || next?.kind === 'result')
               return (
                 <div key={it.id} className="group space-y-1.5">
                   <MessageRow item={it} shown={quotable} onImageClick={setLightbox} />
                   {quotable.trim() && (
-                    <div className={phoneLayout ? `fc-phone-response-details ${it.kind === 'user' ? 'justify-end' : ''}` : undefined}>
+                    <div className={`fc-response-actions ${phoneLayout ? 'fc-phone-response-details' : ''} ${it.kind === 'user' ? 'justify-end' : ''}`}>
                       <ConsultMessageActions
                         align={it.kind === 'user' ? 'end' : 'start'}
                         copied={copiedMessageId === it.id}
                         onQuote={readOnly ? undefined : () => quoteMessage(quotable)}
                         onCopy={() => void copyMessage(it.id, quotable)}
                       />
-                      {phoneLayout && showRating && !readOnly && <>
+                      {showRating && <>
                         {turnAudits.get(it.id) && <ConsultAuditRow audit={turnAudits.get(it.id)!} />}
-                        <details><summary>{ratings.has(turnIdx) ? '已评价' : '评价'}</summary>
+                        {!readOnly && <details><summary>{ratings.has(turnIdx) ? '已评价' : '评价'}</summary>
                           <RatingRow rating={ratings.get(turnIdx)} onGood={() => rateGood(turnIdx)} onBad={() => setBadDialog(turnIdx)} />
-                        </details>
+                        </details>}
                       </>}
                     </div>
-                  )}
-                  {!phoneLayout && showRating && !readOnly && (
-                    <>
-                      {turnAudits.get(it.id) && <ConsultAuditRow audit={turnAudits.get(it.id)!} />}
-                      <RatingRow rating={ratings.get(turnIdx)} onGood={() => rateGood(turnIdx)} onBad={() => setBadDialog(turnIdx)} />
-                    </>
                   )}
                   {bugTurns.has(it.id) && (
                     <div className="flex items-center gap-1.5 pl-1 text-[11px] text-amber-700">
@@ -706,41 +700,43 @@ export function ConsultConversation({
             {attachmentError && (
               <p className="px-2 pb-1 text-xs text-red-600">{attachmentError}</p>
             )}
-            <ComposerTextarea
-              ref={textRef}
-              compact
-              disabled={draftLocked}
-              suggestion={suggestion}
-              onAcceptSuggestion={value => { acceptSuggestion(value); textRef.current?.focus() }}
-              onDismissSuggestion={chat.dismissFollowUpPrediction}
-              rows={3}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              aria-label="追问草稿"
-              onPaste={onPaste}
-              onKeyDown={(e) => {
-                if (e.key !== 'Enter' || !e.shiftKey) return
-                e.preventDefault()
-                void send()
-              }}
-              placeholder={sendLocked
-                ? '可先编写追问，当前处理结束且会话就绪后可发送…'
-                : '继续追问…（可直接拖入文件、粘贴图片；Shift+Enter 发送）'}
-              className="w-full resize-none bg-transparent px-2 py-1.5 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none"
-            />
             <input ref={fileRef} type="file" multiple disabled={!sessionReady} className="hidden" onChange={(e) => handleFiles(e.target.files)} />
-            <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+            <div className="fc-compose-line">
               <button
                 type="button"
                 onClick={() => fileRef.current?.click()}
                 disabled={!sessionReady || atts.length + uploading >= MAX_ATT}
                 className="flex items-center gap-1 rounded-lg px-1.5 py-1 text-[11px] text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40"
+                aria-label="附件"
                 title="上传附件：图片/Excel/Word/Markdown/PDF"
               >
-                <Paperclip className="size-3.5" /> 附件
+                <Paperclip className="size-4" />
               </button>
-              <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
-                <ConsultVoiceActions key={consultId} chat={chat}
+              <ComposerTextarea
+                ref={textRef}
+                compact
+                disabled={draftLocked}
+                suggestion={suggestion}
+                onAcceptSuggestion={value => { acceptSuggestion(value); textRef.current?.focus() }}
+                onDismissSuggestion={chat.dismissFollowUpPrediction}
+                rows={1}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                aria-label="追问草稿"
+                onPaste={onPaste}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter' || !e.shiftKey) return
+                  e.preventDefault()
+                  void send()
+                }}
+                placeholder={sendLocked
+                  ? '可先编写追问，当前处理结束且会话就绪后可发送…'
+                  : '继续追问或粘贴截图…'}
+                title="Shift+Enter 发送，Enter 换行"
+                className="w-full resize-none bg-transparent px-2 py-1.5 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none"
+              />
+              <div className="fc-compose-actions flex min-w-0 max-w-full flex-wrap items-center gap-1">
+                <ConsultVoiceActions key={consultId} chat={chat} iconOnly
                   disabled={!sessionReady || archiving || startupPending || dispatching || uploading > 0}
                   draftPending={Boolean(text.trim() || atts.length)}
                   onText={value => setText(previous => previous ? `${previous}\n${value}` : value)} />
@@ -760,7 +756,7 @@ export function ConsultConversation({
                   type="button"
                   onClick={() => void send()}
                   disabled={!canSend}
-                  className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-sky-400 to-indigo-500 px-4 py-1.5 text-sm font-medium text-white shadow-[0_8px_30px_-8px_rgba(99,102,241,0.8)] transition-transform hover:scale-[1.03] disabled:cursor-not-allowed disabled:opacity-50"
+                  className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Send className="size-4" />
                   {!sessionReady ? '恢复中' : sendLocked ? '处理中' : '发送'}
@@ -848,13 +844,15 @@ const AUDIT_TONE: Record<AuditState, string> = {
 }
 
 function ConsultAuditRow({ audit }: { audit: ConsultTurnAudit }) {
-  const { domain, bug, database } = audit
-  if (!domain.evidence.length && !database.evidence.length && bug.state !== 'warn') return null
+  const { domain, sources, knowledge, bug, database } = audit
+  if (!domain.evidence.length && !database.evidence.length && !sources.length && !knowledge.length && bug.state !== 'warn') return null
 
   return (
     <details className="fc-answer-evidence">
       <summary className="cursor-pointer px-1 text-xs text-muted-foreground">查看依据</summary>
       <div className="flex flex-wrap gap-1.5 pl-1 pt-0.5">
+        {sources.length > 0 && <AuditBadge icon={<FileCode2 className="size-3" />} label={`源码 · ${sources.length} 次`} state="idle" evidence={sources} />}
+        {knowledge.length > 0 && <AuditBadge icon={<BookOpen className="size-3" />} label={`业务资料 · ${knowledge.length} 次`} state="idle" evidence={knowledge} />}
         {domain.evidence.length > 0 && <AuditBadge
           icon={<GitBranch className="size-3" />}
           label={`业务图 · ${domain.evidence.length} 次`}

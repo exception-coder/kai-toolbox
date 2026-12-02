@@ -67,6 +67,35 @@
   overflow-wrap: anywhere;
 }
 .fc-answer-content table:focus-visible { outline: 2px solid #0284c7; outline-offset: -2px; }
+.fc-session-context[open] > summary .fc-phone-title { white-space: normal; overflow-wrap: anywhere; }
+.fc-session-context[open] > summary > svg { transform: rotate(180deg); }
+.fc-session-archive-state { flex-shrink: 0; color: var(--color-muted-foreground); font-size: 12px; }
+.fc-compose-line { display: flex; align-items: flex-end; gap: 4px; min-width: 0; }
+.fc-compose-line > button { flex: none; min-width: 32px; min-height: 40px; justify-content: center; }
+.fc-compose-line > .cc-composer-text { flex: 1; min-width: 0; }
+.fc-compose-line textarea { display: block; min-height: 40px; max-height: min(28dvh, 180px); padding-block: 10px; line-height: 20px; overflow-y: auto; }
+.fc-compose-actions { align-self: flex-end; align-items: center; }
+.fc-compose-line:has([aria-label="原生语音对话"] :is([aria-pressed=true], [role=alert])) { flex-wrap: wrap; }
+.fc-compose-line:has([aria-label="原生语音对话"] :is([aria-pressed=true], [role=alert])) .fc-compose-actions { width: 100%; }
+.fc-desktop-conversation .fc-message-stream .fc-md {
+  color: var(--color-foreground);
+  font-size: 15px;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+.fc-desktop-conversation .fc-md :is(h1, h2, h3, h4) { margin-block: 1.2em .35em; line-height: 1.45; }
+.fc-desktop-conversation .fc-md :is(p, ol, ul, blockquote) { margin-block: .6em; }
+.fc-desktop-conversation .fc-md > :first-child { margin-top: 0; }
+.fc-desktop-conversation .fc-md > :last-child { margin-bottom: 0; }
+.fc-answer-evidence pre { max-width: 100%; overflow-wrap: anywhere; }
+.fc-response-actions { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 12px; }
+.fc-response-actions > details { max-width: 100%; color: var(--color-muted-foreground); font-size: 12px; }
+.fc-response-actions > details > summary { cursor: pointer; padding-block: 4px; }
+.fc-response-actions > details[open] { flex-basis: 100%; }
+.fc-answer-evidence details[open] { width: 100%; }
+@supports (field-sizing: content) {
+  .fc-compose-line textarea { field-sizing: content; height: auto !important; }
+}
 @media (max-width: 767px) {
   .fc-resizable-panel { width: calc(100% - 24px); }
   .fc-resizable-panel[data-side]:not([data-expanded]) { padding-inline: 0; }

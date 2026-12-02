@@ -18,5 +18,5 @@ public record ConsultSuggestion(String id, String original, String title, String
         };
     }
     public record Submit(String requestId, String original, Draft draft) { }
-    public record Page(java.util.List<ConsultSuggestion> items, long total) { }
+    public record Page(java.util.List<ConsultSuggestion> items, long total, long pendingReviewCount) { }
 }
