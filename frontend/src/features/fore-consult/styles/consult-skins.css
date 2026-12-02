@@ -1,0 +1,184 @@
+/* 业务咨询 5 套主题皮肤：每套均有明显可感知的画布、卡片材质、主色与氛围差异 */
+
+/* 1. 极光玻璃 (glass) —— 弥散极光渐变底 + 通透磨砂玻璃卡片 */
+.fc-space.fc-desktop-workspace[data-consult-skin='glass'] {
+  --color-primary: #0284c7;
+  --color-primary-foreground: #ffffff;
+  --fc-canvas-bg:
+    radial-gradient(62% 55% at 12% 10%, rgba(125, 211, 252, 0.34), transparent 65%),
+    radial-gradient(52% 48% at 88% 18%, rgba(196, 181, 253, 0.3), transparent 64%),
+    radial-gradient(58% 52% at 62% 92%, rgba(167, 243, 208, 0.24), transparent 62%),
+    linear-gradient(145deg, #eef6ff 0%, #f5f3ff 52%, #ecfeff 100%);
+  --fc-surface: rgba(255, 255, 255, 0.72);
+  --fc-surface-subtle: rgba(248, 250, 252, 0.56);
+  --fc-surface-shadow: 0 18px 42px -24px rgba(14, 116, 144, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.88);
+}
+
+.fc-space.fc-desktop-workspace[data-consult-skin='glass'] :is(.fc-desktop-header, .fc-desktop-conversation, .fc-desktop-archive, .fc-prompt-dock, .fc-graph-surface, .fc-timeline-rail) {
+  backdrop-filter: blur(18px) saturate(140%);
+  border-color: rgba(255, 255, 255, 0.85);
+}
+
+.fc-space.fc-desktop-workspace[data-consult-skin='glass'] .fc-assistant-card {
+  background: rgba(255, 255, 255, 0.84);
+  border-color: rgba(186, 230, 253, 0.75);
+}
+
+/* 2. 暖纸工坊 (paper) —— 温润羊皮纸底 + 暖象牙卡片 + 琥珀焦糖主色，极度护眼 */
+.fc-space.fc-desktop-workspace[data-consult-skin='paper'] {
+  --color-background: #f6f1e7;
+  --color-card: #fffdf8;
+  --color-muted: #efe7d8;
+  --color-border: #e4d8c3;
+  --color-input: #dfd2bc;
+  --color-foreground: #292524;
+  --color-muted-foreground: #78716c;
+  --color-primary: #b45309;
+  --color-primary-foreground: #fffbeb;
+  --color-ring: #d97706;
+  --fc-canvas-bg: linear-gradient(180deg, #f5efe3 0%, #f1e9da 100%);
+  --fc-surface: #fffdf8;
+  --fc-surface-subtle: #faf6ed;
+  --fc-surface-shadow: 0 10px 28px -18px rgba(92, 68, 32, 0.16);
+}
+
+.fc-space.fc-desktop-workspace[data-consult-skin='paper'] .fc-desktop-header {
+  background: rgba(255, 253, 248, 0.94);
+  border-bottom-color: #e4d8c3;
+}
+
+.fc-space.fc-desktop-workspace[data-consult-skin='paper'] .fc-assistant-card {
+  background: #fffefb;
+  border-color: #ebe0cd;
+}
+
+/* 3. 森系薄荷 (sage) —— 清新淡翡翠画布 + 森林绿主色，清爽解压 */
+.fc-space.fc-desktop-workspace[data-consult-skin='sage'] {
+  --color-background: #eef5f1;
+  --color-card: #ffffff;
+  --color-muted: #e2eee8;
+  --color-border: #cfe2d8;
+  --color-input: #c6ddd1;
+  --color-foreground: #14332a;
+  --color-muted-foreground: #527368;
+  --color-primary: #059669;
+  --color-primary-foreground: #ffffff;
+  --color-ring: #10b981;
+  --fc-canvas-bg: linear-gradient(155deg, #ecf5f1 0%, #f2f8f5 55%, #e8f3ee 100%);
+  --fc-surface: #ffffff;
+  --fc-surface-subtle: #f4faf7;
+  --fc-surface-shadow: 0 12px 30px -20px rgba(6, 95, 70, 0.16);
+}
+
+.fc-space.fc-desktop-workspace[data-consult-skin='sage'] .fc-desktop-header {
+  background: rgba(255, 255, 255, 0.94);
+  border-bottom-color: #cfe2d8;
+}
+
+/* 4. 深空暗夜 (slate) —— 午夜深石板画布 + 暗蓝灰卡片 + 霓虹天蓝主色 */
+.fc-space.fc-desktop-workspace[data-consult-skin='slate'] {
+  color-scheme: dark;
+  --color-background: #0b1120;
+  --color-card: #111827;
+  --color-muted: #1e293b;
+  --color-border: #263348;
+  --color-input: #334155;
+  --color-foreground: #e2e8f0;
+  --color-muted-foreground: #94a3b8;
+  --color-primary: #38bdf8;
+  --color-primary-foreground: #082f49;
+  --color-ring: #38bdf8;
+  --fc-canvas-bg: radial-gradient(60% 50% at 80% 10%, rgba(56, 189, 248, 0.12), transparent 60%), #0b1120;
+  --fc-surface: #111827;
+  --fc-surface-subtle: #162033;
+  --fc-surface-shadow: 0 18px 40px -20px rgba(2, 6, 23, 0.72);
+  color: #e2e8f0;
+}
+
+.fc-space.fc-desktop-workspace[data-consult-skin='slate'] .fc-desktop-header {
+  background: rgba(15, 23, 42, 0.92);
+  border-bottom-color: #243247;
+}
+
+.fc-space.fc-desktop-workspace[data-consult-skin='slate'] .fc-assistant-card {
+  background: #162032;
+  border-color: #27364d;
+  color: #e2e8f0;
+}
+
+.fc-space.fc-desktop-workspace[data-consult-skin='slate'] .fc-desktop-composer textarea,
+.fc-space.fc-desktop-workspace[data-consult-skin='slate'] .fc-prompt-dock textarea,
+.fc-space.fc-desktop-workspace[data-consult-skin='slate'] .fc-prompt-dock input {
+  color: #e2e8f0;
+}
+
+.fc-space.fc-desktop-workspace[data-consult-skin='slate'] .fc-desktop-map .fc-mobile-map-name {
+  text-shadow: 0 1px 6px rgba(2, 6, 23, 0.85);
+}
+
+/* 更多菜单中的风格选择器 */
+.fc-skin-picker {
+  padding: 6px 4px 8px;
+  border-bottom: 1px solid color-mix(in oklab, var(--color-border) 72%, transparent);
+  margin-bottom: 4px;
+}
+
+.fc-skin-picker-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 6px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-muted-foreground);
+}
+
+.fc-skin-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+
+.fc-skin-option {
+  display: flex !important;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px !important;
+  padding: 4px 8px !important;
+  border-radius: 8px !important;
+  border: 1px solid color-mix(in oklab, var(--color-border) 82%, transparent) !important;
+  background: color-mix(in oklab, var(--color-muted) 28%, var(--color-card)) !important;
+  font-size: 12px !important;
+  font-weight: 500;
+  color: var(--color-foreground) !important;
+  text-align: left;
+  transition: border-color 130ms ease, background-color 130ms ease;
+}
+
+.fc-skin-option:hover {
+  border-color: color-mix(in oklab, var(--color-primary) 45%, var(--color-border)) !important;
+}
+
+.fc-skin-option[aria-pressed='true'] {
+  border-color: var(--color-primary) !important;
+  background: color-mix(in oklab, var(--color-primary) 12%, var(--color-card)) !important;
+  color: var(--color-primary) !important;
+  font-weight: 600;
+}
+
+.fc-skin-swatch {
+  position: relative;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(15, 23, 42, 0.16);
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.fc-skin-swatch::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 50%;
+  background: var(--swatch-accent);
+}

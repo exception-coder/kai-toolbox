@@ -479,7 +479,7 @@ function buildConsultSeed(system: string, modules: string[], ask: string, role: 
 
 
 export function ForeConsultPage() {
-  const { skin, toggleSkin, remembered } = useConsultSkin()
+  const { skin, selectSkin, toggleSkin, remembered } = useConsultSkin()
   const qc = useQueryClient()
   const confirm = useConfirm()
   const prompt = usePrompt()
@@ -1658,7 +1658,7 @@ export function ForeConsultPage() {
           {!compact && currentConsult && (newConsultDraftOpen || viewSession) && (
             <button type="button" onClick={() => { setDesktopToolsOpen(false); returnToDesktopConsult() }}>返回当前咨询</button>
           )}
-          {isAdmin && <ConsultSkinToggle skin={skin} onToggle={toggleSkin} remembered={remembered} />}
+          {isAdmin && <ConsultSkinToggle skin={skin} onToggle={toggleSkin} onSelect={selectSkin} remembered={remembered} />}
           {isAdmin && (
             <button
               type="button"
