@@ -182,11 +182,24 @@ public class AttachmentStorageService {
         return new ArchivedAttachment(attachment, file, mime);
     }
 
+    /** 共享输入中同时提供 ID 和路径时，两者必须指向当前会话的同一个附件。 */
+    public void requireSessionReferences(String sessionId, List<ImageReference> references) {
+        if (!references.isEmpty()) validatedAttachmentPaths(sessionId, references, true);
+    }
+
     List<String> validatedAttachmentPaths(String sessionId, List<ImageReference> references) {
+        return validatedAttachmentPaths(sessionId, references, false);
+    }
+
+    private List<String> validatedAttachmentPaths(String sessionId, List<ImageReference> references, boolean checkSuppliedPath) {
         String cwd = repo.findById(sessionId).orElseThrow().getCwd();
         Path root = Path.of(cwd, ATTACH_DIR, sessionId).toAbsolutePath().normalize();
         return references.stream().map(reference -> {
             Path file = resolveAttachmentFile(sessionId, root, reference);
+            if (checkSuppliedPath && reference.path() != null && !reference.path().isBlank()
+                    && !Path.of(reference.path()).equals(file)) {
+                throw new IllegalArgumentException("附件路径与本会话附件不符");
+            }
             try {
                 if (!isSessionAttachment(sessionId, file)) throw new IllegalArgumentException("附件不属于当前会话");
                 return file.toRealPath().toString();

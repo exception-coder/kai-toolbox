@@ -88,6 +88,10 @@ class AttachmentStorageServiceTest {
         var service = new AttachmentStorageService(new ClaudeChatProperties(), repo, metadata);
         var reference = new AttachmentStorageService.ImageReference("att", "screen.png", "C:/other/file.png", "image/png");
         assertThat(service.validatedAttachmentPaths("s", List.of(reference))).containsExactly(image.toRealPath().toString());
+        assertThatThrownBy(() -> service.requireSessionReferences("s", List.of(reference)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("路径");
+        service.requireSessionReferences("s", List.of(new AttachmentStorageService.ImageReference(
+                "att", "screen.png", image.toString(), "image/png")));
     }
 
     private static ClaudeChatSession session(Path cwd) {

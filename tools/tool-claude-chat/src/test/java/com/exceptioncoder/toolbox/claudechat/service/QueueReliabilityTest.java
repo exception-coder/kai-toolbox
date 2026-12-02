@@ -151,6 +151,22 @@ class QueueReliabilityTest {
         assertThat(sends()).isEqualTo(1);
     }
 
+    @Test void sharedSocketEnqueuesAtServerTimeAndRetryRetainsItsPosition() {
+        SessionCtx ctx = ReflectionTestUtils.invokeMethod(chat, "restoreQueueContext", "s");
+        var ws = mock(org.springframework.web.socket.WebSocketSession.class);
+        when(ws.getUri()).thenReturn(java.net.URI.create("ws://localhost/api/claude-chat/collaboration/ws?session_id=s"));
+        when(ws.getId()).thenReturn("shared");
+        ReflectionTestUtils.invokeMethod(chat, "bindViewer", ws, ctx);
+        var backdated = new ClientMessage.Queue("aaa", "later", null, null, List.of(), 1L);
+        long before = System.currentTimeMillis();
+        chat.queueUserMessage(ws, backdated);
+        var messages = queue.findBySessionId("s");
+        assertThat(messages).extracting(QueuedChatMessage::id).containsExactly("q1", "q2", "aaa");
+        assertThat(messages.getLast().createdAt()).isBetween(before, System.currentTimeMillis());
+        chat.queueUserMessage(ws, backdated);
+        assertThat(queue.findBySessionId("s")).isEqualTo(messages);
+    }
+
     @Test void queuedEditKeepsIdentityPositionAndRejectsDispatchedOrDeletedInput() {
         var updated = chat.editQueuedMessage("s", "q2", "changed");
         assertThat(updated.createdAt()).isEqualTo(2);
@@ -564,7 +580,11 @@ class QueueReliabilityTest {
         assertThat(waiting.stopReason()).isEqualTo("outcome_unknown");
         assertThat(queue.findBySessionId("s")).extracting(QueuedChatMessage::id).containsExactly("q1", "q2");
         assertThat(sends()).isZero();
-        chat.confirmQueueAndContinue("s");
+        assertThatThrownBy(() -> chat.confirmQueueAndContinue("s", "outdated-head"))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("队首消息已变化");
+        assertThat(store.runtime("s")).contains(waiting);
+        assertThat(sends()).isZero();
+        chat.confirmQueueAndContinue("s", "q1");
         chat.reconcileQueue("s");
         assertThat(queue.findBySessionId("s")).extracting(QueuedChatMessage::id).containsExactly("q2");
         assertThat(sends()).isEqualTo(1);

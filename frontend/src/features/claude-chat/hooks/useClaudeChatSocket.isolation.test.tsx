@@ -10,6 +10,7 @@ const api = vi.hoisted(() => ({
   submitChatMessage: vi.fn().mockResolvedValue(undefined),
   loadMessages: vi.fn(), listQueuedMessages: vi.fn().mockResolvedValue([]), requestSessionCopy: vi.fn(),
   stopQueuedMessage: vi.fn(), pauseQueuedMessage: vi.fn(), deleteQueuedMessage: vi.fn(), clearQueuedMessages: vi.fn(), saveQueuedMessage: vi.fn(),
+  confirmQueueAndContinue: vi.fn().mockResolvedValue(undefined), dispatchQueuedMessage: vi.fn(),
 }))
 const auth = vi.hoisted(() => ({ userId: undefined as number | undefined }))
 vi.mock('../api', () => ({ ...api, loadPublicReviewMessages: vi.fn() }))
@@ -221,6 +222,7 @@ describe('Codex 会话参数恢复', () => {
   })
 
   it('keeps collaboration scoped to the shared session and clears it on revocation', async () => {
+    api.listQueuedMessages.mockResolvedValueOnce([{ sessionId: 'shared', id: 'head', text: '核对此轮', deliveryState: 'BLOCKED' }])
     const { result } = renderHook(() => useClaudeChatSocket({ autoConnect: false, channel: 'collaboration', collaborationSessionId: 'shared' }))
     act(() => result.current.switchTo('other'))
     expect(result.current.sessionId).toBeNull()
@@ -231,14 +233,37 @@ describe('Codex 会话参数恢复', () => {
     expect(socket.url).toContain('session_id=shared')
     act(() => { socket.open(); socket.receive(ready('shared')) })
     await waitFor(() => expect(result.current.items.length).toBeGreaterThan(0))
+    await waitFor(() => expect(result.current.queued[0]?.deliveryState).toBe('BLOCKED'))
+    await act(async () => { await result.current.sendQueuedNow('head') })
+    expect(api.confirmQueueAndContinue).toHaveBeenCalledExactlyOnceWith('shared', 'head')
+    expect(api.dispatchQueuedMessage).not.toHaveBeenCalled()
     expect(socket.send.mock.calls.map(([payload]) => JSON.parse(payload).type)).not.toContain('setAutoApprove')
     act(() => socket.receive({ type: 'error', seq: 0, code: 'SESSION_FORBIDDEN', message: 'raw diagnostic', terminal: false }))
     expect(result.current.errorMessage).toContain('此操作不在共享权限内')
     expect(result.current.items).not.toContainEqual(expect.objectContaining({ kind: 'error' }))
     act(() => socket.onclose?.({ code: 4003 }))
     expect(result.current.items).toEqual([])
+    expect(result.current.queued).toEqual([])
     expect(result.current.state).toBe('error')
     expect(result.current.collaborationAccessLost).toBe(true)
+  })
+
+  it('withdraws shared queue access when a refresh is forbidden before a socket notification', async () => {
+    const { result } = renderHook(() => useClaudeChatSocket({
+      autoConnect: false, channel: 'collaboration', collaborationSessionId: 'shared-poll',
+    }))
+    act(() => result.current.switchTo('shared-poll'))
+    await waitFor(() => expect(TestSocket.sockets).toHaveLength(1))
+    api.listQueuedMessages.mockResolvedValueOnce([{ sessionId: 'shared-poll', id: 'queued', text: '协作队列消息' }])
+      .mockRejectedValueOnce(new ApiError(403, null, 'SESSION_FORBIDDEN'))
+    vi.useFakeTimers()
+    const socket = TestSocket.sockets[0]
+    await act(async () => { socket.open(); socket.receive({ ...ready('shared-poll'), queueDispatchMode: 'server' }) })
+    expect(result.current.queued).toHaveLength(1)
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+    expect(api.listQueuedMessages).toHaveBeenCalledTimes(2)
+    expect(result.current.collaborationAccessLost).toBe(true)
+    expect(result.current.queued).toEqual([])
   })
 
   it('往返切换只发请求，确认前保留引擎，服务端状态可在重连后恢复', async () => {

@@ -575,6 +575,28 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
     setRuntimeRevision(revision => revision + 1)
   }
 
+  const endCollaborationAccess = useCallback(() => {
+    const socket = wsRef.current
+    wsRef.current = null
+    socket?.close()
+    sessionReadyRef.current = false
+    dismissFollowUpPrediction()
+    sessionIdRef.current = null
+    setCollaborationAccessLost(true)
+    verifiedPredictionHistoryRef.current = null
+    intentRef.current = null
+    pendingSendsRef.current = []
+    historyRequestIdRef.current++
+    setHistoryLoading(false)
+    setItems([])
+    setPending(null)
+    setPendingSessions([])
+    setQueuedState([])
+    setRunning(false)
+    setErrorMessage('共享已撤回、到期或登录已失效。请返回共享链接重新核对。')
+    setState('error')
+  }, [dismissFollowUpPrediction])
+
   const applyEvent = useCallback((msg: ServerMessage, channel: ClaudeChatChannel, publicWithoutLogin: boolean) => {
     // 诊断开关：F12 里 localStorage.setItem('cc-debug','1') 后，打印每条到达的 WS 事件，
     // 用于区分「事件到了没渲染(seq/render)」还是「事件压根没到(后端未投递)」。默认关，零噪音。
@@ -662,9 +684,10 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
         setReviewOnly(reviewOnlyRef.current)
         serverQueueDispatchRef.current = !publicWithoutLogin && !reviewOnlyRef.current && msg.queueDispatchMode === 'server'
         setSessionId(msg.sessionId)
+        const readySocket = wsRef.current
         if (!publicWithoutLogin && channel !== 'consult' && !reviewOnlyRef.current) void listQueuedMessages(msg.sessionId)
           .then(messages => {
-            if (sessionIdRef.current !== msg.sessionId) return
+            if (wsRef.current !== readySocket || sessionIdRef.current !== msg.sessionId) return
             setQueued(messages.map(message => ({
               deliveryState: message.deliveryState,
               deliveryNote: message.deliveryNote,
@@ -678,7 +701,11 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
             })))
           })
           .catch(error => {
-            if (sessionIdRef.current === msg.sessionId) {
+            if (wsRef.current === readySocket && sessionIdRef.current === msg.sessionId) {
+              if (channel === 'collaboration' && error instanceof ApiError && [401, 403, 404].includes(error.status)) {
+                endCollaborationAccess()
+                return
+              }
               setSyncWarning(`待发送队列恢复失败：${error instanceof Error ? error.message : String(error)}`)
             }
           })
@@ -1075,9 +1102,9 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
         setQueued(prev => prev.filter(message => message.id !== msg.messageId))
         const attachments = msg.attachments?.map(attachment => ({
           name: attachment.name,
-          path: attachment.path,
+          path: attachment.path ?? '',
           mime: attachment.mime ?? undefined,
-          url: attachment.mime?.startsWith('image/')
+          url: attachment.path && attachment.mime?.startsWith('image/')
             ? `/api/claude-chat/attachments/file?path=${encodeURIComponent(attachment.path)}`
             : undefined,
         }))
@@ -1195,7 +1222,7 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
         setPendingSessions(msg.sessions)
         break
     }
-  }, [clearOpenTimeout, failOpen])
+  }, [clearOpenTimeout, endCollaborationAccess, failOpen])
 
   const flushIntent = useCallback(() => {
     const intent = intentRef.current
@@ -1388,20 +1415,7 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
         return
       }
       if (channel === 'collaboration' && event?.code === 4003) {
-        setCollaborationAccessLost(true)
-        dismissFollowUpPrediction()
-        verifiedPredictionHistoryRef.current = null
-        intentRef.current = null
-        pendingSendsRef.current = []
-        historyRequestIdRef.current++
-        setHistoryLoading(false)
-        setItems([])
-        setPending(null)
-        setPendingSessions([])
-        setQueuedState([])
-        setRunning(false)
-        setErrorMessage('共享已撤回、到期或登录已失效。请返回共享链接重新核对。')
-        setState('error')
+        endCollaborationAccess()
         return
       }
       const openedThisAttempt = openedRef.current
@@ -1444,7 +1458,7 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
         setState(previous => previous === 'error' && !sessionIdRef.current ? 'error' : 'closed')
       }
     }
-  }, [applyEvent, failOpen, flushIntent, flushPendingSends, demo, channel, prdSessionId, reviewToken, collaborationSessionId, publicWithoutLogin, confirmAuthOrKeepRetrying, dismissFollowUpPrediction])
+  }, [applyEvent, failOpen, flushIntent, flushPendingSends, demo, channel, prdSessionId, reviewToken, collaborationSessionId, publicWithoutLogin, confirmAuthOrKeepRetrying, endCollaborationAccess])
 
   const connect = useCallback(() => {
     // 幂等：已有在连/已连的 socket，或正处于「续期+建连」异步窗口时，不再叠一条。
@@ -1990,7 +2004,7 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
     }
     manualQueueDispatchIdRef.current = id
     const request = message.deliveryState === 'BLOCKED' || message.deliveryState === 'UNKNOWN' || message.deliveryState === 'FAILED' || message.deliveryState === 'PAUSED'
-      ? confirmQueueAndContinue(sessionId) : dispatchQueuedMessage(sessionId, id)
+      ? confirmQueueAndContinue(sessionId, id) : dispatchQueuedMessage(sessionId, id)
     return request
       .catch(error => {
         if (sessionIdRef.current === sessionId) setSyncWarning(`队列消息发送失败：${error instanceof Error ? error.message : String(error)}`)
@@ -2002,21 +2016,27 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
   useEffect(() => {
     if (publicWithoutLogin || channel === 'consult' || !sessionId || state !== 'ready') return
     const controller = new AbortController()
+    const socket = wsRef.current
     let inFlight = false
     const refresh = async () => {
       if (inFlight || !serverQueueDispatchRef.current) return
       inFlight = true
       try {
         const messages = await listQueuedMessages(sessionId, controller.signal)
-        if (!controller.signal.aborted && sessionIdRef.current === sessionId) {
+        if (!controller.signal.aborted && wsRef.current === socket && sessionIdRef.current === sessionId) {
           setQueued(messages.map(message => ({ ...message, ownerSessionId: message.sessionId })))
         }
-      } catch { /* 保留当前内容；重连 Ready 和下一次巡检均会恢复。 */ }
+      } catch (error) {
+        if (!controller.signal.aborted && wsRef.current === socket && sessionIdRef.current === sessionId
+            && channel === 'collaboration' && error instanceof ApiError && [401, 403, 404].includes(error.status)) {
+          endCollaborationAccess()
+        }
+      }
       finally { inFlight = false }
     }
     const timer = window.setInterval(() => { void refresh() }, 5000)
     return () => { window.clearInterval(timer); controller.abort() }
-  }, [channel, publicWithoutLogin, sessionId, state])
+  }, [channel, endCollaborationAccess, publicWithoutLogin, sessionId, state])
 
   // 只有当前会话收到明确的成功终态，且无待确认、无后台作业时，才取队首发出。
   const sendRef = useRef(send)

@@ -37,6 +37,7 @@ it('reads text without executing markup and clears it when access is revoked', a
   expect(await screen.findByText('<script>secret()</script>')).toBeTruthy()
   expect(document.querySelector('script')).toBeNull()
   expect(screen.queryByRole('textbox', { name: '消息输入' })).toBeNull()
+  expect(screen.queryByRole('button', { name: /会话控制/ })).not.toBeInTheDocument()
   expect(screen.getByText('主工程甲 · 只读')).toBeVisible()
   expect(screen.getByRole('button', { name: '复制消息' })).toBeVisible()
   vi.mocked(getSharedMessages).mockRejectedValue(new ApiError(403, null, 'SESSION_FORBIDDEN'))

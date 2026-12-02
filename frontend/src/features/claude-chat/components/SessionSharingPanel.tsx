@@ -66,7 +66,7 @@ export function SessionSharingPanel({ sessionId, sessionTitle, onClose, returnFo
       onCloseAutoFocus={e => { if (returnFocus) { e.preventDefault(); returnFocus() } }}>
       <SheetTitle className="break-words">{sessionId ? `共享会话${sessionTitle ? ` · ${sessionTitle}` : ''}` : '共享给我'}</SheetTitle>
       <SheetDescription>{sessionId
-        ? '选中的账号可继续此会话，发送消息、确认请求和中断任务，并查看会话历史。你可以随时撤回共享。'
+        ? '选中的账号可以查看历史、发送消息、处理本会话的待发送队列、确认请求和中断任务。你可以随时撤回共享。'
         : '其他用户授权你查看的会话。需要使用被授权的账号登录。'}</SheetDescription>
       <div className="min-h-0 overflow-y-auto py-2">
         {error && <div role="alert" className="mb-3 text-sm text-destructive">{error} <Button variant="ghost" size="sm" onClick={() => void reload()}>重试</Button></div>}

@@ -832,7 +832,7 @@ export type ServerMessage =
   | { type: 'backgroundTasks'; seq: number; tasks: BackgroundTaskInfo[] }
   /** 系统发起的队列完成核对轮次：没有用户消息，界面应显示“正在核对上一轮是否完成”。 */
   | { type: 'queueCheck'; seq: number; turnId: string; attempt: number; maxAttempts: number }
-  | { type: 'queueDispatched'; seq: number; messageId: string; text: string; displayText?: string | null; attachments?: Array<{ name: string; path: string; mime?: string | null }>; createdAt: number }
+  | { type: 'queueDispatched'; seq: number; messageId: string; text: string; displayText?: string | null; attachments?: Array<{ name: string; path?: string | null; mime?: string | null }>; createdAt: number }
   | { type: 'pendingSessions'; seq: number; sessions: PendingSessionRef[] }
 
 /** 全局跨会话待答项：某会话有未决权限/提问请求。kind=permission/question。 */

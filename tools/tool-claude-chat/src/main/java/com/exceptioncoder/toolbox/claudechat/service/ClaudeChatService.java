@@ -169,6 +169,9 @@ public class ClaudeChatService {
             throw new IllegalArgumentException("消息标识及内容不能为空");
         }
         sessionAccessPolicy.requireProjectAllowed(saved.getCwd());
+        if (!sessionAccessPolicy.canAccessCurrentUser(saved) && !allowedSharedSend(sessionId, message)) {
+            throw new IllegalArgumentException("共享会话仅接受消息原文与本会话附件");
+        }
         if (!submissions.accept(sessionId, message)) return;
         SessionCtx target = sessions.get(sessionId);
         if (target == null) {
@@ -1014,7 +1017,7 @@ public class ClaudeChatService {
                     msg.developerInstructions(), msg.attachments() == null ? List.of() : msg.attachments().stream()
                             .map(attachment -> new QueuedChatMessage.Attachment(
                                     attachment.id(), attachment.name(), attachment.path(), attachment.mime()))
-                            .toList(), msg.createdAt());
+                            .toList(), SessionExecutionPolicy.isCollaborationSocket(ws.getUri()) ? null : msg.createdAt());
             int queueSize = queuedMessages.list(ctx.sessionId).size();
             events.sendToBrowser(ctx, seq -> new ServerMessage.QueueAccepted(seq, msg.id(), queueSize));
         } catch (IllegalArgumentException exception) {
@@ -1601,15 +1604,30 @@ public class ClaudeChatService {
             case ClientMessage.Attach attach -> target.equals(attach.sessionId());
             case ClientMessage.SwitchSession select -> target.equals(select.sessionId());
             case ClientMessage.ResumeCurrent resume -> target.equals(resume.sessionId());
-            case ClientMessage.Send send -> send.developerInstructions() == null && send.assistant() == null && send.voice() == null;
+            case ClientMessage.Send send -> allowedSharedSend(target, send);
             case ClientMessage.Steer ignored -> true;
-            case ClientMessage.Queue queue -> queue.developerInstructions() == null;
+            case ClientMessage.Queue queue -> {
+                if (queue.developerInstructions() != null || queue.displayText() != null) yield false;
+                if (queue.attachments() != null && !queue.attachments().isEmpty()) {
+                    attachments.requireSessionReferences(target, queue.attachments().stream()
+                            .map(a -> new AttachmentStorageService.ImageReference(a.id(), a.name(), a.path(), a.mime())).toList());
+                }
+                yield true;
+            }
             case ClientMessage.Decision ignored -> true;
             case ClientMessage.Interrupt ignored -> true;
             default -> false;
         }) return false;
         log.info("[claude-chat] SESSION_FORBIDDEN collaboration session={} command={}", target, message.getClass().getSimpleName());
         events.sendError(ws, 0, "SESSION_FORBIDDEN", "共享链接仅允许操作已授权的会话", false);
+        return true;
+    }
+
+    private boolean allowedSharedSend(String sessionId, ClientMessage.Send send) {
+        if (send.developerInstructions() != null || send.assistant() != null || send.voice() != null) return false;
+        if (send.attachments() != null && !send.attachments().isEmpty()) {
+            attachments.requireSessionReferences(sessionId, imageReferences(send.attachments()));
+        }
         return true;
     }
 
@@ -2893,7 +2911,7 @@ public class ClaudeChatService {
         }
     }
 
-    public void confirmQueueAndContinue(String id) {
+    public void confirmQueueAndContinue(String id, String expectedMessageId) {
         SessionCtx ctx = restoreQueueContext(id);
         if (ctx == null) throw new IllegalArgumentException("会话不存在");
         var expected = queueDelivery.runtime(id).orElseThrow(() -> new IllegalStateException("没有待确认任务"));
@@ -2901,6 +2919,10 @@ public class ClaudeChatService {
                 .orElseThrow(() -> new IllegalStateException("无法确认引擎状态，请恢复连接后再确认"));
         synchronized (ctx) {
             if (!queueDelivery.runtime(id).filter(expected::equals).isPresent()) throw new IllegalStateException("任务状态已变化，请刷新后核对");
+            if (expectedMessageId != null && queuedMessages.list(id).stream().findFirst()
+                    .filter(head -> expectedMessageId.equals(head.id())).isEmpty()) {
+                throw new IllegalStateException("队首消息已变化，请刷新后重新核对");
+            }
             if (ctx.pendingRequest != null || !ctx.backgroundTasks.isEmpty()
                     || snapshot.path("active").asBoolean() || snapshot.path("pendingDecision").asBoolean()
                     || snapshot.path("backgroundTaskCount").asInt() > 0) throw new IllegalStateException("当前任务仍在运行或等待授权，请先处理");
