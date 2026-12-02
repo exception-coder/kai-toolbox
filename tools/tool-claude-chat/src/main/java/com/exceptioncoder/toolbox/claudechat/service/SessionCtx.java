@@ -25,6 +25,8 @@ final class SessionCtx {
     final Deque<ServerMessage> buffer = new ArrayDeque<>();
     volatile String sdkSessionId;
     volatile String predictionSourceTurnId;
+    /** 本轮最近一次有效续问建议，供 WS 断线重连或切回会话时补发给前端。 */
+    volatile ServerMessage latestPrediction;
     /** 会话引擎 claude/codex；start/resume 透传给 sidecar，决定走哪条 agentic loop。 */
     volatile String engine = "claude";
     /** 各引擎各自的 SDK 会话句柄（engine -> sdkSessionId）；切回某引擎时 resume 其原生会话，持久化到 DB engine_sessions(JSON)。 */

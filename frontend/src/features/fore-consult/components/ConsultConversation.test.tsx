@@ -71,7 +71,9 @@ it.each([
   chat.followUpPrediction = { ...chat.followUpPrediction, sessionId: 'dev-1' }
   rerender(<ConsultConversation {...props} compactComposer={phone} phoneLayout={phone} />)
   const input = screen.getByRole('textbox', { name: phone ? '咨询问题描述' : '追问草稿' })
-  expect(screen.getByText('在哪里查询审批记录？')).toBeVisible()
+  if (phone) expect(screen.getByText('在哪里查询审批记录？')).toBeVisible()
+  else expect(input).toHaveAttribute('placeholder', '在哪里查询审批记录？')
+  expect(screen.getByRole('button', { name: '采纳续问建议' })).toBeVisible()
   expect(input).toHaveValue('')
   if (phone) fireEvent.click(screen.getByRole('button', { name: '采纳续问建议' }))
   else fireEvent.keyDown(input, { key: 'Tab' })

@@ -527,6 +527,10 @@ public class ClaudeChatService {
         ensureSessionResumable(ctx); // sidecar 也断了的话借浏览器重连顺带恢复
         // 回推一次会话状态：让重连端按 status 同步 running，纠正「result 已被缓冲淘汰 → 永久卡在正在思考」
         events.writeTo(ws, ready(ctx));
+        if (ctx.status == SessionStatus.IDLE && ctx.queueReleaseReady && blankToNull(ctx.apiBaseUrl) == null
+                && ctx.latestPrediction != null) {
+            events.writeTo(ws, ctx.latestPrediction);
+        }
         publishEngineHandoff(ctx);
         pushGatewayModels(ctx); // 网关会话重连：重发网关模型目录
         log.info("[claude-chat] attach 会话 {} from seq>{}, replay={}",
@@ -2334,7 +2338,10 @@ public class ClaudeChatService {
                     seq -> new ServerMessage.UserMessage(seq, node.path("uuid").asText("")));
             case "forkAnchor" -> {
                 String anchor = node.path("anchor").asText("");
-                if ("codex".equals(ctx.engine) || "claude".equals(ctx.engine)) ctx.predictionSourceTurnId = anchor;
+                if ("codex".equals(ctx.engine) || "claude".equals(ctx.engine)) {
+                    ctx.predictionSourceTurnId = anchor;
+                    ctx.latestPrediction = null;
+                }
                 events.sendToBrowser(ctx, seq -> new ServerMessage.ForkAnchor(seq, anchor));
             }
             case "codexPrediction", "claudePrediction" -> {
@@ -2346,10 +2353,13 @@ public class ClaudeChatService {
                         && ctx.queueReleaseReady
                         && threadId.equals(ctx.sdkSessionId) && sourceTurnId.equals(ctx.predictionSourceTurnId)
                         && !text.isBlank() && text.length() <= 1_000) {
-                    events.sendToBrowser(ctx, seq -> claude
-                            ? new ServerMessage.ClaudePrediction(seq, ctx.sessionId, threadId, sourceTurnId, text)
-                            : new ServerMessage.CodexPrediction(
-                            seq, ctx.sessionId, threadId, sourceTurnId, text));
+                    events.sendToBrowser(ctx, seq -> {
+                        ServerMessage prediction = claude
+                                ? new ServerMessage.ClaudePrediction(seq, ctx.sessionId, threadId, sourceTurnId, text)
+                                : new ServerMessage.CodexPrediction(seq, ctx.sessionId, threadId, sourceTurnId, text);
+                        ctx.latestPrediction = prediction;
+                        return prediction;
+                    });
                 }
             }
             case "forked" -> onForked(ctx, node);

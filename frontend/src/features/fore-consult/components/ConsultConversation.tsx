@@ -708,7 +708,6 @@ export function ConsultConversation({
               </button>
               <ComposerTextarea
                 ref={textRef}
-                compact
                 disabled={draftLocked}
                 suggestion={suggestion}
                 onAcceptSuggestion={value => { acceptSuggestion(value); textRef.current?.focus() }}
