@@ -10,19 +10,20 @@ describe('native voice media lifecycle', () => {
     expect(voiceErrorMessage(new DOMException('denied', 'NotAllowedError'))).toContain('麦克风权限')
   })
 
-  it('explains upstream Codex voice 404 without exposing request details', () => {
+  it('explains upstream voice 404 without exposing request details or engine names', () => {
     const message = voiceErrorMessage(new Error('unexpected status 404 Not Found: {"detail":"Not Found"}, url: https://chatgpt.com/backend-api/codex/realtime/calls?intent=quicksilver&architecture=avas, request id: example'))
-    expect(message).toContain('上游返回 404')
+    expect(message).toContain('实时语音服务当前暂不可用')
     expect(message).toContain('继续使用文字')
+    expect(message).not.toContain('Codex')
     expect(message).not.toContain('https://')
     expect(message).not.toContain('request id')
   })
 
   it('explains a native writer conflict without suggesting text bypasses the same lock', () => {
     const message = voiceErrorMessage(new Error('thread native-thread-id already has an active writer'))
-    expect(message).toContain('原生会话被占用')
-    expect(message).toContain('VS Code')
+    expect(message).toContain('占用')
     expect(message).toContain('释放')
+    expect(message).not.toContain('Codex')
     expect(message).not.toContain('native-thread-id')
     expect(message).not.toContain('继续使用文字')
     expect(voiceErrorRetryHint(message, false)).toBe('。')

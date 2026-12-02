@@ -28,11 +28,11 @@ export function voiceAvailability(): string | null {
 
 export function voiceErrorMessage(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error)
-  if (/already has an active writer|thread-store conflict:[^\n]*\bactive writer\b|Codex 原生会话被占用/i.test(message)) {
-    return 'Codex 原生会话被占用，请先在持有该会话的 VS Code、Codex 桌面或 Forge 语音连接中释放占用，再重试；仅停止生成可能不会立即释放连接'
+  if (/already has an active writer|thread-store conflict:[^\n]*\bactive writer\b|原生会话被占用/i.test(message)) {
+    return '当前会话被其他语音连接或窗口占用，请先释放占用后再重试；仅停止生成可能不会立即释放连接'
   }
   if (/404\s+Not Found/i.test(message) && /chatgpt\.com\/backend-api\/codex\/realtime\/calls/i.test(message)) {
-    return 'Codex 原生语音服务当前未开放或不可用（上游返回 404），当前会话仍可继续使用文字'
+    return '实时语音服务当前暂不可用，当前会话仍可继续使用文字'
   }
   if (error instanceof DOMException) {
     if (error.name === 'NotAllowedError') return '麦克风权限被拒绝，请在浏览器网站设置中允许后重试'
@@ -43,7 +43,7 @@ export function voiceErrorMessage(error: unknown): string {
 }
 
 export function voiceErrorRetryHint(message: string, recoverable: boolean): string {
-  if (message.includes('上游返回 404') || message.includes('Codex 原生会话被占用')) return '。'
+  if (message.includes('实时语音服务当前暂不可用') || message.includes('上游返回 404') || message.includes('占用')) return '。'
   return `。可重新点击“${recoverable ? '恢复语音' : '语音对话'}”，或继续使用文字。`
 }
 

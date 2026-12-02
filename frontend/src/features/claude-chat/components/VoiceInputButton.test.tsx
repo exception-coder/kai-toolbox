@@ -50,7 +50,7 @@ it('dictates a new consultation draft without a session or a Whisper service', a
   vi.mocked(sttAvailable).mockResolvedValue(false)
   const onText = vi.fn()
   const page = render(<VoiceInputButton scope="consultation" onText={onText} />)
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Codex 听写' })).toBeEnabled())
+  await waitFor(() => expect(screen.getByRole('button', { name: '语音输入' })).toBeEnabled())
   expect(codexDictationAvailable).toHaveBeenCalledWith({ consultationSessionId: undefined }, expect.any(AbortSignal))
   voice.recording = true
   voice.stop.mockResolvedValue(new Blob())
@@ -65,7 +65,7 @@ it('uses native Codex dictation and only returns draft text once after duplicate
   vi.mocked(sttAvailable).mockResolvedValue(false)
   const onText = vi.fn()
   const page = render(<VoiceInputButton codexSessionId="original-session" onText={onText} />)
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Codex 听写' })).toBeEnabled())
+  await waitFor(() => expect(screen.getByRole('button', { name: '语音输入' })).toBeEnabled())
   expect(codexDictationAvailable).toHaveBeenCalledWith('original-session', expect.any(AbortSignal))
   expect(sttAvailable).not.toHaveBeenCalled()
   voice.recording = true
@@ -82,7 +82,7 @@ it('uses native Codex dictation and only returns draft text once after duplicate
 it('never falls back to Whisper before the Codex session has connected', async () => {
   render(<VoiceInputButton codexSessionId="" onText={vi.fn()} />)
   fireEvent.click(await screen.findByRole('button', { name: '语音输入状态与恢复' }))
-  expect(screen.getByRole('status')).toHaveTextContent('请先连接 Codex 会话后使用听写')
+  expect(screen.getByRole('status')).toHaveTextContent('请先连接会话后使用语音输入')
   expect(transcribe).not.toHaveBeenCalled()
   expect(codexDictationAvailable).not.toHaveBeenCalled()
 })
@@ -95,8 +95,8 @@ it('explains an unloaded backend on touch and retries without recording or falli
   expect(screen.getByRole('status')).toHaveTextContent('请更新后端服务')
   expect(voice.start).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: '重新检查语音服务' }))
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Codex 听写' })).toBeEnabled())
-  fireEvent.click(screen.getByRole('button', { name: 'Codex 听写' }))
+  await waitFor(() => expect(screen.getByRole('button', { name: '语音输入' })).toBeEnabled())
+  fireEvent.click(screen.getByRole('button', { name: '语音输入' }))
   expect(voice.start).toHaveBeenCalledOnce()
   expect(transcribe).not.toHaveBeenCalled()
   expect(onText).not.toHaveBeenCalled()

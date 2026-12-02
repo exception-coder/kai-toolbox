@@ -45,7 +45,7 @@ export function VoiceInputButton({ onText, disabled, className, idleTarget, onId
     const request = scope === 'consultation' && codexSessionId !== ''
       ? codexDictationAvailable({ consultationSessionId: codexSessionId }, controller.signal)
       : native ? (codexSessionId ? codexDictationAvailable(codexSessionId, controller.signal)
-        : Promise.resolve({ available: false, message: '请先连接 Codex 会话后使用听写' }))
+        : Promise.resolve({ available: false, message: '请先连接会话后使用语音输入' }))
       : sttAvailable(scope).then(value => ({ available: value, message: undefined }))
     request.then(value => {
       if (!controller.signal.aborted) {
@@ -147,9 +147,9 @@ export function VoiceInputButton({ onText, disabled, className, idleTarget, onId
   const off = !rec.supported || available === false
   const title = !rec.supported ? (window.isSecureContext ? '当前浏览器不支持录音' : '请使用 HTTPS 或 localhost 后使用语音输入')
     : available === null ? '正在检查语音服务…'
-    : available === false ? (native ? availabilityError || 'Codex 听写暂不可用，请检查当前账号' : 'faster-whisper 服务未启动，语音输入不可用')
+    : available === false ? (native ? availabilityError || '语音输入暂不可用，请检查当前账号' : '语音服务未启动，语音输入暂不可用')
     : err ? err
-    : native ? 'Codex 听写' : '语音输入'
+    : '语音输入'
   const recoverable = (off || recoveryOpen) && !disabled
 
   const button = (

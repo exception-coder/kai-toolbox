@@ -1858,7 +1858,7 @@ export function ForeConsultPage() {
           </div>
         ) : projects.length === 0 ? (
           <div className="flex h-full items-center justify-center text-sm text-slate-500">
-            未扫描到业务系统（检查 claude-chat 工作区配置）
+            未扫描到业务系统（请检查工作区配置）
           </div>
         ) : visibleProjects.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 text-sm text-slate-400">
