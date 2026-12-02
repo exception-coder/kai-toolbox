@@ -189,7 +189,8 @@ async function readIsolatedPrediction(
   const { child } = auxiliary
   const lifetime = observeCodexProcess(child)
   const lines = createInterface({ input: child.stdout })
-  const pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>()
+  const pending = new Map<number, { method: string; resolve: (value: unknown) => void; reject: (error: Error) => void }>()
+  let failedRpc: { method: string; code?: number } | undefined
   let nextId = 0
   let settled = false
   let predictionRequested = false
@@ -208,7 +209,7 @@ async function readIsolatedPrediction(
     if (settled || signal.aborted) return Promise.reject(new Error('Prediction cancelled'))
     const id = ++nextId
     return new Promise((resolveRequest, reject) => {
-      pending.set(id, { resolve: resolveRequest, reject })
+      pending.set(id, { method, resolve: resolveRequest, reject })
       send({ id, method, params })
     })
   }
@@ -231,7 +232,11 @@ async function readIsolatedPrediction(
       const item = pending.get(event.id)
       if (!item) return
       pending.delete(event.id)
-      if (event.error) item.reject(new Error('Prediction RPC unavailable'))
+      if (event.error) {
+        const code = (event.error as { code?: unknown }).code
+        failedRpc = { method: item.method, code: typeof code === 'number' ? code : undefined }
+        item.reject(new Error('Prediction RPC unavailable'))
+      }
       else item.resolve(event.result)
     } else if (event.method === 'thread/prediction/updated' && predictionRequested) {
       const result = parseCodexPrediction((event.params ?? {}) as Record<string, unknown>, options.threadId, options.sourceTurnId)
@@ -245,16 +250,14 @@ async function readIsolatedPrediction(
     if (settled) return null
     send({ method: 'initialized', params: {} })
     const config = { ...options.config }
-    const servers = new Set(configuredMcpServerNames(options.codexHome))
-    const sessionServers = config.mcp_servers && typeof config.mcp_servers === 'object'
-      ? config.mcp_servers as Record<string, unknown> : {}
-    for (const server of Object.keys(sessionServers)) servers.add(server)
+    // Drop per-turn tool definitions. A disabled entry still needs a valid transport in Codex.
+    delete config.mcp_servers
     for (const key of Object.keys(config)) {
-      const server = /^mcp_servers\.([^.]+)\./.exec(key)?.[1]
-      if (server) servers.add(server)
+      if (key.startsWith('mcp_servers.')) delete config[key]
     }
-    for (const server of servers) config[`mcp_servers.${server}.enabled`] = false
-    config.mcp_servers = Object.fromEntries([...servers].map(server => [server, { enabled: false }]))
+    for (const server of configuredMcpServerNames(options.codexHome)) {
+      config[`mcp_servers.${server}.enabled`] = false
+    }
     const transport = await prepareCodexTransport({ ...options, config, input: [] },
       async (method, params) => (await request(method, params) ?? {}) as Record<string, unknown>)
     if (settled || signal.aborted) return null
@@ -272,7 +275,7 @@ async function readIsolatedPrediction(
     return await prediction
   } catch {
     if (!signal.aborted && !predictionText) console.info(JSON.stringify({ event: 'codex_prediction_unavailable',
-      sessionId: options.sessionId, protocol: options.sample ? 'thread/sample' : 'thread/prediction/request' }))
+      sessionId: options.sessionId, protocol: options.sample ? 'thread/sample' : 'thread/prediction/request', rpc: failedRpc }))
     return predictionText
   } finally {
     finish()

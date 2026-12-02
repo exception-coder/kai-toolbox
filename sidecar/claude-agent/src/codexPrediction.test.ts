@@ -131,9 +131,9 @@ test('accepts a notification before acknowledgement and disables session MCP ove
     if (message.id == null) return
     if (message.method === 'thread/resume') {
       const config = (message.params as Record<string, unknown>).config as Record<string, unknown>
-      assert.deepEqual(config.mcp_servers, { nested: { enabled: false }, flat: { enabled: false } })
-      assert.equal(config['mcp_servers.flat.enabled'], false)
-      assert.equal(config['mcp_servers.nested.enabled'], false)
+      assert.equal(config.mcp_servers, undefined)
+      assert.equal(config['mcp_servers.flat.command'], undefined)
+      assert.equal(config['mcp_servers.nested.enabled'], undefined)
     }
     if (message.method === 'thread/prediction/request') {
       send({ method: 'thread/prediction/updated', params: { threadId: 'native-thread', sourceTurnId: 'turn-one',
