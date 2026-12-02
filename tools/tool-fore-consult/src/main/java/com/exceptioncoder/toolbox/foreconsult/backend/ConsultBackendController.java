@@ -52,6 +52,14 @@ public class ConsultBackendController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(auth.token(basic, grantType));
     }
 
+    @PostMapping("/external-sessions/{externalUserId}/start")
+    public ResponseEntity<ConsultAnalysisService.SessionSwitch> startExternalSession(HttpServletRequest request,
+            @PathVariable String externalUserId, @RequestHeader("Idempotency-Key") String requestId) {
+        var client = auth.authenticate(request.getHeader("Authorization"), Operation.SESSION_START);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(analysis.startExternalSession(client, externalUserId, requestId));
+    }
+
     @PostMapping(value = "/analysis-tasks", consumes = "application/json")
     public ResponseEntity<ConsultAnalysisService.TaskView> submit(HttpServletRequest request) throws IOException {
         var client = auth.authenticate(request.getHeader("Authorization"), Operation.ANALYSIS_SUBMIT);

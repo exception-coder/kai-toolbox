@@ -21,10 +21,12 @@ public class ConsultBackendStore {
 
     public ExternalSession externalSession(Client client, ConsultAnalysisInput input, String codexHome, String model,
             String scope, boolean upgradeLegacyScope) {
+        String userKey = externalSessionKey(client.id(), client.tenantId(), input.externalUserId());
+        String sessionId = userKey.startsWith("@") ? userKey.substring(1) : java.util.UUID.randomUUID().toString();
         String title = input.externalUserId() + "-实施答疑";
         jdbc.update("INSERT INTO consult_external_session (session_id, client_id, tenant_id, external_user_id, title, codex_home, model, project_ids, created_at) "
                         + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (client_id, tenant_id, external_user_id) DO NOTHING",
-                java.util.UUID.randomUUID().toString(), client.id(), client.tenantId(), input.externalUserId(),
+                sessionId, client.id(), client.tenantId(), userKey,
                 title, codexHome, model, scope, System.currentTimeMillis());
         var session = findExternalSession(client.id(), client.tenantId(), input.externalUserId()).orElseThrow();
         if (upgradeLegacyScope && !scope.equals(session.projects()) && client.projects().equals(session.projects())) {
@@ -39,11 +41,39 @@ public class ConsultBackendStore {
     }
 
     public Optional<ExternalSession> findExternalSession(String clientId, String tenantId, String userId) {
+        return querySession("client_id = ? AND tenant_id = ? AND external_user_id = ?",
+                clientId, tenantId, externalSessionKey(clientId, tenantId, userId));
+    }
+
+    public Optional<ExternalSession> findOccupiedExternalSession(String clientId, String taskId) {
+        return querySession("client_id = ? AND active_task_id = ?", clientId, taskId);
+    }
+
+    private Optional<ExternalSession> querySession(String where, Object... args) {
         return jdbc.query("SELECT session_id, title, codex_home, model, project_ids, thread_id, active_task_id FROM consult_external_session "
-                        + "WHERE client_id = ? AND tenant_id = ? AND external_user_id = ?",
+                        + "WHERE " + where,
                 (r, n) -> new ExternalSession(r.getString("session_id"), r.getString("title"), r.getString("codex_home"),
                         r.getString("model"), r.getString("project_ids"), r.getString("thread_id"), r.getString("active_task_id")),
-                clientId, tenantId, userId).stream().findFirst();
+                args).stream().findFirst();
+    }
+
+    // Reserve an internal key outside the caller identifier alphabet so legacy sessions remain addressable.
+    private String externalSessionKey(String clientId, String tenantId, String userId) {
+        return jdbc.query("SELECT session_id FROM consult_external_session_switch WHERE client_id = ? AND tenant_id = ? "
+                        + "AND external_user_id = ? ORDER BY sequence_id DESC LIMIT 1",
+                (r, n) -> "@" + r.getString(1), clientId, tenantId, userId).stream().findFirst().orElse(userId);
+    }
+
+    public Optional<String> externalSessionSwitch(String clientId, String userId, String requestId) {
+        return jdbc.query("SELECT session_id FROM consult_external_session_switch WHERE client_id = ? AND external_user_id = ? AND request_id = ?",
+                (r, n) -> r.getString(1), clientId, userId, requestId).stream().findFirst();
+    }
+
+    public String createExternalSessionSwitch(Client client, String userId, String requestId) {
+        jdbc.update("INSERT INTO consult_external_session_switch (client_id, tenant_id, external_user_id, request_id, session_id) "
+                        + "VALUES (?, ?, ?, ?, ?) ON CONFLICT (client_id, external_user_id, request_id) DO NOTHING",
+                client.id(), client.tenantId(), userId, requestId, java.util.UUID.randomUUID().toString());
+        return externalSessionSwitch(client.id(), userId, requestId).orElseThrow();
     }
 
     public void acquireExternalSession(ExternalSession session, String taskId) {
@@ -74,10 +104,14 @@ public class ConsultBackendStore {
     }
 
     public boolean externalUserPending(String clientId, ConsultAnalysisInput input) {
+        return externalUserPending(clientId, input.tenantId(), input.externalUserId());
+    }
+
+    public boolean externalUserPending(String clientId, String tenantId, String userId) {
         return jdbc.queryForObject("SELECT COUNT(*) FROM consult_analysis_task WHERE client_id = ? "
                         + "AND status IN ('QUEUED', 'RUNNING', 'CANCEL_REQUESTED') "
                         + "AND json_extract(input_json, '$.tenantId') = ? AND json_extract(input_json, '$.externalUserId') = ?",
-                Integer.class, clientId, input.tenantId(), input.externalUserId()) > 0;
+                Integer.class, clientId, tenantId, userId) > 0;
     }
 
     public ConsultBackendStore(JdbcTemplate jdbc) { this.jdbc = jdbc; }

@@ -72,3 +72,11 @@ FORGE_FLEX 的 `businessInstructions` 仍只用于本次业务表达与 `busines
 统计分别展示新增问题数、追问数、未解决问题数，不能把每条 IM 消息计为一个问题。知识库条目应经过事实与适用范围复核，避免将模型猜测或已失败方案沉淀为标准答案。
 
 本次不安装 Forge 每日调度任务、不发送 IM 消息、不自动发布知识库。接入方保留这些业务数据和执行职责。
+
+## 手动开启新会话
+
+使用同一 ITCS 应用 Bearer 调用 `POST /api/fore-consult/v1/external-sessions/{externalUserId}/start`。无需请求体。每次手动操作生成并保存一个独立的 `Idempotency-Key`（建议 UUID）。200 返回 `{"sessionId":"新会话 ID"}`。如果调用超时，用原切换键重试，返回该次切换回执。每次有意再次切换时使用新键。
+
+当前用户有排队、运行或取消中的任务时，Forge 返回 `409 EXTERNAL_SESSION_BUSY`，完成后再试。如果旧任务已失败且仍占用旧会话，可手动切换，让后续新消息进入新会话。旧占用仍由原任务的恢复流程核对。
+
+切换后用原 `externalUserId` 提交下一条新消息。该轮创建全新的原生线程，结果的 `session.id` 对应该次选中的会话。旧任务继续按原任务 ID 或原请求号查询。日常发送和查询沿用当前 SDK，ITCS 通过 HTTP 调用这个手动切换接口。

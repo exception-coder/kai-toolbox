@@ -178,8 +178,7 @@ public class ConsultAnalysisService {
         if (!"FAILED".equals(task.status()) || !"EXTERNAL_SESSION_UNCERTAIN".equals(task.errorCode()) || running.containsKey(taskId)) {
             throw new ConsultBackendException(409, "EXTERNAL_SESSION_RECOVERY_CONFLICT", "任务状态不允许释放会话", false);
         }
-        var input = parse(task.input());
-        var session = store.findExternalSession(clientId, input.tenantId(), input.externalUserId())
+        var session = store.findOccupiedExternalSession(clientId, taskId)
                 .filter(value -> taskId.equals(value.activeTaskId()) && threadId.equals(value.threadId()))
                 .orElseThrow(() -> new ConsultBackendException(409, "EXTERNAL_SESSION_RECOVERY_CONFLICT", "线程或占用任务已变化", false));
         if (!store.releaseStoppedExternalSession(session.id(), taskId)) {
@@ -187,6 +186,19 @@ public class ConsultAnalysisService {
         }
         LOG.info("Consult external session manually reconciled task={} thread={} operator={} outcome={} evidenceRef={}",
                 taskId, threadId, actor, outcome, evidenceRef);
+    }
+
+    public record SessionSwitch(String sessionId) {}
+
+    public synchronized SessionSwitch startExternalSession(ConsultBackendStore.Client client, String userId, String requestId) {
+        ConsultBackendAuth.identifier(userId, "externalUserId");
+        ConsultBackendAuth.identifier(requestId, "requestId");
+        var existing = store.externalSessionSwitch(client.id(), userId, requestId);
+        if (existing.isPresent()) return new SessionSwitch(existing.get());
+        if (store.externalUserPending(client.id(), client.tenantId(), userId)) {
+            throw new ConsultBackendException(409, "EXTERNAL_SESSION_BUSY", "该用户已有进行中任务，请先查询原任务", true);
+        }
+        return new SessionSwitch(store.createExternalSessionSwitch(client, userId, requestId));
     }
 
     public synchronized TaskView submit(ConsultBackendStore.Client client, String raw) {

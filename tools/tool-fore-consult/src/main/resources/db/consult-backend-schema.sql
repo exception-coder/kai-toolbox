@@ -71,3 +71,14 @@ CREATE TABLE IF NOT EXISTS consult_external_session (
     created_at INTEGER NOT NULL,
     UNIQUE (client_id, tenant_id, external_user_id)
 );
+
+CREATE TABLE IF NOT EXISTS consult_external_session_switch (
+    sequence_id INTEGER PRIMARY KEY,
+    client_id TEXT NOT NULL,
+    tenant_id TEXT NOT NULL,
+    external_user_id TEXT NOT NULL,
+    request_id TEXT NOT NULL,
+    session_id TEXT NOT NULL UNIQUE,
+    UNIQUE (client_id, external_user_id, request_id),
+    FOREIGN KEY (client_id) REFERENCES consult_service_client(client_id)
+);

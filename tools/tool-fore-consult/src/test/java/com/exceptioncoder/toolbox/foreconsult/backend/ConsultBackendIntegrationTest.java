@@ -254,6 +254,27 @@ class ConsultBackendIntegrationTest {
         var a = store.externalSession(anotherClient, input, "account", "model");
         var b = store.externalSession(anotherTenant, input, "account", "model");
         assertThat(a.id()).isNotEqualTo(b.id()).isNotEqualTo(conversations.getFirst().id());
+        var switched = service.startExternalSession(principal, "user-a", "switch-001");
+        assertThat(switched.sessionId()).isNotEqualTo(conversations.getFirst().id());
+        var start = "/api/fore-consult/v1/external-sessions/user-a/start";
+        mvc.perform(post(start).header("Idempotency-Key", "switch-001")).andExpect(status().isUnauthorized());
+        mvc.perform(post(start).header("Idempotency-Key", "switch-001").header("Authorization", "Bearer " + token()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.sessionId").value(switched.sessionId()));
+        assertThat(service.startExternalSession(principal, "user-a", "switch-001")).isEqualTo(switched);
+        var next = service.submit(principal, externalInput("external-after-switch", "user-a"));
+        assertThatThrownBy(() -> service.startExternalSession(principal, "user-a", "switch-002"))
+                .isInstanceOfSatisfying(ConsultBackendException.class,
+                        error -> assertThat(error.code()).isEqualTo("EXTERNAL_SESSION_BUSY"));
+        service.tick(); awaitTerminal(next.taskId());
+        assertThat(conversations.get(3).id()).isEqualTo(switched.sessionId());
+        assertThat(conversations.get(3).threadId()).isNull();
+        assertThat(service.get(principal, first.taskId()).result().path("session").path("id").asText())
+                .isEqualTo(conversations.getFirst().id());
+        assertThat(store.findExternalSession(principal.id(), principal.tenantId(), "user-b").orElseThrow().id())
+                .isEqualTo(conversations.get(2).id());
+        var further = service.startExternalSession(principal, "user-a", "switch-002");
+        assertThat(service.startExternalSession(principal, "user-a", "switch-001")).isEqualTo(switched);
+        assertThat(service.startExternalSession(principal, "user-a", "switch-002")).isEqualTo(further);
     }
 
     @Test void externalRequestsKeepIdempotencyRejectOverlapAndDoNotReplayUnknownTurns() throws Exception {
