@@ -22,6 +22,28 @@ class ConsultRuntimeRepositoryTest {
     }
 
     @Test
+    void restoresImagesOnTheirOwnQuestionsEvenWhenReferencesAreOnAnotherPage() {
+        repository.append("other", "t:user", "user", "other", true);
+        repository.append("other", "t:attachments", "reference", "[{\"name\":\"private.png\",\"path\":\"private\"}]", true);
+        repository.append("s", "t:user", "user", "看两张图", true);
+        repository.append("s", "t:attachments", "reference",
+                "[{\"id\":\"a\",\"name\":\"image.png\",\"path\":\"first\",\"mime\":\"image/png\"},"
+                        + "{\"name\":\"image.png\",\"path\":\"second\"}]", true);
+        int referenceSeq = repository.messages("s", null, 1).nextBefore();
+        var question = repository.messages("s", referenceSeq, 1).items().getFirst();
+        assertThat(question.text()).isEqualTo("看两张图");
+        assertThat(question.attachments()).extracting(ChatMessageView.AttachmentRef::path).containsExactly("first", "second");
+
+        repository.importMessage("s", ChatMessageView.user("saved:q:0", "旧问题", 5L));
+        repository.append("s", "saved:files:0", "reference", "[{\"name\":\"old.jpg\",\"path\":\"old\"}]", true);
+        repository.importMessage("s", ChatMessageView.user("saved:q:1", "纯文字", 6L));
+        repository.append("s", "saved:files:1", "reference", "unknown.png", true);
+        var questions = repository.messages("s", null, 30).items().stream().filter(m -> "user".equals(m.kind())).toList();
+        assertThat(questions.get(1).attachments()).extracting(ChatMessageView.AttachmentRef::path).containsExactly("old");
+        assertThat(questions.get(2).attachments()).isEmpty();
+    }
+
+    @Test
     void longSqlAndSupplementaryUnicodeRoundTripThroughBoundedPaging() {
         String sql = "SELECT '最新修正😀' AS 业务规则\n" + "x".repeat(71000) + "; -- 有效SQL末尾";
         repository.append("s", "sql", "assistant", sql, true);

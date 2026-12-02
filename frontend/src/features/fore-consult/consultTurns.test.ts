@@ -5,6 +5,15 @@ import { parseConsultAnswer } from './consultAnswer'
 const recognition = '\n<<<CONSULT_RECOGNITION>>>\n{"recognitionStatus":"PARTIAL","moduleNames":["销售"],"evidence":["RUNTIME_DATA"]}\n<<<END_CONSULT_RECOGNITION>>>'
 
 describe('咨询轮次归档', () => {
+  it('保留每轮上传的原始路径并兼容旧版已鉴权附件地址', () => {
+    const legacy = '/api/claude-chat/attachments/file?path=private%2F1.png&access_token=expired'
+    const turns = extractTurns([
+      { kind: 'user', id: 'older', text: '第一张', attachments: [{ name: 'image.png', url: legacy }] },
+      { kind: 'user', id: 'next', text: '第二张', attachments: [{ name: 'image.png', path: 'private/2.png', url: 'blob:expired' }] },
+    ])
+    expect(turns.map(turn => turn.attachments?.[0].path)).toEqual(['private/1.png', 'private/2.png'])
+    expect(JSON.stringify(turns)).not.toMatch(/access_token|blob:/)
+  })
   it('移除浏览器回执标记，保留失败说明和 Markdown 中引用的原文', () => {
     const marker = '::browser-complete{title="Could not access browser"}'
     const quoted = ['示例：', '```text', marker, '```'].join('\n')
@@ -17,7 +26,7 @@ describe('咨询轮次归档', () => {
       { kind: 'user', id: 'u', text: '什么情况', ts: 1794477428094 },
       { kind: 'assistant', id: 'a1', text: '差额正好是税费，我继续核对。' },
       { kind: 'assistant', id: 'a2', text: '单头金额与明细不一致，尚未修改。' + recognition },
-    ], new Map())
+    ])
     expect(turns).toHaveLength(1)
     expect(turns[0]).toMatchObject({ createdAt: 1794477428094,
       answer: '单头金额与明细不一致，尚未修改。', recognitionStatus: 'PARTIAL',
@@ -38,7 +47,7 @@ describe('咨询轮次归档', () => {
       { kind: 'user', id: 'u1', text: '问题一', ts: 100 },
       { kind: 'assistant', id: 'a1', text: '答案一' + recognition },
       { kind: 'user', id: 'u2', text: '问题二', ts: 200 },
-    ], new Map())
+    ])
     expect(turns.map(t => [t.createdAt, t.answer])).toEqual([[100, '答案一'], [200, '']])
   })
 })

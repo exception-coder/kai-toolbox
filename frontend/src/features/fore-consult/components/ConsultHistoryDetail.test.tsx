@@ -74,6 +74,43 @@ it('automatically resumes once a zero-turn record receives its original runtime 
   expect(screen.queryByText('正在连接原会话…')).not.toBeInTheDocument()
 })
 
+it.each([false, true])('restores exact image references from older snapshots (has structured turns=%s)', async hasTurns => {
+  const question = '请看截图'
+  calls.detail.mockResolvedValue({ ...pending, archiveStatus: 'SUCCESS',
+    turns: hasTurns ? [{ turnIndex: 1, question, answer: '原回答', attachments: [] }] : [],
+    rawReferenceJson: JSON.stringify([
+      { id: 'consult:40', kind: 'user', text: question },
+      { id: 'consult:41', kind: 'tool', toolName: '历史文件引用', output: JSON.stringify([
+        { name: '同名.png', path: 'first/image.png', mime: 'image/png' },
+        { name: '同名.png', path: 'second/image.png', mime: 'image/png' },
+      ]) },
+      { kind: 'assistant', id: 'a1', text: '原回答' },
+    ]),
+  })
+  await mount()
+  expect(screen.getAllByAltText('同名.png').map(image => image.getAttribute('src'))).toEqual([
+    '/api/claude-chat/attachments/file?path=first%2Fimage.png', '/api/claude-chat/attachments/file?path=second%2Fimage.png',
+  ])
+})
+
+it('keeps lost-image labels and does not borrow an image from a repeated question', async () => {
+  calls.detail.mockResolvedValue({ ...pending, archiveStatus: 'SUCCESS',
+    turns: [
+      { turnIndex: 1, question: '同一问题', answer: '第一轮', createdAt: 100, attachments: [] },
+      { turnIndex: 2, question: '后续问题', answer: '第二轮', createdAt: 300, attachments: [] },
+    ],
+    rawReferenceJson: JSON.stringify([
+      null, { kind: 'assistant' },
+      { kind: 'user', id: 'u1', text: '同一问题', ts: 200, attachments: [{ name: 'wrong.png', path: '/different-file' }] },
+      { kind: 'user', id: 'u2', text: '后续问题', ts: 300, attachments: [{ name: 'lost.png', url: 'blob:old' }] },
+    ]),
+  })
+  await mount()
+  expect(screen.getByText('第一轮')).toBeVisible()
+  expect(screen.queryByAltText('wrong.png')).not.toBeInTheDocument()
+  expect(screen.getByText('lost.png · 原图引用缺失')).toBeVisible()
+})
+
 
 it('keeps saved content readable when a later connection check fails', async () => {
   calls.detail.mockResolvedValue({ ...pending, rawReferenceJson: JSON.stringify([

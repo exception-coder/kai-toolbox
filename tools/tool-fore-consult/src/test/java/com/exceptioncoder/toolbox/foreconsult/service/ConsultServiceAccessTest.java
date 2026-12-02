@@ -5,6 +5,7 @@ import com.exceptioncoder.toolbox.common.auth.web.AuthPrincipal;
 import com.exceptioncoder.toolbox.foreconsult.api.dto.ArchiveRequest;
 import com.exceptioncoder.toolbox.foreconsult.api.dto.StartSessionRequest;
 import com.exceptioncoder.toolbox.foreconsult.domain.ConsultSession;
+import com.exceptioncoder.toolbox.foreconsult.domain.ConsultTurn;
 import com.exceptioncoder.toolbox.foreconsult.repository.ConsultFeedbackRepository;
 import com.exceptioncoder.toolbox.foreconsult.repository.ConsultSessionRepository;
 import com.exceptioncoder.toolbox.foreconsult.repository.ConsultTurnExtractionRepository;
@@ -268,6 +269,32 @@ class ConsultServiceAccessTest {
         assertThat(saved.getAllValues().get(0).getCreatedAt()).isEqualTo(1794477428094L);
         assertThat(saved.getAllValues().get(1).getCreatedAt()).isEqualTo(1700000000000L);
         assertThat(saved.getAllValues().get(2).getCreatedAt()).isBetween(before, System.currentTimeMillis());
+    }
+
+    @Test
+    void refreshPreservesOmittedImagesOnlyForTheSameMessage() throws Exception {
+        authenticate(7L, "yuy", "USER");
+        when(sessionRepo.findById("own")).thenReturn(Optional.of(session("own", "7")));
+        String savedImages = """
+                [{"name":"订单.png","path":"/sample/.kai-chat-attachments/dev/receipt.png","mime":"image/png"}]
+                """.strip();
+        var previous = List.of(1, 2, 3, 4).stream()
+                .map(index -> ConsultTurn.builder().turnIndex(index).createdAt(1000L + index)
+                        .question("见图").attachments(savedImages).build()).toList();
+        when(turnRepo.findBySession("own")).thenReturn(previous);
+        var request = new com.fasterxml.jackson.databind.ObjectMapper().readValue("""
+                {"turns":[
+                  {"turnIndex":1,"question":"见图","createdAt":1001},
+                  {"turnIndex":2,"question":"见图","createdAt":2002},
+                  {"turnIndex":3,"question":"另一条","createdAt":1003},
+                  {"turnIndex":4,"question":"见图","createdAt":1004,"attachments":[]}
+                ]}
+                """, ArchiveRequest.class);
+        service.syncTurns("own", request);
+        var saved = ArgumentCaptor.forClass(ConsultTurn.class);
+        verify(turnRepo, org.mockito.Mockito.times(4)).insert(saved.capture());
+        assertThat(saved.getAllValues()).extracting(ConsultTurn::getAttachments)
+                .containsExactly(savedImages, null, null, null);
     }
 
     private static ConsultSession session(String sessionId, String userId) {

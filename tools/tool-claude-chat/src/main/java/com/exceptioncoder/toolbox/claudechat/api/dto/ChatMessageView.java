@@ -1,5 +1,7 @@
 package com.exceptioncoder.toolbox.claudechat.api.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -27,28 +29,36 @@ public record ChatMessageView(
         Long elapsedMs,              // tool：本次调用耗时（ms），可空
         String turnId,               // user：平台稳定轮次 ID
         ReviewIntentView reviewIntent,
-        String engine
+        String engine,
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) List<AttachmentRef> attachments
 ) {
     public ChatMessageView(String id, String kind, String text, String forkAnchor, String toolName, Object input,
                            String output, Boolean isError, String stopReason, Long ts, Map<String, Object> usage,
                            Long latencyMs, Long ttftMs, Long elapsedMs, String turnId, ReviewIntentView reviewIntent) {
         this(id, kind, text, forkAnchor, toolName, input, output, isError, stopReason, ts, usage,
-                latencyMs, ttftMs, elapsedMs, turnId, reviewIntent, null);
+                latencyMs, ttftMs, elapsedMs, turnId, reviewIntent, null, null);
     }
 
     public ChatMessageView inSegment(long segment, String source, String visibleText) {
         return new ChatMessageView("h-segment-" + segment + ":" + id, kind, visibleText, null, toolName, input, output,
-                isError, stopReason, ts, usage, latencyMs, ttftMs, elapsedMs, turnId, reviewIntent, source);
+                isError, stopReason, ts, usage, latencyMs, ttftMs, elapsedMs, turnId, reviewIntent, source, attachments);
     }
 
     public static ChatMessageView historyWarning(long segment, String engine, String text) {
         return new ChatMessageView("h-segment-unavailable:" + segment, "warning", text, null, null, null, null,
-                null, null, null, null, null, null, null, null, null, engine);
+                null, null, null, null, null, null, null, null, null, engine, null);
     }
     public record ReviewIntentView(String intent, String classificationStatus, double confidence,
-                                   String reason, java.util.List<String> signals,
+                                   String reason, List<String> signals,
                                    String extractedTitle, String extractedContent,
                                    String sourceMessageId) {}
+
+    public record AttachmentRef(String name, String path, String mime) {}
+
+    public ChatMessageView withAttachments(List<AttachmentRef> files) {
+        return new ChatMessageView(id, kind, text, forkAnchor, toolName, input, output, isError, stopReason, ts,
+                usage, latencyMs, ttftMs, elapsedMs, turnId, reviewIntent, engine, files);
+    }
 
     public static ChatMessageView user(String id, String text, Long ts) {
         return user(id, text, ts, null);
@@ -90,6 +100,6 @@ public record ChatMessageView(
 
     public ChatMessageView withReviewIntent(ReviewIntentView value) {
         return new ChatMessageView(id, kind, text, forkAnchor, toolName, input, output, isError, stopReason, ts, usage,
-                latencyMs, ttftMs, elapsedMs, turnId, value);
+                latencyMs, ttftMs, elapsedMs, turnId, value, engine, attachments);
     }
 }

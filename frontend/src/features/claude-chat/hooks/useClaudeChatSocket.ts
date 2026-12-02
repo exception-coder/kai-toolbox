@@ -1067,6 +1067,7 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
         setQueued(prev => prev.filter(message => message.id !== msg.messageId))
         const attachments = msg.attachments?.map(attachment => ({
           name: attachment.name,
+          path: attachment.path,
           mime: attachment.mime ?? undefined,
           url: attachment.mime?.startsWith('image/')
             ? `/api/claude-chat/attachments/file?path=${encodeURIComponent(attachment.path)}`
@@ -1791,7 +1792,7 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
     // 服务端用 mime 选择结构化图片输入；url 仍只留本端气泡显示。
     const atts = hasAtt ? attachments!.map(a => ({ name: a.name, path: a.path, mime: a.mime })) : undefined
     // 全部附件都进气泡显示（图片带 url 缩略图，非图片文件显示文件卡片）
-    const disp = hasAtt ? attachments!.map(a => ({ name: a.name, mime: a.mime, url: a.url })) : undefined
+    const disp = hasAtt ? attachments : undefined
     // displayText 只影响本地这条气泡的展示；真正发给 agent 的仍是完整的 t（下面 sendRaw 不变）
     const dt = displayText?.trim()
     setItems(prev => [...prev, { kind: 'user', id: messageId, text: t, displayText: dt && dt !== t ? dt : undefined, ts: Date.now(), attachments: disp && disp.length ? disp : undefined }])

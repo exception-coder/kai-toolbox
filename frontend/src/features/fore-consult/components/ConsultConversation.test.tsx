@@ -5,7 +5,7 @@ import { ConsultConversation, type ConsultConversationDraft } from './ConsultCon
 
 const mocks = vi.hoisted(() => ({ phase: 'running', dispatch: vi.fn(), registerBug: vi.fn() }))
 vi.mock('@/features/claude-chat/public-api', async importOriginal => ({
-  ComposerTextarea: (await importOriginal<typeof import('@/features/claude-chat/public-api')>()).ComposerTextarea,
+  ...await importOriginal<typeof import('@/features/claude-chat/public-api')>(),
   Markdown: ({ text }: { text: string }) => <span>{text}</span>, uploadAttachment: vi.fn(),
 }))
 vi.mock('../api', () => ({
@@ -37,6 +37,24 @@ function setup() {
     onClose: vi.fn(), onArchive: vi.fn(), onStartNew: vi.fn(), archiving: false }
   return { chat, props }
 }
+
+it('opens the authorized original image in a restored consultation', () => {
+  const { chat, props } = setup()
+  const url = '/api/claude-chat/attachments/file?path=one.png'
+  localStorage.setItem('toolbox.auth.token', 'fixture-session')
+  try {
+    chat.items = [{ kind: 'user', id: 'user', text: '请看截图',
+      attachments: [{ name: 'one.png', path: 'one.png', mime: 'image/png', url }] }]
+    render(<ConsultConversation {...props} />)
+    const authorized = url + '&access_token=fixture-session'
+    expect(screen.getByAltText('one.png')).toHaveAttribute('src', authorized)
+    fireEvent.click(screen.getByRole('button', { name: '预览 one.png' }))
+    expect(screen.getByRole('dialog').querySelector('img')).toHaveAttribute('src', authorized)
+    fireEvent.click(screen.getByRole('button', { name: '关闭图片预览' }))
+    fireEvent.error(screen.getByAltText('one.png'))
+    expect(screen.getByText('one.png · 图片暂时无法读取')).toBeVisible()
+  } finally { localStorage.removeItem('toolbox.auth.token') }
+})
 
 it.each([false, true])('uses a native suggestion as an editable consultation draft (phone=%s)', phone => {
   const { props, chat } = setup()

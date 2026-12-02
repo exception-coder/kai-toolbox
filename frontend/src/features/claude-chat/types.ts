@@ -418,9 +418,10 @@ export interface Attachment {
   path: string
 }
 
-/** 用户消息气泡里展示的附件（缩略图）：url 为可显示地址（图片 object/data URL）。 */
+/** path 标识已上传附件；图片 url 可为当前页临时预览或受保护的历史文件端点。 */
 export interface MsgAttachment {
   name: string
+  path?: string
   mime?: string
   url?: string
 }

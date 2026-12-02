@@ -14,6 +14,11 @@ The platform SHALL preserve consultation identity, ownership, saved history and 
 - **WHEN** a consultation switches A to B and later back to A
 - **THEN** A receives the intervening persisted context without restoring an outdated native thread or losing the B segment
 
+#### Scenario: Reopening questions with uploaded screenshots
+- **WHEN** the owner refreshes an active consultation or opens an archive containing an uploaded image
+- **THEN** the original question shows its thumbnail and opens its full image through the existing authorized session file endpoint
+- **AND** separate turns with identically named images keep their own references. A refresh that omits attachment metadata preserves the reference when the original turn is identifiable. An unavailable reference must never resolve to another question's file
+
 ### Requirement: Recoverable and idempotent admission
 The platform SHALL serialize account handoff and persist request identity and execution state. It SHALL NOT replay an ambiguously sent question, silently fall back to an old account, or allow an archived or unauthorized consultation to execute.
 

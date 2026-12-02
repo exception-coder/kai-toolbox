@@ -91,8 +91,14 @@ public class ConsultRuntimeRepository implements ConsultationHistoryReader {
 
     public MessagePage messages(String session, Integer before, int limit) {
         var rows = jdbc.query("""
-                SELECT seq, kind, text, payload, created_at FROM claude_consult_history
-                WHERE session_id = ? AND seq < ? ORDER BY seq DESC LIMIT ?
+                SELECT m.seq, m.kind, m.text, m.payload, m.created_at, files.text AS attachment_refs
+                FROM claude_consult_history m
+                LEFT JOIN claude_consult_history files ON m.kind = 'user' AND files.kind = 'reference'
+                  AND files.session_id = m.session_id AND files.entry_key = CASE
+                    WHEN m.entry_key LIKE 'legacy:saved:q:%' THEN 'saved:files:' || substr(m.entry_key, length('legacy:saved:q:') + 1)
+                    WHEN m.entry_key LIKE '%:user' THEN substr(m.entry_key, 1, length(m.entry_key) - length(':user')) || ':attachments'
+                  END
+                WHERE m.session_id = ? AND m.seq < ? ORDER BY m.seq DESC LIMIT ?
                 """, (rs, i) -> {
             long seq = rs.getLong("seq");
             ChatMessageView message;
@@ -106,6 +112,8 @@ public class ConsultRuntimeRepository implements ConsultationHistoryReader {
                         ? ChatMessageView.user("consult:" + seq, rs.getString("text"), rs.getLong("created_at"))
                         : ChatMessageView.assistant("consult:" + seq, rs.getString("text"), rs.getLong("created_at"));
             }
+            String refs = rs.getString("attachment_refs");
+            if (refs != null) message = message.withAttachments(attachmentRefs(refs));
             return new Row((int) seq, message);
         }, session, before == null ? Integer.MAX_VALUE : before, Math.max(1, Math.min(100, limit)));
         Collections.reverse(rows);
@@ -115,6 +123,25 @@ public class ConsultRuntimeRepository implements ConsultationHistoryReader {
     }
 
     private record Row(int seq, ChatMessageView message) { }
+
+    private List<ChatMessageView.AttachmentRef> attachmentRefs(String raw) {
+        var refs = new java.util.ArrayList<ChatMessageView.AttachmentRef>();
+        try {
+            var files = mapper.readTree(raw);
+            if (files != null && files.isArray()) {
+                for (var file : files) {
+                    String name = file.path("name").asText("");
+                    String path = file.path("path").asText("");
+                    if (!name.isBlank() && !path.isBlank()) {
+                        refs.add(new ChatMessageView.AttachmentRef(name, path, file.path("mime").asText(null)));
+                    }
+                }
+            }
+        } catch (com.fasterxml.jackson.core.JsonProcessingException ignored) {
+            // Older references can be plain filenames. They have no usable storage path.
+        }
+        return refs;
+    }
 
     public Optional<Segment> latest(String session) {
         return jdbc.query("SELECT segment_id, codex_home, native_id FROM claude_consult_segment WHERE session_id=? ORDER BY created_at DESC, rowid DESC LIMIT 1",

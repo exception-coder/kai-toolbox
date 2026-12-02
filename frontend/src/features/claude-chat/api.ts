@@ -18,6 +18,8 @@ import type {
 } from '@/components/git/types'
 import type { AutopilotChangeOption, AutopilotDashboard, ChatItem, ClaudeChatSessionView, CloneResult, EngineCatalogView, FileContent, FileEntry, HistorySessionView, KnowledgeEnsureResult, ModelInfo, ModuleResolve, ModuleSyncPreview, ModuleSyncResult, NotifyConfig, OnboardView, PluginStatus, ProjectDependency, ProjectDependencyInput, ServerMessage, SessionAutopilotRun, SessionRuntimeState, SessionSiteConfiguration, SidecarVersion, SuiteStatus, ProjectModules, SelfRepo, TaskspaceView, WorkspaceList } from './types'
 import { normalizeUserMessageForDisplay } from './messageDisplay'
+import { storedMessageAttachment } from './lib/attachmentAccess'
+import type { MsgAttachment } from './types'
 import type { AutopilotBindingCandidate, AutopilotTask } from './types'
 import type { Engine } from './types'
 import { engineName } from './components/chatStatus'
@@ -1209,6 +1211,7 @@ export function clearQueuedMessages(sessionId: string, messageIds?: string[]): P
 
 // ── 历史会话消息分页加载 ──────────────────────────────────────────
 export interface RawHistoryMessage {
+  attachments?: Array<{ name: string; path: string; mime?: string | null }> | null
   turnId?: string | null
   id: string
   kind: string
@@ -1288,9 +1291,6 @@ export async function loadPublicReviewMessages(token: string, before?: number | 
   return { items, nextBefore: page.nextBefore }
 }
 
-/** 图片扩展名列表，用于历史消息附件识别。 */
-const IMAGE_EXTS = /\.(jpg|jpeg|png|gif|webp|bmp|svg|ico)$/i
-
 /**
  * 从用户消息文本中提取附件信息。
  * 后端 ClaudeChatService.appendAttachmentHints() 会在消息末尾追加受控附件头：
@@ -1301,7 +1301,7 @@ const IMAGE_EXTS = /\.(jpg|jpeg|png|gif|webp|bmp|svg|ico)$/i
  */
 function parseAttachmentsFromText(raw: string): {
   displayText: string
-  attachments: Array<{ name: string; mime?: string; url?: string }>
+  attachments: MsgAttachment[]
 } {
   const MARKER_PREFIX = '\n\n[附件] 用户上传了以下文件'
   const idx = raw.indexOf(MARKER_PREFIX)
@@ -1311,7 +1311,7 @@ function parseAttachmentsFromText(raw: string): {
   const headerEnd = raw.indexOf('\n', idx + MARKER_PREFIX.length)
   if (headerEnd === -1) return { displayText, attachments: [] }
   const attSection = raw.slice(headerEnd + 1)
-  const attachments: Array<{ name: string; mime?: string; url?: string }> = []
+  const attachments: MsgAttachment[] = []
 
   for (const line of attSection.split('\n')) {
     // 匹配 "- {name} → {path}"（→ 可能是全角也可能含空格）
@@ -1320,12 +1320,7 @@ function parseAttachmentsFromText(raw: string): {
     const name = match[1].trim()
     const path = match[2].trim()
     if (!name || !path) continue
-    const isImage = IMAGE_EXTS.test(name)
-    const ext = name.split('.').pop()?.toLowerCase()
-    const mime = isImage ? (ext === 'jpg' ? 'image/jpeg' : `image/${ext}`) : undefined
-    // 图片通过后端 serve 端点显示原图；非图片只展示文件名卡片
-    const url = isImage ? `/api/claude-chat/attachments/file?path=${encodeURIComponent(path)}` : undefined
-    attachments.push({ name, mime, url })
+    attachments.push(storedMessageAttachment(name, path))
   }
 
   return { displayText, attachments }
@@ -1346,6 +1341,9 @@ function toChatItem(m: RawHistoryMessage): ChatItem {
     default: {
       // 用户消息：解析附件段，剥离出纯展示文本 + 附件列表
       const parsed = parseAttachmentsFromText(m.text ?? '')
+      const attachments = m.attachments?.length
+        ? m.attachments.map(a => storedMessageAttachment(a.name, a.path, a.mime))
+        : parsed.attachments
       const displayText = normalizeUserMessageForDisplay(parsed.displayText)
       return {
         kind: 'user',
@@ -1353,7 +1351,7 @@ function toChatItem(m: RawHistoryMessage): ChatItem {
         turnId: m.turnId ?? undefined,
         text: displayText,
         ts,
-        attachments: parsed.attachments.length > 0 ? parsed.attachments : undefined,
+        attachments: attachments.length > 0 ? attachments : undefined,
       }
     }
   }

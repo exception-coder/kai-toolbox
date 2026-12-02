@@ -592,7 +592,6 @@ export function ForeConsultPage() {
   const pendingDragRef = useRef<{ name: string; pos: Pos } | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   // 记录本次咨询上传过的附件（含落盘 path），归档时按文件名补给对应轮次。
-  const attMetaRef = useRef<Map<string, { path: string; mime?: string | null }>>(new Map())
   const attachmentsRef = useRef(attachments)
   attachmentsRef.current = attachments
   const syncTimerRef = useRef<number | null>(null)
@@ -848,9 +847,6 @@ export function ForeConsultPage() {
     try {
       await linkDevSession(pending.consultId, sessionId)
       const uploadedAttachments = await prepareConsultAttachments(sessionId, pending.attachments)
-      for (const attachment of uploadedAttachments) {
-        attMetaRef.current.set(attachment.name, { path: attachment.path, mime: attachment.mime })
-      }
       if (pendingRef.current !== pending) return
       pendingRef.current = null
       chat.send(
@@ -945,7 +941,7 @@ export function ForeConsultPage() {
         devSessionId,
         rawReferenceJson: JSON.stringify(snapshot),
         parseStatus: 'NONE',
-        turns: extractTurns(snapshot, attMetaRef.current),
+        turns: extractTurns(snapshot),
       })
         .then(() => qc.invalidateQueries({ queryKey: ['fore-consult-sessions'] }))
         .catch(() => {})
@@ -1042,7 +1038,7 @@ export function ForeConsultPage() {
         devSessionId: chat?.sessionId ?? null,
         rawReferenceJson: JSON.stringify(items),
         parseStatus: 'NONE',
-        turns: extractTurns(items, attMetaRef.current),
+        turns: extractTurns(items),
       })
     },
     onMutate: () => {
@@ -1231,7 +1227,6 @@ export function ForeConsultPage() {
     setViewSession(null)
     if (s.devSessionId && s.devSessionId !== chat.sessionId) {
       const runtime = devSessionsQuery.data?.find((candidate) => candidate.id === s.devSessionId)
-      attMetaRef.current = new Map()
       chat.switchTo(s.devSessionId, runtime?.status === 'RUNNING' && runtime.live)
     }
     setConversationOpen(true)
@@ -2258,7 +2253,6 @@ export function ForeConsultPage() {
           questionTitle={activeQuestionTitle}
           systemLabel={displayName(system) || '自动识别'}
           roleLabel={ROLE_META[role].label}
-          onUploaded={(name, path, mime) => attMetaRef.current.set(name, { path, mime })}
           onBugRegistered={() => qc.invalidateQueries({ queryKey: ['fore-consult-bugs'] })}
           onClose={() => setConversationOpen(false)}
           onArchive={triggerArchive}

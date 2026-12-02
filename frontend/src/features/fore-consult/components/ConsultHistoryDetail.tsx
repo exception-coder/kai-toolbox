@@ -5,8 +5,11 @@ import { withAuthToken } from '@/lib/auth'
 import DOMPurify from 'dompurify'
 import { Copy, Loader2, X } from 'lucide-react'
 import { getConsult, type ConsultAttRef, type ConsultSessionView, type ConsultTurnView, type FeedbackView } from '../api'
-import { parseConsultAnswer, visibleConsultAnswer } from '../consultAnswer'
+import { visibleConsultAnswer } from '../consultAnswer'
+import type { ChatItem } from '@/features/claude-chat/public-api'
+import { consultAttachmentRef, extractTurns } from '../consultTurns'
 import { ImageLightbox } from './ImageLightbox'
+import { ConsultAttachmentThumbnail } from './ConsultAttachmentThumbnail'
 import { ConsultAnswerContent, ConsultPanel } from './ConsultPanel'
 import { ConsultDocuments } from './ConsultDocuments'
 
@@ -20,6 +23,7 @@ interface Props {
 
 interface QaPair {
   turnIndex: number
+  createdAt?: number
   question: string
   answer: string
   attachments?: ConsultAttRef[]
@@ -83,22 +87,43 @@ function renderMarkdown(text: string): string {
 function parseRawPairs(raw: string | null | undefined): QaPair[] {
   if (!raw) return []
   try {
-    const items = JSON.parse(raw) as Array<{ kind?: string; text?: string; displayText?: string; traceId?: string | null }>
-    if (!Array.isArray(items)) return []
-    const out: QaPair[] = []
-    let cur: { q: string; a: string[]; traceId?: string | null } | null = null
-    for (const it of items) {
-      if (it.kind === 'user') {
-        if (cur) out.push({ turnIndex: out.length + 1, question: cur.q, answer: parseConsultAnswer(cur.a).answer, traceId: cur.traceId })
-        cur = { q: it.displayText ?? it.text ?? '', a: [] }
-      } else if (it.kind === 'assistant' && cur && (it.text ?? '').trim()) {
-        cur.a.push(it.text ?? '')
-      } else if (it.kind === 'result' && cur) {
-        cur.traceId = it.traceId
+    const snapshot = JSON.parse(raw) as ChatItem[]
+    if (!Array.isArray(snapshot)) return []
+    const items: ChatItem[] = []
+    for (const [i, item] of snapshot.entries()) {
+      if (!item || typeof item.kind !== 'string') continue
+      const id = typeof item.id === 'string' ? item.id : `snapshot-${i}`
+      if (item.kind === 'user') {
+        const attachments = Array.isArray(item.attachments)
+          ? item.attachments.filter(a => a && typeof a.name === 'string').map(a => ({
+            name: a.name, path: typeof a.path === 'string' ? a.path : undefined,
+            mime: typeof a.mime === 'string' ? a.mime : undefined, url: typeof a.url === 'string' ? a.url : undefined,
+          })) : undefined
+        items.push({ ...item, id, text: typeof item.text === 'string' ? item.text : '', attachments })
+      } else if (item.kind !== 'assistant' || typeof item.text === 'string') {
+        items.push({ ...item, id })
       }
     }
-    if (cur) out.push({ turnIndex: out.length + 1, question: cur.q, answer: parseConsultAnswer(cur.a).answer, traceId: cur.traceId })
-    return out
+    // Older journal snapshots stored each send and its attachment reference in consecutive rows.
+    const restored = items.map((item, index) => {
+      if (item.kind !== 'user' || item.attachments?.some(a => a.path)) return item
+      const seq = /^consult:(\d+)$/.exec(item.id)?.[1]
+      const entry = items[index + 1]
+      if (!seq || entry?.kind !== 'tool' || entry.toolName !== '历史文件引用'
+        || entry.id !== `consult:${Number(seq) + 1}` || !entry.output) return item
+      try {
+        const files = JSON.parse(entry.output)
+        if (!Array.isArray(files)) return item
+        const attachments = files.filter(a => a && typeof a.name === 'string' && typeof a.path === 'string' && a.path)
+          .map(a => ({ name: a.name, path: a.path, mime: typeof a.mime === 'string' ? a.mime : undefined }))
+        return attachments.length ? { ...item, attachments } : item
+      } catch { return item }
+    })
+    const users = restored.filter(item => item.kind === 'user')
+    return extractTurns(restored).map((turn, index) => ({
+      ...turn,
+      attachments: users[index].attachments?.map(a => consultAttachmentRef(a) ?? { name: a.name, path: '', mime: a.mime }),
+    }))
   } catch {
     return []
   }
@@ -140,8 +165,18 @@ export function ConsultHistoryDetail({ sessionId, title, onClose, embedded = fal
 
   const pairs = useMemo<QaPair[]>(() => {
     if (!data) return []
-    if (data.turns.length > 0) return data.turns.map(pairOfTurn)
-    return parseRawPairs(data.rawReferenceJson)
+    const raw = parseRawPairs(data.rawReferenceJson)
+    if (!data.turns.length) return raw
+    return data.turns.map(turn => {
+      const saved = pairOfTurn(turn)
+      const original = raw[turn.turnIndex - 1]
+      if (!original || original.question !== saved.question
+        || (original.createdAt && turn.createdAt && original.createdAt !== turn.createdAt)) return saved
+      return {
+        ...saved,
+        attachments: saved.attachments?.length ? saved.attachments : original.attachments,
+      }
+    })
   }, [data])
 
   const feedbackByTurn = useMemo(() => {
@@ -205,10 +240,10 @@ export function ConsultHistoryDetail({ sessionId, title, onClose, embedded = fal
                 {p.attachments && p.attachments.length > 0 && (
                   <div className="flex flex-wrap justify-end gap-1.5">
                     {p.attachments.map((a, j) =>
-                      isImage(a) ? (
-                        <img key={j} src={fileUrl(a.path)} alt={a.name} title={a.name} onClick={() => setLightbox(fileUrl(a.path))} className="size-20 cursor-zoom-in rounded-lg border border-slate-200 object-cover transition-transform hover:scale-[1.03]" />
+                      a.path && isImage(a) ? (
+                        <ConsultAttachmentThumbnail key={j} name={a.name} src={fileUrl(a.path)} onOpen={setLightbox} className="size-20" />
                       ) : (
-                        <span key={j} className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-600">📄 {a.name}</span>
+                        <span key={j} className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-600">{a.name}{!a.path && isImage(a) ? ' · 原图引用缺失' : ''}</span>
                       ),
                     )}
                   </div>

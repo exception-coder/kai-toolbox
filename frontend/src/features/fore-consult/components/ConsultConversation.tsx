@@ -5,6 +5,7 @@ import {
 import { Archive, Bug, ChevronDown, CircleDashed, Database, GitBranch, Loader2, MessagesSquare, Paperclip, Send, ShieldAlert, Square, ThumbsDown, ThumbsUp, X } from 'lucide-react'
 import {
   ComposerTextarea,
+  attachmentRequestUrl,
   Markdown,
   uploadAttachment,
   type ChatItem,
@@ -16,6 +17,7 @@ import type { ConsultDraftAttachment } from '../consultAttachmentDispatch'
 import { useConsultConversationRuntimeState } from '../consultConversationState'
 import { visibleConsultAnswer } from '../consultAnswer'
 import { ConsultMessageActions } from './ConsultMessageActions'
+import { ConsultAttachmentThumbnail } from './ConsultAttachmentThumbnail'
 import { ConsultAnswerContent, ConsultPanel } from './ConsultPanel'
 import { ConsultDocuments } from './ConsultDocuments'
 import { ConsultRoutingStatus } from './ConsultRoutingStatus'
@@ -75,7 +77,6 @@ interface Props {
   sourceRoutingEnabled?: boolean
   systemLabel: string
   roleLabel: string
-  onUploaded?: (name: string, path: string, mime?: string | null) => void
   onBugRegistered?: () => void
   onClose: () => void
   onArchive: () => void
@@ -99,7 +100,7 @@ interface Props {
  * 会话从 consult 专用通道打开；服务端强制 consult-readonly，只允许读取与白名单 MCP。
  */
 export function ConsultConversation({
-  chat, consultId, questionTitle, systemLabel, roleLabel, onUploaded, onBugRegistered, onClose,
+  chat, consultId, questionTitle, systemLabel, roleLabel, onBugRegistered, onClose,
   onArchive, onStartNew, archiving, startupPending = false, startupError, onRetryStartup, sourceRoutingEnabled = false, embedded = false, compactComposer = embedded, phoneLayout = false, onViewGraph, draftCache, readOnly = false, onViewArchive,
 }: Props) {
   const [text, setText] = useState(() => draftCache?.get(consultId)?.text ?? '')
@@ -394,7 +395,6 @@ export function ConsultConversation({
       setUploading((n) => n + 1)
       try {
         const up = await uploadAttachment(sessionId, f)
-        onUploaded?.(up.name, up.path, up.mime)
         const url = f.type.startsWith('image/') ? URL.createObjectURL(f) : undefined
         setAtts((prev) => [...prev, {
           name: up.name,
@@ -976,13 +976,14 @@ const MessageRow = memo(function MessageRow({ item, shown, onImageClick }: { ite
       <div className="flex flex-col items-end gap-1">
         {item.attachments && item.attachments.length > 0 && (
           <div className="flex flex-wrap justify-end gap-1.5">
-            {item.attachments.map((a, i) =>
-              a.url ? (
-                <img key={i} src={a.url} alt={a.name} onClick={() => onImageClick(a.url!)} className="size-16 cursor-zoom-in rounded-lg border border-slate-200 object-cover transition-transform hover:scale-[1.03]" />
+            {item.attachments.map((a, i) => {
+              const src = a.url && attachmentRequestUrl(a.url)
+              return src ? (
+                <ConsultAttachmentThumbnail key={i} name={a.name} src={src} onOpen={onImageClick} className="size-16" />
               ) : (
                 <span key={i} className="rounded-lg border border-slate-200 bg-white/65 px-2 py-1 text-[11px] text-slate-600">📄 {a.name}</span>
-              ),
-            )}
+              )
+            })}
           </div>
         )}
         {shown.trim() && (

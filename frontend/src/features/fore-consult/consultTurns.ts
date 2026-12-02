@@ -1,9 +1,16 @@
-import type { ChatItem } from '../claude-chat/types'
+import type { ChatItem, MsgAttachment } from '../claude-chat/types'
 import type { ArchiveTurnItem, ConsultAttRef } from './api'
 import { parseConsultAnswer } from './consultAnswer'
 
+export function consultAttachmentRef(attachment: MsgAttachment): ConsultAttRef | null {
+  // Older snapshots kept the storage path only inside the history endpoint URL.
+  const path = attachment.path || (attachment.url?.startsWith('/api/claude-chat/attachments/file?')
+    ? new URLSearchParams(attachment.url.split('?')[1]).get('path') : null)
+  return path ? { name: attachment.name, path, mime: attachment.mime ?? null } : null
+}
+
 /** 从 chat.items 抽取「用户问 → AI 答」成对轮次。 */
-export function extractTurns(items: ChatItem[], attMeta: Map<string, { path: string; mime?: string | null }>): ArchiveTurnItem[] {
+export function extractTurns(items: ChatItem[]): ArchiveTurnItem[] {
   type Acc = { question: string; answerParts: string[]; atts: ConsultAttRef[]; traceId?: string | null; createdAt?: number }
   const raw: Acc[] = []
   let cur: Acc | null = null
@@ -11,11 +18,7 @@ export function extractTurns(items: ChatItem[], attMeta: Map<string, { path: str
     if (it.kind === 'user') {
       if (cur) raw.push(cur)
       const atts: ConsultAttRef[] = (it.attachments ?? [])
-        .map((a): ConsultAttRef | null => {
-          const meta = attMeta.get(a.name)
-          if (!meta?.path) return null
-          return { name: a.name, path: meta.path, mime: a.mime ?? meta.mime ?? null }
-        })
+        .map(consultAttachmentRef)
         .filter((x): x is ConsultAttRef => x !== null)
       cur = { question: it.displayText ?? it.text, answerParts: [], atts, createdAt: it.ts }
     } else if (it.kind === 'assistant' && cur) {

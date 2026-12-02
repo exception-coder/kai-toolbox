@@ -250,7 +250,7 @@ public class ConsultService {
                             ? ConsultRecognitionStatus.normalize(item.recognitionStatus()) : null)
                     .recognitionEvidence(serializeStringList(normalizeRecognitionEvidence(item.recognitionEvidence())))
                     .traceId(firstTraceId(traceBinding == null ? null : traceBinding.traceId(), item.traceId()))
-                    .attachments(serializeAttachments(item.attachments()))
+                    .attachments(turnAttachments(item, previous.get(index)))
                     .createdAt(turnCreatedAt(item, previous.get(index), now))
                     .build());
             seq++;
@@ -422,12 +422,18 @@ public class ConsultService {
         }
     }
 
-    private String serializeAttachments(List<ArchiveRequest.Att> atts) {
-        if (atts == null || atts.isEmpty()) {
+    private String turnAttachments(ArchiveRequest.TurnItem item, ConsultTurn previous) {
+        // 刷新后的旧客户端可能漏传引用。只在轮序、原消息时间和正文均匹配时复用已保存的附件。
+        if (item.attachments() == null && previous != null && item.createdAt() != null
+                && item.createdAt() == previous.getCreatedAt()
+                && java.util.Objects.equals(item.question(), previous.getQuestion())) {
+            return previous.getAttachments();
+        }
+        if (item.attachments() == null || item.attachments().isEmpty()) {
             return null;
         }
         try {
-            return mapper.writeValueAsString(atts);
+            return mapper.writeValueAsString(item.attachments());
         } catch (Exception e) {
             log.warn("[fore-consult] 附件序列化失败: {}", e.getMessage());
             return null;

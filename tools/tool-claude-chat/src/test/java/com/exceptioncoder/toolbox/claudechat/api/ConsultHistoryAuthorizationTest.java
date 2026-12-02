@@ -32,7 +32,7 @@ class ConsultHistoryAuthorizationTest {
     @Test void oldAccountNativeIdCannotBypassOwnershipWithoutLogicalSessionParameter() {
         when(journal.sessionForNative("old-A")).thenReturn(Optional.of("s"));
         when(sessions.findById("s")).thenReturn(Optional.of(consultation));
-        when(access.canAccessCurrentUser(consultation)).thenReturn(false);
+        when(access.canInteractCurrentUser(consultation)).thenReturn(false);
         assertThatThrownBy(() -> controller.messages("old-A", null, null, 30, null, null, null)).hasMessageContaining("无权读取");
         verifyNoInteractions(nativeHistory);
         verify(journal, never()).messages(any(), any(), anyInt());
@@ -40,9 +40,11 @@ class ConsultHistoryAuthorizationTest {
 
     @Test void storedMessagesDoNotRequireOldAiLoginAndPreserveFileReferences() {
         when(sessions.findById("s")).thenReturn(Optional.of(consultation));
-        when(access.canAccessCurrentUser(consultation)).thenReturn(true);
+        when(access.canInteractCurrentUser(consultation)).thenReturn(true);
         when(journal.imported("s")).thenReturn(true);
-        var page = new MessagePage(List.of(ChatMessageView.assistant("answer", "SQL及原文件 /original/report.xlsx", 1L)), null, false);
+        var question = ChatMessageView.user("q", "看图", 1L).withAttachments(
+                List.of(new ChatMessageView.AttachmentRef("image.png", "/original/image.png", "image/png")));
+        var page = new MessagePage(List.of(question, ChatMessageView.assistant("answer", "SQL及原文件 /original/report.xlsx", 1L)), null, false);
         when(journal.messages("s", null, 30)).thenReturn(page);
         assertThat(controller.messages("old-A", null, null, 30, "s", "cursor", null)).isEqualTo(page);
         verifyNoInteractions(nativeHistory);
