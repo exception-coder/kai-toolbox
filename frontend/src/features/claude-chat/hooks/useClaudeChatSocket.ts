@@ -1011,8 +1011,15 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
         const card = { kind: 'result' as const, id: nextId(), stopReason: msg.stopReason, traceId: msg.traceId,
           turnId: msg.turnId, sourceMessageId: msg.sourceMessageId, failure: msg.failure, ts: msg.occurredAt ?? Date.now(), usage: normalizeUsage(msg.usage) }
         if (msg.replayed && msg.turnId && activeTurnIdRef.current !== msg.turnId) {
-          setItems(prev => insertTurnCard(prev, card))
-          break
+          // 咨询可能只收到发送回执就断线，此时仍可用服务端回传的原问题 ID 核对本轮终态。
+          const sent = msg.sourceMessageId ? outgoingRecordsRef.current.get(msg.sourceMessageId) : undefined
+          const currentConsultSend = channel === 'consult' && !activeTurnIdRef.current
+            && sent?.kind === 'send' && sent.accepted && sent.sessionId === sessionIdRef.current
+            && sent.scope === recordScopeRef.current
+          if (!currentConsultSend) {
+            setItems(prev => insertTurnCard(prev, card))
+            break
+          }
         }
         if (msg.turnId && (settledTurnIdsRef.current.has(msg.turnId)
           || activeTurnIdRef.current && activeTurnIdRef.current !== msg.turnId)) break

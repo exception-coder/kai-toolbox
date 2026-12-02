@@ -11,7 +11,7 @@ export interface ConsultUpgradeNote {
 export const CONSULT_UPGRADE_NOTES: readonly ConsultUpgradeNote[] = [
   {
     id: '2026-12-01-consult-follow-up', date: '2026-12-01', title: '回答后可采纳续问建议',
-    summary: '待部署和实际会话验收：Codex 回答后如有续问建议，电脑按 Tab 或手机点「采纳建议」填入草稿，编辑后可自行发送。',
+    summary: '有续问建议时可点「采纳建议」或在输入框按 Tab，编辑后发送。也可以直接输入自己的问题。新版待部署及真实会话验收。',
   },
   {
     id: '2026-12-01-mobile-consult-reading', date: '2026-12-01', title: '手机咨询首屏能看到更多回答',

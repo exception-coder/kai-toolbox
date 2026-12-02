@@ -91,6 +91,14 @@ export function MobileConsultComposer(props: Props) {
           {props.interrupt ?? sendButton}
         </div>
       </> : <>
+      {!editing && props.suggestion && !props.value && !props.disabled && (
+        <button type="button" aria-label={`采纳续问建议：${props.suggestion}`}
+          className="flex min-h-11 w-full items-center gap-2 border-b border-[var(--color-border)] px-1 text-left text-sm"
+          onClick={() => { props.onAcceptSuggestion?.(props.suggestion!); setEditing(true) }}>
+          <span className="max-h-20 min-w-0 flex-1 overflow-y-auto whitespace-pre-wrap break-words">{props.suggestion}</span>
+          <span className="shrink-0 text-[var(--color-primary)]">采纳建议</span>
+        </button>
+      )}
       <button ref={trigger} type="button" className="fc-mobile-draft" disabled={props.disabled} onClick={() => setEditing(true)} aria-label="编辑咨询">
         <span className="line-clamp-1">{props.value || '输入问题或粘贴截图…'}</span>
         {props.attachments.length > 0 && <span className="fc-mobile-attachment-count"><Paperclip className="size-3" />附件 {props.attachments.length} · 查看</span>}

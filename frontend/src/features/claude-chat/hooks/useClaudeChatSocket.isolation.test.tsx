@@ -796,6 +796,52 @@ describe('会话消息隔离', () => {
     act(() => TestSocket.sockets[1].receive(ready('late-copy')))
     expect(result.current.duplicationOperation).toMatchObject({ phase: 'success', targetSessionId: 'late-copy' })
   })
+  it('咨询断线期间完成的本轮回复，在重连回放时仍能收到对应续问', async () => {
+    auth.userId = 42
+    const session = 'consult-reconnect'
+    const { result } = renderHook(() => useClaudeChatSocket({ channel: 'consult', autoConnect: false }))
+    act(() => result.current.switchTo(session))
+    await waitFor(() => expect(TestSocket.sockets).toHaveLength(1))
+    const original = TestSocket.sockets[0]
+    await act(async () => { original.open(); original.receive(ready(session)) })
+    act(() => { result.current.send('试点需要哪些资料？') })
+    const sent = original.send.mock.calls.map(([payload]) => JSON.parse(payload)).find(message => message.type === 'send')
+    act(() => {
+      original.receive({ type: 'sendAccepted', seq: 2, messageId: sent.messageId })
+      original.receive({ type: 'assistantSnapshot', seq: 3, text: '先整理历史款资料。' })
+      original.close()
+    })
+    expect(result.current.running).toBe(true)
+    act(() => window.dispatchEvent(new Event('online')))
+    await waitFor(() => expect(TestSocket.sockets).toHaveLength(2))
+    const recovered = TestSocket.sockets[1]
+    act(() => recovered.open())
+    expect(recovered.send).toHaveBeenCalledWith(JSON.stringify({ type: 'attach', sessionId: session, lastEventSeq: 3 }))
+    act(() => recovered.receive({ type: 'result', seq: 4, stopReason: 'end_turn', turnId: 'old',
+      sourceMessageId: 'previous-question', replayed: true }))
+    expect(result.current.running).toBe(true)
+    act(() => {
+      recovered.receive({ type: 'forkAnchor', seq: 5, anchor: 'native-turn' })
+      recovered.receive({ type: 'result', seq: 6, stopReason: 'end_turn', turnId: 'current',
+        sourceMessageId: sent.messageId, replayed: true })
+      recovered.receive({ type: 'codexPrediction', seq: 7, sessionId: session, sdkSessionId: `sdk-${session}`,
+        sourceTurnId: 'native-turn', text: '用哪些历史款验证比较合适？' })
+      recovered.receive({ ...ready(session), seq: 8 })
+    })
+    expect(result.current.state).toBe('ready')
+    expect(result.current.followUpPrediction?.text).toBe('用哪些历史款验证比较合适？')
+    expect(localStorage.getItem(`forge:follow-up:42:${session}`)).toBeNull()
+    act(() => {
+      result.current.send('我想自己补充条件')
+      recovered.receive({ type: 'result', seq: 9, stopReason: 'end_turn', turnId: 'current',
+        sourceMessageId: sent.messageId, replayed: true })
+      recovered.receive({ type: 'codexPrediction', seq: 10, sessionId: session, sdkSessionId: `sdk-${session}`,
+        sourceTurnId: 'native-turn', text: '上一轮建议' })
+    })
+    expect(result.current.running).toBe(true)
+    expect(result.current.followUpPrediction).toBeNull()
+  })
+
   it.each(['claude', 'codex'] as const)('%s 续问建议只属于当前原生轮次，发送和切换会话会清除它', async engine => {
     const { result } = renderHook(() => useClaudeChatSocket({ autoConnect: false }))
     act(() => result.current.switchTo('a'))

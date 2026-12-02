@@ -56,10 +56,14 @@ it('opens the authorized original image in a restored consultation', () => {
   } finally { localStorage.removeItem('toolbox.auth.token') }
 })
 
-it.each([false, true])('uses a native suggestion as an editable consultation draft (phone=%s)', phone => {
+it.each([
+  { phone: false, state: 'ready' }, { phone: false, state: 'connecting' },
+  { phone: true, state: 'ready' }, { phone: true, state: 'connecting' },
+] as const)('offers the current suggestion as a draft (phone=$phone, connection=$state)', ({ phone, state }) => {
   const { props, chat } = setup()
   mocks.phase = 'idle'
   chat.running = false
+  chat.state = state
   chat.dismissFollowUpPrediction = vi.fn()
   chat.followUpPrediction = { sessionId: 'another-session', sdkSessionId: 'thread', sourceTurnId: 'turn', text: '在哪里查询审批记录？' }
   const { rerender } = render(<ConsultConversation {...props} compactComposer={phone} phoneLayout={phone} />)
@@ -67,12 +71,35 @@ it.each([false, true])('uses a native suggestion as an editable consultation dra
   chat.followUpPrediction = { ...chat.followUpPrediction, sessionId: 'dev-1' }
   rerender(<ConsultConversation {...props} compactComposer={phone} phoneLayout={phone} />)
   const input = screen.getByRole('textbox', { name: phone ? '咨询问题描述' : '追问草稿' })
+  expect(screen.getByText('在哪里查询审批记录？')).toBeVisible()
   expect(input).toHaveValue('')
   if (phone) fireEvent.click(screen.getByRole('button', { name: '采纳续问建议' }))
   else fireEvent.keyDown(input, { key: 'Tab' })
   expect(input).toHaveValue('在哪里查询审批记录？')
+  fireEvent.change(input, { target: { value: '我想查上一笔的审批记录' } })
+  expect(input).toHaveValue('我想查上一笔的审批记录')
+  if (state === 'connecting') {
+    expect(screen.getByRole('button', { name: phone ? '发送咨询' : '恢复中' })).toBeDisabled()
+  }
   expect(chat.dismissFollowUpPrediction).toHaveBeenCalledOnce()
   expect(mocks.dispatch).not.toHaveBeenCalled()
+  expect(chat.send).not.toHaveBeenCalled()
+})
+
+it('keeps a manually written follow-up when a prediction arrives during recovery', () => {
+  const { props, chat } = setup()
+  chat.state = 'connecting'
+  chat.running = false
+  chat.dismissFollowUpPrediction = vi.fn()
+  mocks.phase = 'idle'
+  const { rerender } = render(<ConsultConversation {...props} />)
+  const input = screen.getByRole('textbox', { name: '追问草稿' })
+  fireEvent.change(input, { target: { value: '我的追问' } })
+  chat.followUpPrediction = { sessionId: 'dev-1', sdkSessionId: 'thread', sourceTurnId: 'turn', text: '建议的问题' }
+  rerender(<ConsultConversation {...props} />)
+  expect(screen.queryByRole('button', { name: '采纳续问建议' })).not.toBeInTheDocument()
+  fireEvent.keyDown(input, { key: 'Tab' })
+  expect(input).toHaveValue('我的追问')
   expect(chat.send).not.toHaveBeenCalled()
 })
 

@@ -93,3 +93,19 @@ it('edits and sends directly from the phone conversation row', () => {
   fireEvent.click(screen.getByRole('button', { name: '发送咨询' }))
   expect(send).toHaveBeenCalledOnce()
 })
+
+it('offers the suggestion before opening the compact editor and focuses the accepted draft', async () => {
+  const send = vi.fn()
+  function Harness() {
+    const [draft, setDraft] = useState('')
+    return <MobileConsultComposer value={draft} onChange={setDraft} attachments={[]} onFiles={vi.fn()}
+      onRemove={vi.fn()} onPaste={vi.fn()} onSend={send} canSend={false}
+      suggestion="审批记录在哪里？" onAcceptSuggestion={setDraft} />
+  }
+  render(<Harness />)
+  fireEvent.click(screen.getByRole('button', { name: '采纳续问建议：审批记录在哪里？' }))
+  const input = within(await screen.findByRole('dialog')).getByRole('textbox', { name: '咨询问题描述' })
+  expect(input).toHaveValue('审批记录在哪里？')
+  expect(input).toHaveFocus()
+  expect(send).not.toHaveBeenCalled()
+})

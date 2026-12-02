@@ -232,9 +232,11 @@ export function ConsultConversation({
     || conversationState.phase === 'running'
     || conversationState.phase === 'checking'
     || conversationState.phase === 'runtimeUnavailable'
-  const suggestion = !readOnly && !sendLocked && !busy && !pending && !archiving && !startupPending
+  const draftLocked = archiving || startupPending || chat.collaborationAccessLost
+  const prediction = chat.followUpPrediction
+  const suggestion = prediction && !readOnly && !draftLocked && !busy && !pending
     && !text && !atts.length && !uploading && chat.currentEngine === 'codex'
-    && chat.followUpPrediction?.sessionId === chat.sessionId ? chat.followUpPrediction?.text : null
+    && prediction.sessionId === chat.sessionId ? prediction.text : null
   const acceptSuggestion = (value: string) => {
     if (!suggestion || value !== suggestion) return
     setText(value)
@@ -676,8 +678,8 @@ export function ConsultConversation({
         {readOnly ? <div className="shrink-0 border-t border-slate-200 px-4 py-3 text-xs leading-5 text-slate-500">已归档 · 仅供阅读。如需继续讨论，请新建咨询。</div> : compactComposer ? <MobileConsultComposer inline={phoneLayout} inputRef={textRef} value={text} onChange={setText} attachments={atts}
           suggestion={suggestion} onAcceptSuggestion={acceptSuggestion} onDismissSuggestion={chat.dismissFollowUpPrediction}
           onFiles={handleFiles} onRemove={removeAtt} onPaste={onPaste} onSend={() => void send()} canSend={canSend}
-          disabled={!sessionReady || archiving || startupPending} attachmentsDisabled={!sessionReady || atts.length + uploading >= MAX_ATT}
-          busy={sendLocked} notice={attachmentError || (uploading ? '附件上传中…' : sendLocked ? '正在回答，可先准备下一条问题' : null)}
+          disabled={draftLocked} attachmentsDisabled={!sessionReady || atts.length + uploading >= MAX_ATT}
+          busy={sendLocked} notice={attachmentError || (uploading ? '附件上传中…' : !sessionReady ? '连接恢复中，可先编辑追问' : sendLocked ? '正在回答，可先准备下一条问题' : null)}
           modelLabel={chat.currentModel ?? '当前咨询模型'}
           voice={<ConsultVoiceActions key={consultId} iconOnly={phoneLayout} chat={chat} disabled={!sessionReady || archiving || startupPending || dispatching || uploading > 0} draftPending={Boolean(text.trim() || atts.length)} onText={value => setText(previous => previous ? `${previous}\n${value}` : value)} />}
           interrupt={sessionReady && running ? <button type="button" aria-label="中断当前回答" onClick={interruptGeneration}><Square className="size-4" /></button> : undefined}
@@ -706,6 +708,8 @@ export function ConsultConversation({
             )}
             <ComposerTextarea
               ref={textRef}
+              compact
+              disabled={draftLocked}
               suggestion={suggestion}
               onAcceptSuggestion={value => { acceptSuggestion(value); textRef.current?.focus() }}
               onDismissSuggestion={chat.dismissFollowUpPrediction}
