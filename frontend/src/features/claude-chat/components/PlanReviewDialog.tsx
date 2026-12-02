@@ -38,9 +38,14 @@ export function PlanReviewDialog({ sessionId, initial, engines, currentEngine, o
   const portal = useFullscreenPortalContainer()
   const queries = useQueryClient()
   const available = REVIEW_ENGINES.filter(engine => engines.includes(engine) && !REVIEW_ENGINE_LIMITATIONS[engine])
-  const [selected, setSelected] = useState<Engine[]>(available.slice(0, 2))
+  const defaultReviewers = (() => {
+    const others = currentEngine ? available.filter(engine => engine !== currentEngine) : available
+    if (others.length >= 2) return others.slice(0, 2)
+    return [...others, ...available.filter(engine => !others.includes(engine))].slice(0, 2)
+  })()
+  const [selected, setSelected] = useState<Engine[]>(defaultReviewers)
   const [summarizer, setSummarizer] = useState<Engine | ''>(
-    currentEngine && available.includes(currentEngine) ? currentEngine : '',
+    currentEngine && available.includes(currentEngine) ? currentEngine : (available[0] ?? ''),
   )
   const [material, setMaterial] = useState(initial?.text ?? '')
   const [focus, setFocus] = useState('')
@@ -173,7 +178,7 @@ export function PlanReviewDialog({ sessionId, initial, engines, currentEngine, o
               {available.map(engine => <option key={engine} value={engine}>{engineName(engine)}{engine === currentEngine ? '（当前主引擎）' : ''}</option>)}
             </select>
           </label>}
-          <p className="text-xs text-[var(--color-muted-foreground)]">各引擎独立使用确认的材料，单独消耗额度。{selected.length > 1 && summarizer && '两份有效结果齐备且评审结束后，汇总引擎额外调用一次。'}</p>
+          <p className="text-xs text-[var(--color-muted-foreground)]">默认勾选其他可用引擎独立评审，各引擎单独消耗额度。{selected.length > 1 && summarizer && '两份有效结果齐备且评审结束后，由汇总引擎（默认当前主引擎）额外调用一次生成差异与补充对比表。'}</p>
         </div> : <>
           <label className="block space-y-1 text-sm"><span>本会话最近 50 次评审</span><select aria-label="选择评审记录" className="min-h-11 w-full min-w-0 rounded-md border bg-[var(--color-background)] px-2" value={reviewId ?? ''} disabled={busy || decisionDirty || history.isError} onChange={e => setReviewId(e.target.value || null)}>
             <option value="">选择评审记录</option>{!history.isError && history.data?.map(item => <option key={item.id} value={item.id}>{new Date(item.createdAt).toLocaleString()} · {item.preview.replace(/\s+/g, ' ')}{item.activeCount ? ` · ${item.activeCount} 项进行中` : ''}</option>)}</select></label>

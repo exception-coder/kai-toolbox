@@ -820,6 +820,28 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
     refetchInterval: 10_000,
   })
   const planLocked = currentSession?.planExpired === true
+  const openLatestPlanReview = useCallback((trigger?: HTMLElement | null) => {
+    if (!chat?.sessionId || reviewOnlySession || mockMode) return
+    planReviewTrigger.current = trigger ?? composerMoreTrigger.current
+    const latestAssistant = [...(chat.items ?? [])].reverse().find(
+      (item): item is Extract<typeof item, { kind: 'assistant' }> => item.kind === 'assistant' && !!item.text.trim(),
+    )
+    setPlanReviewEntry({
+      sessionId: chat.sessionId,
+      initial: latestAssistant ? { id: latestAssistant.id, text: latestAssistant.text } : undefined,
+    })
+  }, [chat?.sessionId, chat?.items, reviewOnlySession, mockMode])
+  useEffect(() => {
+    const onShortcut = (event: KeyboardEvent) => {
+      if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey) return
+      if (event.key.toLowerCase() !== 'r') return
+      if (!chat?.sessionId || reviewOnlySession || mockMode || planLocked) return
+      event.preventDefault()
+      openLatestPlanReview(document.activeElement instanceof HTMLElement ? document.activeElement : null)
+    }
+    window.addEventListener('keydown', onShortcut)
+    return () => window.removeEventListener('keydown', onShortcut)
+  }, [chat?.sessionId, reviewOnlySession, mockMode, planLocked, openLatestPlanReview])
   const { uploadFiles: handleFiles, error: attachmentUploadError, clearError: clearAttachmentUploadError }
     = useComposerFileUpload({ sessionId: chat?.sessionId, disabled: planLocked, limit: MAX_ATTACHMENTS })
   const communicationUser = codexSyncAuth.user?.userId ?? 'local'
@@ -2228,6 +2250,20 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
                         <Globe2 className="size-5 text-[var(--color-primary)]" />站点预览
                       </button>
                     </div>
+                    {chat.sessionId && !reviewOnlySession && !mockMode && (
+                      <div className="mt-1 border-t pt-1">
+                        <button
+                          type="button"
+                          disabled={planLocked}
+                          onClick={() => { setMoreOpen(false); setCmdMenuOpen(false); openLatestPlanReview(composerMoreTrigger.current) }}
+                          className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-[var(--color-accent)] disabled:opacity-50"
+                        >
+                          <ListChecks aria-hidden="true" className="size-4 text-[var(--color-primary)]" />
+                          <span className="min-w-0 flex-1 truncate">多引擎方案评审</span>
+                          {!mobileLayout && <kbd className="rounded border px-1 py-0.5 text-[10px] text-[var(--color-muted-foreground)]">Alt+Shift+R</kbd>}
+                        </button>
+                      </div>
+                    )}
                     {mobileLayout && <div className="mt-1 border-t pt-1">
                       <button type="button" disabled={planLocked || composerVoiceActive} onClick={() => {
                         setComposerExpanded(value => !value); setMoreOpen(false)

@@ -179,3 +179,56 @@ it('keeps edited quote when closing until the user explicitly discards it', asyn
   fireEvent.click(await screen.findByRole('button', { name: '放弃编辑并关闭' }))
   expect(onClose).toHaveBeenCalledTimes(1)
 })
+
+it('defaults to reviewing with other engines while keeping the current engine as summarizer and renders visible comparison tables', async () => {
+  const structured: api.PlanReview = {
+    ...batch,
+    tasks: [
+      {
+        ...batch.tasks[0], engine: 'claude', status: 'SUCCEEDED',
+        structuredResult: {
+          summary: '建议补齐幂等校验', verdict: 'conditional_recommend', recommendedOption: 'O1',
+          findings: [{ id: 'F1', severity: 'P1', kind: 'fact', description: '缺少幂等键', impact: '重复提交', recommendation: '加幂等键', evidence: [] }],
+          assumptions: [], uncertainties: [], acceptanceCriteria: [], evaluations: [],
+        },
+      },
+      {
+        ...batch.tasks[1], engine: 'deepseekHarness', status: 'SUCCEEDED', error: null,
+        structuredResult: {
+          summary: '整体可行，建议增加超时兜底', verdict: 'recommend', recommendedOption: 'O1',
+          findings: [], assumptions: [], uncertainties: [], acceptanceCriteria: [], evaluations: [],
+        },
+      },
+    ],
+    request: { schemaVersion: '1.0', inputRevision: 'r1', options: [{ id: 'O1', title: '方案一' }], dimensions: [] },
+    summarizer: 'codex',
+    comparison: {
+      ...batch.tasks[0], engine: 'codex', attemptId: 'cmp',
+      structuredResult: {
+        summary: '主引擎综合结论：方案整体可行，优先补齐幂等校验。',
+        issues: [{
+          id: 'I1', title: '补齐幂等键', kind: 'difference', tradeoff: '避免重试产生重复记录',
+          findingRefs: ['claude:F1'], verification: '重复提交测试',
+          options: [{ id: 'opt1', title: '加唯一索引', description: '数据库层兜底' }],
+        }],
+      },
+    },
+  }
+  vi.mocked(api.getPlanReview).mockResolvedValue(structured)
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+  render(<QueryClientProvider client={client}><PlanReviewDialog sessionId="session" initial={{ id: 'm1', text: '当前方案' }}
+    engines={['codex', 'claude', 'deepseekHarness']} currentEngine="codex"
+    onClose={vi.fn()} onQuote={vi.fn()} returnFocus={vi.fn()} /></QueryClientProvider>)
+
+  expect((screen.getByRole('checkbox', { name: /Claude/ }) as HTMLInputElement).checked).toBe(true)
+  expect((screen.getByRole('checkbox', { name: /DeepSeek Harness/ }) as HTMLInputElement).checked).toBe(true)
+  expect((screen.getByRole('checkbox', { name: /Codex/ }) as HTMLInputElement).checked).toBe(false)
+  expect((screen.getByLabelText('汇总引擎') as HTMLSelectElement).value).toBe('codex')
+
+  fireEvent.click(screen.getByRole('button', { name: /历史评审/ }))
+  await screen.findByRole('option', { name: /冻结的方案正文/ })
+  fireEvent.change(screen.getByLabelText('选择评审记录'), { target: { value: 'batch' } })
+  expect(await screen.findByRole('table', { name: '各引擎评审结果速览' })).toBeVisible()
+  expect(await screen.findByRole('table', { name: '主引擎汇总差异与补充对比表' })).toBeVisible()
+  expect(screen.getByText('主引擎综合结论：方案整体可行，优先补齐幂等校验。')).toBeVisible()
+})

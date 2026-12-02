@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import type { Decision, DecisionRecord, PlanReview, PlanReviewTask, ReviewResult } from '../lib/planReviewApi'
+import { EngineIcon } from './EngineIcon'
 import { engineName } from './chatStatus'
 
 const outcomes = { ACCEPT: '采纳', REJECT: '拒绝', PARTIAL: '部分采纳', VERIFY: '待验证' } as const
@@ -122,16 +123,92 @@ export function PlanReviewComparison({ review, busy, onRetry, onSave, onQuote, o
       <p className="text-sm">{comparison.error || '汇总未完成，仍可查看原始意见和对比表。'}</p>
       <Button type="button" variant="outline" className="min-h-11" disabled={busy} onClick={() => onRetry(comparison.attemptId)}>重试汇总</Button>
     </div>}
-    {report && <p className="whitespace-pre-wrap text-sm">{report.summary}</p>}
-    {review.tasks.some(task => task.structuredResult) && <details className="text-sm">
-      <summary className="min-h-11 cursor-pointer font-medium">各引擎推荐方案</summary>
-      <ul className="space-y-2">{review.tasks.map(task => {
-        const result = task.structuredResult
-        const option = review.request?.options.find(item => item.id === result?.recommendedOption)
-        return <li key={task.engine}><strong>{engineName(task.engine)}</strong>
-          {' · '}{result ? `${verdicts[result.verdict]} · ${option?.title ?? '未推荐具体选项'}` : '未提交有效结果'}</li>
-      })}</ul>
-    </details>}
+    {report && <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-muted)]/35 px-3 py-2.5 text-sm">
+      <p className="mb-1 text-xs font-medium text-[var(--color-muted-foreground)]">主引擎综合结论</p>
+      <p className="whitespace-pre-wrap leading-relaxed">{report.summary}</p>
+    </div>}
+    {review.tasks.some(task => task.structuredResult) && <div className="space-y-1.5">
+      <h3 className="text-xs font-medium text-[var(--color-muted-foreground)]">各引擎评审结果速览</h3>
+      <div className="overflow-x-auto rounded-lg border border-[var(--color-border)]">
+        <table className="w-full border-collapse text-left text-xs sm:text-sm" aria-label="各引擎评审结果速览">
+          <thead className="bg-[var(--color-muted)]/40 text-xs text-[var(--color-muted-foreground)]">
+            <tr>
+              <th scope="col" className="whitespace-nowrap border-b px-2.5 py-2 font-medium">引擎</th>
+              <th scope="col" className="whitespace-nowrap border-b px-2.5 py-2 font-medium">总体结论</th>
+              <th scope="col" className="min-w-44 border-b px-2.5 py-2 font-medium">核心观点与对当前方案的补充</th>
+              <th scope="col" className="whitespace-nowrap border-b px-2.5 py-2 font-medium">发现</th>
+            </tr>
+          </thead>
+          <tbody>
+            {review.tasks.map(task => {
+              const result = task.structuredResult
+              const option = review.request?.options.find(item => item.id === result?.recommendedOption)
+              return <tr key={task.engine} className="border-b last:border-b-0">
+                <td className="whitespace-nowrap px-2.5 py-2 align-top font-medium">
+                  <span className="inline-flex items-center gap-1.5">
+                    <EngineIcon engine={task.engine} className="size-3.5 shrink-0" />
+                    {engineName(task.engine)}
+                  </span>
+                </td>
+                <td className="whitespace-nowrap px-2.5 py-2 align-top">
+                  {result ? (verdicts[result.verdict] ?? result.verdict) : '未提交'}
+                  {option ? <span className="block text-xs text-[var(--color-muted-foreground)]">{option.title}</span> : null}
+                </td>
+                <td className="px-2.5 py-2 align-top leading-relaxed">
+                  {result ? (result.summary || '未填写总结') : (task.error || '等待结果')}
+                </td>
+                <td className="whitespace-nowrap px-2.5 py-2 align-top text-[var(--color-muted-foreground)]">
+                  {result ? `${result.findings.length} 条` : '—'}
+                </td>
+              </tr>
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>}
+    {report && report.issues.length > 0 && <div className="space-y-1.5">
+      <h3 className="text-xs font-medium text-[var(--color-muted-foreground)]">主引擎汇总 · 差异与补充对比表</h3>
+      <div className="overflow-x-auto rounded-lg border border-[var(--color-border)]">
+        <table className="w-full border-collapse text-left text-xs sm:text-sm" aria-label="主引擎汇总差异与补充对比表">
+          <thead className="bg-[var(--color-muted)]/40 text-xs text-[var(--color-muted-foreground)]">
+            <tr>
+              <th scope="col" className="whitespace-nowrap border-b px-2.5 py-2 font-medium">类型</th>
+              <th scope="col" className="min-w-28 border-b px-2.5 py-2 font-medium">议题</th>
+              <th scope="col" className="whitespace-nowrap border-b px-2.5 py-2 font-medium">涉及引擎</th>
+              <th scope="col" className="min-w-48 border-b px-2.5 py-2 font-medium">对当前方案的差异与补充建议</th>
+              <th scope="col" className="whitespace-nowrap border-b px-2.5 py-2 font-medium">决策</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(['difference', 'unique', 'agreement'] as const).flatMap(kind =>
+              report.issues.filter(issue => issue.kind === kind).map(issue => {
+                const choice = choices.find(item => item.issueId === issue.id)
+                const engines = Array.from(new Set(issue.findingRefs
+                  .map(ref => findings.get(ref)?.engine)
+                  .filter((engine): engine is PlanReviewTask['engine'] => !!engine)))
+                return <tr key={issue.id} className="border-b last:border-b-0">
+                  <td className="whitespace-nowrap px-2.5 py-2 align-top font-medium">{issueKinds[issue.kind]}</td>
+                  <td className="px-2.5 py-2 align-top font-medium">{issue.title}</td>
+                  <td className="whitespace-nowrap px-2.5 py-2 align-top text-[var(--color-muted-foreground)]">
+                    {engines.length ? engines.map(engineName).join('、') : '综合归纳'}
+                  </td>
+                  <td className="space-y-1 px-2.5 py-2 align-top leading-relaxed">
+                    <p className="whitespace-pre-wrap">{issue.tradeoff}</p>
+                    {issue.options.length > 0 && <p className="text-xs text-[var(--color-muted-foreground)]">
+                      建议：{issue.options.map(option => `${option.title}（${option.description}）`).join('；')}
+                    </p>}
+                    {issue.verification && <p className="text-xs text-[var(--color-muted-foreground)]">验证：{issue.verification}</p>}
+                  </td>
+                  <td className="whitespace-nowrap px-2.5 py-2 align-top">
+                    {choice ? outcomes[choice.outcome] : <span className="text-[var(--color-muted-foreground)]">待决定</span>}
+                  </td>
+                </tr>
+              }),
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>}
     {report && (['difference', 'unique', 'agreement'] as const).map(kind => {
       const issues = report.issues.filter(issue => issue.kind === kind)
       if (!issues.length) return null
