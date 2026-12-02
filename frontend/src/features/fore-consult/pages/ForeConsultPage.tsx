@@ -1597,9 +1597,15 @@ export function ForeConsultPage() {
         onChange={percent => desktopLayout.changeLayout({ percent })} />}
       {!compact && !desktopGraphOpen && (
         <ConsultTimelineRail
-          sessions={history ?? []}
+          sessions={filteredHistory}
+          totalCount={(history ?? []).length}
           activeSessionId={viewSession?.id ?? activeConsultId ?? null}
           collapsed={timelineCollapsed}
+          dateFilter={historyDate}
+          userFilter={historyUser}
+          copiedSessionId={copiedSessionId}
+          onDateFilterChange={setHistoryDate}
+          onUserFilterChange={setHistoryUser}
           onToggleCollapsed={() => setTimelineCollapsed(value => !value)}
           onSelect={(s) => {
             if (s.devSessionId) {
@@ -1612,7 +1618,9 @@ export function ForeConsultPage() {
               setViewSession({ id: s.sessionId, title: s.questionTitle || displayName(s.systemName) })
             }
           }}
-          onOpenFullHistory={() => setHistoryOpen(true)}
+          onCopyId={(id) => { void copySessionId(id) }}
+          onRename={(s) => { void onRename(s) }}
+          onDelete={(s) => { void onDelete(s) }}
           displayName={displayName}
         />
       )}

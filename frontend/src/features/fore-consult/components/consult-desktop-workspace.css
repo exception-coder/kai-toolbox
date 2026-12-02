@@ -299,6 +299,62 @@
   color: var(--color-foreground);
 }
 
+.fc-timeline-filters {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid color-mix(in oklab, var(--color-border) 68%, transparent);
+  background: var(--fc-surface-subtle);
+  flex-shrink: 0;
+}
+
+.fc-timeline-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.fc-timeline-input {
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  padding: 0 7px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in oklab, var(--color-border) 86%, transparent);
+  background: var(--color-card);
+  font-size: 11px;
+  color: var(--color-foreground);
+  outline: none;
+  transition: border-color 140ms ease;
+}
+
+.fc-timeline-input::placeholder {
+  color: var(--color-muted-foreground);
+}
+
+.fc-timeline-input:focus {
+  border-color: color-mix(in oklab, var(--color-primary) 55%, var(--color-border));
+}
+
+.fc-timeline-clear {
+  position: absolute;
+  right: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  color: var(--color-muted-foreground);
+}
+
+.fc-timeline-clear:hover {
+  background: color-mix(in oklab, var(--color-muted) 80%, transparent);
+  color: var(--color-foreground);
+}
+
 .fc-timeline-scroll {
   flex: 1;
   min-height: 0;
@@ -403,29 +459,51 @@
   background: #10b981;
 }
 
-.fc-timeline-footer {
-  flex-shrink: 0;
-  padding: 8px 10px;
-  border-top: 1px solid color-mix(in oklab, var(--color-border) 72%, transparent);
+.fc-timeline-row {
+  position: relative;
 }
 
-.fc-timeline-more {
+.fc-timeline-row-actions {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 7px;
+  background: color-mix(in oklab, var(--color-card) 94%, transparent);
+  box-shadow: 0 2px 8px -3px rgba(15, 23, 42, 0.16);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+
+.fc-timeline-row:hover .fc-timeline-row-actions,
+.fc-timeline-row:focus-within .fc-timeline-row-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.fc-timeline-action-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  width: 100%;
-  height: 32px;
-  border-radius: 8px;
-  font-size: 12px;
-  font-weight: 500;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
   color: var(--color-muted-foreground);
   transition: background-color 120ms ease, color 120ms ease;
 }
 
-.fc-timeline-more:hover {
-  background: color-mix(in oklab, var(--color-muted) 65%, transparent);
-  color: var(--color-foreground);
+.fc-timeline-action-btn:hover {
+  background: color-mix(in oklab, var(--color-primary) 10%, var(--color-muted));
+  color: var(--color-primary);
+}
+
+.fc-timeline-action-btn.is-danger:hover {
+  background: color-mix(in oklab, #ef4444 12%, transparent);
+  color: #dc2626;
 }
 
 /* 右侧系统图谱辅助工作区卡片 */
