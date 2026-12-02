@@ -2,7 +2,7 @@
 
 SDK 0.6.2 / 后端合同 1.7.2。源码与自动测试交付不代表目标实例已升级；真实联调状态见 [任务](../../openspec/changes/consult-external-user-session/tasks.md)。
 
-先看 [接入图解](EXTERNAL-USER-SESSIONS.md)，需要核对字段、恢复和统计口径时再查本文。
+先看 [接入图解](EXTERNAL-USER-SESSIONS.md)，需要核对字段、恢复和统计口径时再查本文。飞书数字员工可通过仓库中的 [MCP 适配服务](https://github.com/exception-coder/kai-toolbox/tree/main/sdk/forge-consult-client/mcp) 使用同一套协议。
 
 ## 身份与消息流
 
