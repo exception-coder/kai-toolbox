@@ -328,49 +328,7 @@ export function ConsultConversation({
     }
   }
 
-  // 回答完成后：解析其中的 BUG 结构化块并自动登记（每条 assistant 只处理一次）。
-  useEffect(() => {
-    if (running || readOnly) return
-    items.forEach((it) => {
-      if (it.kind !== 'assistant' || registeredRef.current.has(it.id)) return
-      const bug = extractBug(it.text)
-      if (!bug || !bug.title) return
-      registeredRef.current.add(it.id)
-      const idx = items.indexOf(it)
-      let turnIndex = 0
-      let question = ''
-      for (let i = 0; i <= idx; i++) {
-        const m = items[i]
-        if (m.kind === 'user') {
-          turnIndex++
-          question = m.displayText ?? m.text
-        }
-      }
-      registerBug({
-        consultSessionId: consultId,
-        turnIndex,
-        title: bug.title,
-        type: bug.type,
-        severity: bug.severity,
-        module: bug.module,
-        reproduce: bug.reproduce,
-        expected: bug.expected,
-        actual: bug.actual,
-        suspectArea: bug.suspectArea,
-        confidence: typeof bug.confidence === 'number' ? bug.confidence : undefined,
-        question,
-        answer: visibleConsultAnswer(stripBug(it.text)),
-      })
-        .then(() => {
-          setBugTurns((p) => new Set(p).add(it.id))
-          onBugRegistered?.()
-        })
-        .catch((error) => {
-          registeredRef.current.delete(it.id)
-          console.error('[fore-consult] BUG 自动登记失败', error)
-        })
-    })
-  }, [items, running, consultId, onBugRegistered, readOnly])
+  // C 端咨询界面不再自动登记 BUG；历史会话由独立后台模块统一整理。
 
   const MAX_ATT = 10
   const handleFiles = async (files: FileList | null) => {
@@ -880,9 +838,9 @@ const AUDIT_TONE: Record<AuditState, string> = {
 }
 
 function ConsultAuditRow({ audit }: { audit: ConsultTurnAudit }) {
-  const { domain, sources, knowledge, bug, database } = audit
-  if (!domain.evidence.length && !database.evidence.length && !sources.length && !knowledge.length && bug.state !== 'warn') return null
-  const evidenceCount = sources.length + knowledge.length + domain.evidence.length + database.evidence.length + (bug.state === 'warn' ? 1 : 0)
+  const { domain, sources, knowledge, database } = audit
+  if (!domain.evidence.length && !database.evidence.length && !sources.length && !knowledge.length) return null
+  const evidenceCount = sources.length + knowledge.length + domain.evidence.length + database.evidence.length
 
   return (
     <details className="fc-answer-evidence">
@@ -901,7 +859,6 @@ function ConsultAuditRow({ audit }: { audit: ConsultTurnAudit }) {
           state={domain.state}
           evidence={domain.evidence}
         />}
-        {bug.state === 'warn' && <AuditBadge icon={<Bug className="size-3" />} label={bug.label} state={bug.state} />}
         {database.evidence.length > 0 && <AuditBadge
           icon={database.state === 'warn' ? <ShieldAlert className="size-3" /> : <Database className="size-3" />}
           label={database.label}
