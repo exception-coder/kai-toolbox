@@ -10,7 +10,7 @@ SDK 0.6.2 / 后端合同 1.7.2。源码与自动测试交付不代表目标实�
 
 省略问题／来源会话编号时，任务响应对应字段为 `null`，输入证据以 `requestId` 追溯，不伪造业务问题编号。稳定会话仍使用认证 `clientId` + 授权 `tenantId` + `externalUserId`，不会仅按显示姓名或群号合并。
 
-- `clientId` 来自应用凭据，`tenantId` 必须匹配授权；`externalUserId` 是接入方稳定映射的业务用户 ID，允许 1–100 位字母、数字、`_ . : -`。不能使用昵称、群 ID 或每次变化的随机 ID。
+- `clientId` 来自应用凭据，`tenantId` 必须匹配授权；`externalUserId` 是接入方稳定映射的业务用户 ID，允许 1–100 个 Unicode 码点，字符限汉字、英文字母、数字和 `_.:-`。例如 `itcs-feishu-曾红玲-0837`。标识原样保存，已绑定的用户继续使用原值；避免使用仅昵称、群 ID 或每次变化的随机 ID。
 - 同一个人在不同 IM 中的账号由接入方确认关联。同一用户会话包含多来源上下文时，接入方负责来源可见范围和回复路由；不要把不同可见权限的数据合并到同一 ID。
 - `conversationId` 仍是调用方业务关联；来源群、平台、消息 ID、引用消息和发生时间可以放 `businessContext`。这些都是调用方资料，不授予额外权限。
 - `requestId` 是应用内单次消息处理的幂等键；`problemId` 是业务问题关联，不是用户身份。回复的问题归并候选可以放 `businessResult`，不能仅凭消息数统计问题数。
@@ -75,7 +75,7 @@ FORGE_FLEX 的 `businessInstructions` 仍只用于本次业务表达与 `busines
 
 ## 手动开启新会话
 
-使用同一 ITCS 应用 Bearer 调用 `POST /api/fore-consult/v1/external-sessions/{externalUserId}/start`。无需请求体。每次手动操作生成并保存一个独立的 `Idempotency-Key`（建议 UUID）。200 返回 `{"sessionId":"新会话 ID"}`。如果调用超时，用原切换键重试，返回该次切换回执。每次有意再次切换时使用新键。
+使用同一 ITCS 应用 Bearer 调用 `POST /api/fore-consult/v1/external-sessions/{externalUserId}/start`。中文路径段请按 UTF-8 百分号编码。无需请求体。每次手动操作生成并保存一个独立的 `Idempotency-Key`（建议 UUID）。200 返回 `{"sessionId":"新会话 ID"}`。如果调用超时，用原切换键重试，返回该次切换回执。每次有意再次切换时使用新键。
 
 当前用户有排队、运行或取消中的任务时，Forge 返回 `409 EXTERNAL_SESSION_BUSY`，完成后再试。如果旧任务已失败且仍占用旧会话，可手动切换，让后续新消息进入新会话。旧占用仍由原任务的恢复流程核对。
 

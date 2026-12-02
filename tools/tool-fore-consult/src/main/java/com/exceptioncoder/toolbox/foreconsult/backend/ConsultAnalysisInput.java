@@ -27,7 +27,7 @@ public record ConsultAnalysisInput(String agentId, String tenantId, String probl
     }
 
     public static final String AGENT_ID = "it-support-partner";
-    private static final Pattern CONVERSATION_ID = Pattern.compile(
+    private static final Pattern UNICODE_IDENTIFIER = Pattern.compile(
             "(?:[A-Za-z0-9_.:-]|(?=\\p{IsHan})\\p{IsIdeographic}){1,100}");
     public record Classification(String decision, String reason) {}
     public record AttachmentText(String id, String name, String text) {}
@@ -44,6 +44,12 @@ public record ConsultAnalysisInput(String agentId, String tenantId, String probl
                 attachmentTexts, evidenceRefs, attachmentIds, "FORGE_FLEX", businessInstructions, businessContext, imageRefs, externalUserId);
     }
 
+    static void validateExternalUserId(String externalUserId) {
+        if (externalUserId == null || !UNICODE_IDENTIFIER.matcher(externalUserId).matches()) {
+            throw ConsultBackendException.invalid("externalUserId 须为 1–100 个汉字、英文字母、数字或 _.:-");
+        }
+    }
+
     public ConsultAnalysisInput validated() {
         boolean continuous = externalUserId != null;
         String resolvedAgent = continuous && agentId == null ? AGENT_ID : agentId;
@@ -51,11 +57,11 @@ public record ConsultAnalysisInput(String agentId, String tenantId, String probl
         ConsultBackendAuth.identifier(tenantId, "tenantId");
         if (!continuous || problemId != null) ConsultBackendAuth.identifier(problemId, "problemId");
         if ((!continuous || conversationId != null)
-                && (conversationId == null || !CONVERSATION_ID.matcher(conversationId).matches())) {
+                && (conversationId == null || !UNICODE_IDENTIFIER.matcher(conversationId).matches())) {
             throw ConsultBackendException.invalid("conversationId 须为 1–100 个汉字、英文字母、数字或 _.:-");
         }
         if (externalUserId != null) {
-            ConsultBackendAuth.identifier(externalUserId, "externalUserId");
+            validateExternalUserId(externalUserId);
             if (replyMode != null && !flexibleReplies()) {
                 throw ConsultBackendException.invalid("externalUserId 仅用于 FORGE_FLEX 连续实施答疑");
             }

@@ -1,9 +1,9 @@
 /** Server-only application client. Separate credentials and contract from the employee WSS client. */
-const conversationIdPattern = /^(?:[A-Za-z0-9_.:-]|(?=\p{Script=Han})\p{Ideographic}){1,100}(?![\s\S])/u;
+const unicodeIdentifierPattern = /^(?:[A-Za-z0-9_.:-]|(?=\p{Script=Han})\p{Ideographic}){1,100}(?![\s\S])/u;
 
-function validateConversationId(value: string | undefined): void {
-  if (value != null && (typeof value !== 'string' || !conversationIdPattern.test(value))) {
-    throw new ConsultBackendError('INVALID_REQUEST', 'conversationId 须为 1–100 个汉字、英文字母、数字或 _.:-', 400);
+function validateOptionalIdentifier(value: string | undefined, field: "conversationId" | "externalUserId"): void {
+  if (value != null && (typeof value !== 'string' || !unicodeIdentifierPattern.test(value))) {
+    throw new ConsultBackendError('INVALID_REQUEST', field + " 须为 1–100 个汉字、英文字母、数字或 _.:-", 400);
   }
 }
 interface AnalysisInputFields {
@@ -136,12 +136,14 @@ export class ForgeConsultBackendClient {
   }
 
   async submit(input: AnalysisInput): Promise<AnalysisTask> {
-    validateConversationId(input.conversationId);
+    validateOptionalIdentifier(input.conversationId, "conversationId");
+    validateOptionalIdentifier(input.externalUserId, "externalUserId");
     return this.request('/analysis-tasks', { method: 'POST', body: JSON.stringify(input), headers: { 'Content-Type': 'application/json' } });
   }
 
   async analyzeOnce(input: Omit<AnalysisInput, 'attachmentIds'>): Promise<{ requestId: string; result: AnalysisResult }> {
-    validateConversationId(input.conversationId);
+    validateOptionalIdentifier(input.conversationId, "conversationId");
+    validateOptionalIdentifier(input.externalUserId, "externalUserId");
     try {
       const response = await this.authorized('/analyze-once', { method: 'POST', body: JSON.stringify(input),
         headers: { 'Content-Type': 'application/json' } }, this.options.analyzeOnceTimeoutMs ?? 195000);

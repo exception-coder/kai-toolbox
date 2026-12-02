@@ -191,7 +191,7 @@ public class ConsultAnalysisService {
     public record SessionSwitch(String sessionId) {}
 
     public synchronized SessionSwitch startExternalSession(ConsultBackendStore.Client client, String userId, String requestId) {
-        ConsultBackendAuth.identifier(userId, "externalUserId");
+        ConsultAnalysisInput.validateExternalUserId(userId);
         ConsultBackendAuth.identifier(requestId, "requestId");
         var existing = store.externalSessionSwitch(client.id(), userId, requestId);
         if (existing.isPresent()) return new SessionSwitch(existing.get());

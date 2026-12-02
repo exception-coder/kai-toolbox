@@ -185,8 +185,14 @@ class ConsultBackendIntegrationTest {
         assertThatThrownBy(() -> service.submit(principal, raw.toString()))
                 .isInstanceOfSatisfying(ConsultBackendException.class, error ->
                         assertThat(error.code()).isEqualTo("IDEMPOTENCY_CONFLICT"));
-        raw.put("externalUserId", "曾红玲");
-        assertThatThrownBy(() -> service.parse(raw.toString())).hasMessageContaining("externalUserId");
+        for (String userId : List.of("itcs-feishu-曾红玲-0837", "𠮷".repeat(100))) {
+            raw.put("externalUserId", userId);
+            assertThat(service.parse(raw.toString()).externalUserId()).isEqualTo(userId);
+        }
+        for (String userId : List.of("曾 红玲", "曾红玲🙂", "𠮷".repeat(101))) {
+            raw.put("externalUserId", userId);
+            assertThatThrownBy(() -> service.parse(raw.toString())).hasMessageContaining("externalUserId");
+        }
     }
 
     @Test void externalUserResumesNativeThreadAcrossServiceRecreationAndKeepsOwnersSeparate() throws Exception {
@@ -210,7 +216,7 @@ class ConsultBackendIntegrationTest {
                     conversation.threadId() == null ? "native-" + conversation.id() : conversation.threadId());
             return externalResult("REPLY");
         });
-        var minimal = mapper.writeValueAsString(Map.of("tenantId", "tenant-a", "externalUserId", "user-a",
+        var minimal = mapper.writeValueAsString(Map.of("tenantId", "tenant-a", "externalUserId", "itcs-feishu-曾红玲-0837",
                 "requestId", "external-001", "description", "手机端怎么操作？"));
         var parsed = service.parse(minimal);
         assertThat(parsed.agentId()).isEqualTo(ConsultAnalysisInput.AGENT_ID);
@@ -221,8 +227,8 @@ class ConsultBackendIntegrationTest {
             assertThat(packet.source()).isEqualTo("external-001");
             assertThat(packet.text()).isEqualTo("手机端怎么操作？");
         });
-        for (var invalid : List.of(minimal.replace("\"externalUserId\":\"user-a\"", "\"externalUserId\":null"),
-                minimal.replace("user-a", ""), minimal.replace("{", "{\"agentId\":\"other\","),
+        for (var invalid : List.of(minimal.replace("\"externalUserId\":\"itcs-feishu-曾红玲-0837\"", "\"externalUserId\":null"),
+                minimal.replace("itcs-feishu-曾红玲-0837", ""), minimal.replace("{", "{\"agentId\":\"other\","),
                 minimal.replace("{", "{\"problemId\":\"\","), minimal.replace("{", "{\"title\":\"\","))) {
             assertThatThrownBy(() -> service.parse(invalid)).isInstanceOf(ConsultBackendException.class);
         }
@@ -232,11 +238,11 @@ class ConsultBackendIntegrationTest {
         assertThat(service.get(principal, first.taskId()).status()).isEqualTo("SUCCEEDED");
         assertThat(service.get(principal, first.taskId()).problemId()).isNull();
         assertThat(service.get(principal, first.taskId()).conversationId()).isNull();
-        assertThat(service.get(principal, first.taskId()).result().path("session").path("title").asText()).isEqualTo("user-a-实施答疑");
+        assertThat(service.get(principal, first.taskId()).result().path("session").path("title").asText()).isEqualTo("itcs-feishu-曾红玲-0837-实施答疑");
         service.close();
         service = new ConsultAnalysisService(store, auth, evidence, model, images, mapper, 30000);
         service.recover();
-        var second = service.submit(principal, externalInput("external-002", "user-a"));
+        var second = service.submit(principal, externalInput("external-002", "itcs-feishu-曾红玲-0837"));
         service.tick(); awaitTerminal(second.taskId());
         assertThat(conversations.get(1).id()).isEqualTo(conversations.getFirst().id());
         assertThat(conversations.get(1).threadId()).isEqualTo("native-" + conversations.getFirst().id());
@@ -250,19 +256,19 @@ class ConsultBackendIntegrationTest {
         verify(runner, times(3)).runConversation(any(), anyString(), any(), anyList(), any());
         var anotherClient = new ConsultBackendStore.Client("another-client", "app", "tenant-a", "hash", "[]", 1, true, Long.MAX_VALUE);
         var anotherTenant = new ConsultBackendStore.Client("another-client", "app", "tenant-b", "hash", "[]", 1, true, Long.MAX_VALUE);
-        var input = service.parse(externalInput("external-004", "user-a"));
+        var input = service.parse(externalInput("external-004", "itcs-feishu-曾红玲-0837"));
         var a = store.externalSession(anotherClient, input, "account", "model");
         var b = store.externalSession(anotherTenant, input, "account", "model");
         assertThat(a.id()).isNotEqualTo(b.id()).isNotEqualTo(conversations.getFirst().id());
-        var switched = service.startExternalSession(principal, "user-a", "switch-001");
+        var switched = service.startExternalSession(principal, "itcs-feishu-曾红玲-0837", "switch-001");
         assertThat(switched.sessionId()).isNotEqualTo(conversations.getFirst().id());
-        var start = "/api/fore-consult/v1/external-sessions/user-a/start";
-        mvc.perform(post(start).header("Idempotency-Key", "switch-001")).andExpect(status().isUnauthorized());
-        mvc.perform(post(start).header("Idempotency-Key", "switch-001").header("Authorization", "Bearer " + token()))
+        var start = "/api/fore-consult/v1/external-sessions/{id}/start";
+        mvc.perform(post(start, "itcs-feishu-曾红玲-0837").header("Idempotency-Key", "switch-001")).andExpect(status().isUnauthorized());
+        mvc.perform(post(start, "itcs-feishu-曾红玲-0837").header("Idempotency-Key", "switch-001").header("Authorization", "Bearer " + token()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.sessionId").value(switched.sessionId()));
-        assertThat(service.startExternalSession(principal, "user-a", "switch-001")).isEqualTo(switched);
-        var next = service.submit(principal, externalInput("external-after-switch", "user-a"));
-        assertThatThrownBy(() -> service.startExternalSession(principal, "user-a", "switch-002"))
+        assertThat(service.startExternalSession(principal, "itcs-feishu-曾红玲-0837", "switch-001")).isEqualTo(switched);
+        var next = service.submit(principal, externalInput("external-after-switch", "itcs-feishu-曾红玲-0837"));
+        assertThatThrownBy(() -> service.startExternalSession(principal, "itcs-feishu-曾红玲-0837", "switch-002"))
                 .isInstanceOfSatisfying(ConsultBackendException.class,
                         error -> assertThat(error.code()).isEqualTo("EXTERNAL_SESSION_BUSY"));
         service.tick(); awaitTerminal(next.taskId());
@@ -272,9 +278,9 @@ class ConsultBackendIntegrationTest {
                 .isEqualTo(conversations.getFirst().id());
         assertThat(store.findExternalSession(principal.id(), principal.tenantId(), "user-b").orElseThrow().id())
                 .isEqualTo(conversations.get(2).id());
-        var further = service.startExternalSession(principal, "user-a", "switch-002");
-        assertThat(service.startExternalSession(principal, "user-a", "switch-001")).isEqualTo(switched);
-        assertThat(service.startExternalSession(principal, "user-a", "switch-002")).isEqualTo(further);
+        var further = service.startExternalSession(principal, "itcs-feishu-曾红玲-0837", "switch-002");
+        assertThat(service.startExternalSession(principal, "itcs-feishu-曾红玲-0837", "switch-001")).isEqualTo(switched);
+        assertThat(service.startExternalSession(principal, "itcs-feishu-曾红玲-0837", "switch-002")).isEqualTo(further);
     }
 
     @Test void externalRequestsKeepIdempotencyRejectOverlapAndDoNotReplayUnknownTurns() throws Exception {

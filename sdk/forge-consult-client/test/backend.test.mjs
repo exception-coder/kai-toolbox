@@ -31,9 +31,9 @@ test('conversation references accept Han code points and preserve the original v
 });
 
 test('external user identity and no-reply disposition roundtrip without resending uncertain native turns', async () => {
-  const minimal = { tenantId: 'tenant-a', externalUserId: 'user-a', requestId: input.requestId, description: '吃饭了没有' };
+  const minimal = { tenantId: 'tenant-a', externalUserId: 'itcs-feishu-曾红玲-0837', requestId: input.requestId, description: '吃饭了没有' };
   const result = { schemaVersion: '1.3', messageAction: 'IGNORE', replyCandidates: [],
-    session: { id: 'session-1', externalUserId: 'user-a', title: 'user-a-实施答疑', source: 'CONSULT_SDK' } };
+    session: { id: 'session-1', externalUserId: 'itcs-feishu-曾红玲-0837', title: 'itcs-feishu-曾红玲-0837-实施答疑', source: 'CONSULT_SDK' } };
   let attempts = 0;
   const client = new ForgeConsultBackendClient({ baseUrl: 'https://forge.example.test', clientId: 'client-1', getClientSecret: () => secret,
     fetch: async (url, init) => {
