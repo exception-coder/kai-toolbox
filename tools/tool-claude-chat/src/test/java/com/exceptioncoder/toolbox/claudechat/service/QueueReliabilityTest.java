@@ -418,37 +418,67 @@ class QueueReliabilityTest {
         assertThat(sends()).isZero();
     }
 
-    @Test void transientStateTimeoutRetriesTheReadBeforeDispatchingExactlyOnce() {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void transientStateTimeoutRetriesTheReadBeforeDispatchingExactlyOnce(boolean webSocket) {
         Object ctx = ReflectionTestUtils.invokeMethod(chat, "restoreQueueContext", "s");
         var runtimeStates = dep(SessionRuntimeStateService.class);
         var unavailable = mock(com.exceptioncoder.toolbox.claudechat.api.dto.SessionRuntimeStateView.class);
         when(unavailable.consistency()).thenReturn("SIDECAR_UNREACHABLE");
         var ready = mock(com.exceptioncoder.toolbox.claudechat.api.dto.SessionRuntimeStateView.class);
-        when(runtimeStates.inspect("s")).thenReturn(Optional.of(unavailable), Optional.of(ready));
+        when(ready.canSend()).thenReturn(true);
+        when(runtimeStates.inspect("s")).thenReturn(Optional.of(unavailable));
+        when(runtimeStates.inspect("s", SessionRuntimeStateService.SEND_RECHECK_TIMEOUT_MS)).thenAnswer(call -> {
+            assertThat(Thread.holdsLock(ctx)).isFalse();
+            return Optional.of(ready);
+        });
         var message = new ClientMessage.Send("next", List.of(), null, null, "message-retry");
         submissions.accept("s", message);
-        ReflectionTestUtils.invokeMethod(chat, "sendUserMessage", ctx, null, message, null);
-        verify(runtimeStates, times(2)).inspect("s");
+        var ws = webSocket ? mock(org.springframework.web.socket.WebSocketSession.class) : null;
+        ReflectionTestUtils.invokeMethod(chat, "sendUserMessage", ctx, ws, message, null);
+        verify(runtimeStates).inspect("s");
+        verify(runtimeStates).inspect("s", SessionRuntimeStateService.SEND_RECHECK_TIMEOUT_MS);
         assertThat(sends()).isEqualTo(1);
         assertThat(submissions.list("s").getFirst().status()).isEqualTo("DISPATCHED");
     }
 
     @Test void continuedStateTimeoutPreservesTheSubmissionWithoutDispatching() {
+        when(dep(ClaudeChatProperties.class).getEventBufferSize()).thenReturn(128);
         Object ctx = ReflectionTestUtils.invokeMethod(chat, "restoreQueueContext", "s");
         var runtimeStates = dep(SessionRuntimeStateService.class);
         var unavailable = mock(com.exceptioncoder.toolbox.claudechat.api.dto.SessionRuntimeStateView.class);
         when(unavailable.consistency()).thenReturn("SIDECAR_UNREACHABLE");
         when(runtimeStates.inspect("s")).thenReturn(Optional.of(unavailable));
+        when(runtimeStates.inspect("s", SessionRuntimeStateService.SEND_RECHECK_TIMEOUT_MS)).thenReturn(Optional.of(unavailable));
+        // A competing dashboard observation must not turn this failed recheck into permission to send.
         when(runtimeStates.canReleaseQueue("s")).thenReturn(
-                new SessionRuntimeStateService.SendDecision(false, "SIDECAR_UNREACHABLE", "unconfirmed"));
+                new SessionRuntimeStateService.SendDecision(true, "CONSISTENT", "idle"));
         var message = new ClientMessage.Send("retained", List.of(), null, null, "message-retain");
         submissions.accept("s", message);
         ReflectionTestUtils.invokeMethod(chat, "sendUserMessage", ctx, null, message, null);
-        verify(runtimeStates, times(2)).inspect("s");
+        verify(runtimeStates).inspect("s");
+        verify(runtimeStates).inspect("s", SessionRuntimeStateService.SEND_RECHECK_TIMEOUT_MS);
         assertThat(sends()).isZero();
         var record = submissions.list("s").getFirst();
         assertThat(record.status()).isEqualTo("FAILED");
         assertThat(record.text()).isEqualTo("retained");
+        ServerMessage.Error rejected = (ServerMessage.Error) ((SessionCtx) ctx).buffer.getLast();
+        assertThat(rejected.sourceMessageId()).isEqualTo(message.messageId());
+        assertThat(rejected.terminal()).isFalse();
+    }
+
+    @Test void freshBusyReadNeverDispatchesEvenWhenAnotherPollCachedIdle() {
+        SessionCtx ctx = ReflectionTestUtils.invokeMethod(chat, "restoreQueueContext", "s");
+        var runtimeStates = dep(SessionRuntimeStateService.class);
+        var stale = mock(com.exceptioncoder.toolbox.claudechat.api.dto.SessionRuntimeStateView.class);
+        when(stale.consistency()).thenReturn("STALE");
+        var busy = mock(com.exceptioncoder.toolbox.claudechat.api.dto.SessionRuntimeStateView.class);
+        when(busy.consistency()).thenReturn("BACKEND_STATE_LOST");
+        when(runtimeStates.inspect("s")).thenReturn(Optional.of(stale));
+        when(runtimeStates.inspect("s", SessionRuntimeStateService.SEND_RECHECK_TIMEOUT_MS)).thenReturn(Optional.of(busy));
+        var message = new ClientMessage.Send("retained", List.of(), null, null, "busy-id");
+        ReflectionTestUtils.invokeMethod(chat, "sendUserMessage", ctx, mock(org.springframework.web.socket.WebSocketSession.class), message, null);
+        assertThat(sends()).isZero();
     }
 
     @Test void queueInspectionWaitsUntilDispatchReleasesItsSessionLock() throws Exception {

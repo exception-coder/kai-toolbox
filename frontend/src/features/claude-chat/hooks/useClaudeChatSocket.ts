@@ -22,6 +22,7 @@ import {
   isSessionHistoryPageExhausted,
   mergeResetHistoryItems,
   insertTurnCard,
+  markRejectedSend,
   sessionHistoryLoadErrorMessage,
   type HistoryCursor,
 } from '../lib/sessionHistoryRequest'
@@ -319,6 +320,7 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
   const [queueCheck, setQueueCheck] = useState<QueueCheckInfo | null>(null)
   const [runtimeRevision, setRuntimeRevision] = useState(0)
   const activeTurnIdRef = useRef<string | null>(null)
+  const optimisticSendIdRef = useRef<string | null>(null)
   const settledTurnIdsRef = useRef(new Set<string>())
   const [queued, setQueuedState] = useState<QueuedMessage[]>([])
   const removedQueueIds = useRef(new Set<string>())
@@ -533,6 +535,7 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
    * 子 Agent 事件只能补全已有内容，不能把同一轮重新点亮；只有明确的新轮信号才能解锁。
    */
   const applyTurnRunningSignal = (signal: TurnRunningSignal, terminalReason?: string): boolean => {
+    optimisticSendIdRef.current = null
     if (signal === 'localStart' || signal === 'turnStarted' || signal === 'serverRunning') {
       dismissFollowUpPrediction()
     }
@@ -562,6 +565,7 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
   }, item => setItems(previous => upsertVoiceTranscript(previous, item)))
 
   const resetTurnRunningState = () => {
+    optimisticSendIdRef.current = null
     turnRunningStateRef.current = { running: false, terminal: false }
     setRunning(false)
     setActiveModelConfiguration(null)
@@ -1089,6 +1093,21 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
           || msg.outcome === 'accepted' || msg.outcome === 'correcting'))
         break
       case 'error':
+        if (msg.code === 'SESSION_STATE_UNCONFIRMED' && msg.sourceMessageId && !msg.turnId) {
+          const id = msg.sourceMessageId
+          const reason = channel === 'collaboration' ? '这条消息尚未发送，请稍后重试。' : msg.message
+          updateOutgoing(id, 'failed', reason)
+          outgoingRecordsRef.current.delete(id)
+          const ts = msg.occurredAt ?? Date.now()
+          setItems(prev => markRejectedSend(prev, id, reason, ts))
+          if (optimisticSendIdRef.current === id) {
+            optimisticSendIdRef.current = null
+            turnRunningStateRef.current = { running: false, terminal: false }
+            setRunning(false)
+            setRuntimeRevision(revision => revision + 1)
+          }
+          break
+        }
         if (msg.turnId && channel !== 'collaboration') {
           const card = { kind: 'error' as const, id: nextId(), turnId: msg.turnId, sourceMessageId: msg.sourceMessageId,
             code: msg.code, message: msg.message, ts: msg.occurredAt ?? Date.now() }
@@ -1097,7 +1116,7 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
         }
         for (const [id, record] of outgoingRecordsRef.current) {
           if (record.sessionId === sessionIdRef.current && record.scope === recordScopeRef.current && record.kind !== 'queue'
-            && (msg.terminal !== false || ['SESSION_STATE_UNCONFIRMED', 'TURN_BUSY', 'SYSTEM_UPDATING', 'SEND_STATUS_UNCONFIRMED', 'SIDECAR_DOWN', 'STEER_UNAVAILABLE'].includes(msg.code))) {
+            && (msg.terminal !== false || ['TURN_BUSY', 'SYSTEM_UPDATING', 'SEND_STATUS_UNCONFIRMED', 'SIDECAR_DOWN', 'STEER_UNAVAILABLE'].includes(msg.code))) {
             updateOutgoing(id, 'failed', `本次发送或引擎调用出现异常（${msg.code}），请核对执行结果后再发送。`)
             outgoingRecordsRef.current.delete(id)
           }
@@ -1782,6 +1801,7 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
     applyTurnRunningSignal('localStart')
     setInterrupting(false)
     const hiddenInstructions = developerInstructions?.trim() || undefined
+    optimisticSendIdRef.current = messageId
     // HTTP 接单固定归属，不依赖当前 WS 的 attach 意图，也不会被切换会话清空。
     const owner = sessionIdRef.current
     if (owner && !demo && !publicWithoutLogin && !reviewOnlyRef.current && channel !== 'consult' && !assistant) {

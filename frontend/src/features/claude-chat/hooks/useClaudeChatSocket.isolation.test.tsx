@@ -105,6 +105,32 @@ describe('durable outgoing input', () => {
     expect(result.current.syncWarning).toContain('加入队列失败')
   })
 
+  it('marks only the rejected send and never lets its replay stop a later attempt', async () => {
+    const { result } = renderHook(() => useClaudeChatSocket({ autoConnect: false }))
+    act(() => result.current.switchTo('unconfirmed-send'))
+    await waitFor(() => expect(TestSocket.sockets).toHaveLength(1))
+    const socket = TestSocket.sockets[0]
+    await act(async () => { socket.open(); socket.receive(ready('unconfirmed-send')) })
+    await act(async () => { result.current.send('原文') })
+    const id = api.submitChatMessage.mock.calls.at(-1)![1].messageId
+    const error = { type: 'error' as const, code: 'SESSION_STATE_UNCONFIRMED', sourceMessageId: id,
+      message: '引擎状态仍无法确认，本条消息未发送。', terminal: false, seq: 2 }
+    act(() => socket.receive(error))
+    expect(result.current.items.find(i => i.id === id)).toMatchObject({ submissionRejection: error.message })
+    expect(result.current.items.some(i => i.kind === 'error')).toBe(false)
+    expect(result.current.running).toBe(false)
+    expect(api.submitChatMessage).toHaveBeenCalledTimes(1)
+    await act(async () => { result.current.send('手动再发') })
+    act(() => socket.receive({ ...error, seq: 3, replayed: true }))
+    expect(result.current.running).toBe(true)
+    expect(result.current.items.at(-1)).toMatchObject({ kind: 'user', text: '手动再发' })
+    expect(result.current.items.at(-1)).not.toHaveProperty('submissionRejection')
+    act(() => socket.receive({ ...error, sourceMessageId: 'earlier-send', occurredAt: 1, seq: 4, replayed: true }))
+    expect(result.current.items.find(i => i.kind === 'warning')).toMatchObject({ message: error.message, ts: 1 })
+    expect(result.current.running).toBe(true)
+    expect(api.submitChatMessage).toHaveBeenCalledTimes(2)
+  })
+
   it('keeps the original message after send acknowledgement, engine failure and page remount', async () => {
     localStorage.clear()
     const { result, unmount } = renderHook(() => useClaudeChatSocket({ autoConnect: false }))

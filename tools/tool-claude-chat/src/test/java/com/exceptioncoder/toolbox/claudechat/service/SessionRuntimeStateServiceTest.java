@@ -72,6 +72,15 @@ class SessionRuntimeStateServiceTest {
         service.inspect("session-1");
         assertThat(service.canReleaseQueue("session-1").allowed()).isFalse();
         assertThat(service.canReleaseQueue("session-1").code()).isEqualTo("SIDECAR_UNREACHABLE");
+
+        service.observeSidecarTerminal("session-1", 0);
+        org.mockito.Mockito.when(transport.querySessionState(org.mockito.ArgumentMatchers.eq("session-1"),
+                org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.anyLong())).thenAnswer(call -> {
+                    service.observeSidecarTerminal("session-1", 0);
+                    return java.util.Optional.empty();
+                });
+        assertThat(service.inspect("session-1").orElseThrow().canSend()).isFalse();
+        assertThat(service.canReleaseQueue("session-1").allowed()).isTrue();
     }
 
     @Test

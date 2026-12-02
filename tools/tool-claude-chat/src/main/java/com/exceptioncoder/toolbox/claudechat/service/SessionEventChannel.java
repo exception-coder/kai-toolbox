@@ -60,7 +60,7 @@ final class SessionEventChannel {
         }
         for (ServerMessage m : pending) {
             if (m instanceof ServerMessage.Result result) writeTo(ws, result.forReplay());
-            else if (m instanceof ServerMessage.Error error && error.turnId() != null) writeTo(ws, error.forReplay());
+            else if (m instanceof ServerMessage.Error error && (error.turnId() != null || error.sourceMessageId() != null)) writeTo(ws, error.forReplay());
             else writeTo(ws, m);
         }
     }

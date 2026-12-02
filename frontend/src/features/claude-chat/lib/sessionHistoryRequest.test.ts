@@ -5,6 +5,7 @@ import {
   isSessionHistoryPageExhausted,
   mergeResetHistoryItems,
   insertTurnCard,
+  markRejectedSend,
   sessionHistoryLoadErrorMessage,
 } from './sessionHistoryRequest'
 
@@ -65,6 +66,18 @@ describe('mergeResetHistoryItems', () => {
 })
 
 describe('sessionHistoryLoadErrorMessage', () => {
+  it('keeps an in-window rejected send or replay notice when history arrives after the notice', () => {
+    const history: ChatItem[] = [{ kind: 'user', id: 'h1', text: 'start', ts: 10 },
+      { kind: 'user', id: 'h2', text: 'retry', ts: 30 }]
+    const optimistic: ChatItem = { kind: 'user', id: 'rejected', text: 'retry', ts: 20 }
+    for (const existing of [[], [optimistic]]) {
+      const marked = markRejectedSend(existing, 'rejected', '未发送', 21)
+      const merged = mergeResetHistoryItems(history, marked)
+      expect(merged).toEqual([history[0], marked[0], history[1]])
+      expect(mergeResetHistoryItems(history, merged)).toEqual(merged)
+    }
+  })
+
   it('将超时和取消归一为可重试的超时提示', () => {
     expect(sessionHistoryLoadErrorMessage({ name: 'TimeoutError' })).toBe('加载更早消息超时，请点击重试')
     expect(sessionHistoryLoadErrorMessage({ name: 'AbortError' })).toBe('加载更早消息超时，请点击重试')

@@ -822,6 +822,13 @@ public class ClaudeChatService {
     private void rejectSubmission(SessionCtx ctx, WebSocketSession ws, ClientMessage.Send msg,
                                   String code, String message) {
         if (submissions != null && msg.messageId() != null) submissions.failed(ctx.sessionId, msg.messageId(), code + ": " + message);
+        if ("SESSION_STATE_UNCONFIRMED".equals(code)) {
+            if (ws != null) events.writeTo(ws, new ServerMessage.Error(0, code, message, false,
+                    null, msg.messageId(), System.currentTimeMillis(), false));
+            else events.sendToBrowser(ctx, seq -> new ServerMessage.Error(seq, code, message, false,
+                    null, msg.messageId(), System.currentTimeMillis(), false));
+            return;
+        }
         boolean terminal = ctx.status != SessionStatus.RUNNING;
         if (ws != null) events.sendError(ws, 0, code, message, terminal);
         else events.sendToBrowser(ctx, seq -> new ServerMessage.Error(seq, code, message, terminal));
@@ -838,10 +845,14 @@ public class ClaudeChatService {
             return;
         }
         var observation = runtimeStates.inspect(ctx.sessionId);
-        if (ws == null && msg.messageId() != null && !admissionGate.isDraining() && sidecar.isConnected()
-                && observation.filter(state -> "SIDECAR_UNREACHABLE".equals(state.consistency())).isPresent()) {
-            // Retry only the read while the durable submission is still undispatched.
-            runtimeStates.inspect(ctx.sessionId);
+        boolean rechecked = !admissionGate.isDraining() && sidecar.isConnected()
+                && observation.filter(state -> "SIDECAR_UNREACHABLE".equals(state.consistency())
+                        || "STALE".equals(state.consistency())).isPresent();
+        if (rechecked) {
+            // Cold or busy engines can outlast the dashboard's short polling deadline.
+            observation = runtimeStates.inspect(ctx.sessionId, SessionRuntimeStateService.SEND_RECHECK_TIMEOUT_MS);
+            log.info("[claude-chat] 发送前复核 session={} engine={} messageId={} consistency={}",
+                    ctx.sessionId, ctx.engine, msg.messageId(), observation.map(state -> state.consistency()).orElse("UNKNOWN"));
         }
         synchronized (ctx) {
             String messageId = blankToNull(msg.messageId());
@@ -882,6 +893,17 @@ public class ClaudeChatService {
                     && "RECOVERABLE_INTERRUPTED".equals(decision.code())) {
                 restoreIdleState(ctx);
                 decision = runtimeStates.canReleaseQueue(ctx.sessionId);
+            }
+            if (rechecked && (observation.isEmpty()
+                    || observation.filter(state -> "SIDECAR_UNREACHABLE".equals(state.consistency())).isPresent())) {
+                rejectSubmission(ctx, ws, msg, "SESSION_STATE_UNCONFIRMED",
+                        "已再次查询引擎，仍未收到会话状态回执。这条消息尚未发送，可稍后重试。");
+                return;
+            }
+            if (decision.allowed() && rechecked && observation.isPresent()
+                    && !observation.get().canSend() && !"RECOVERABLE_INTERRUPTED".equals(observation.get().consistency())) {
+                var checked = observation.get();
+                decision = new SessionRuntimeStateService.SendDecision(false, checked.consistency(), checked.reason());
             }
             if (!decision.allowed()) {
                 if ("BACKEND_STATE_LOST".equals(decision.code()) && queueBusySubmission(ctx, ws, msg)) return;

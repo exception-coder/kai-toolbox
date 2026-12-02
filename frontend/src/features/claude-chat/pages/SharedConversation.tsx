@@ -44,7 +44,8 @@ export function SharedConversation({ sessionId }: { sessionId: string }) {
   const [uploading] = useDraftAttachmentUploads(sessionId)
   const { uploadFiles, error } = useComposerFileUpload({ sessionId, disabled: !ready, limit: 10 })
   const pending = current?.pending
-  const items = useMemo(() => current?.items.filter(item => item.kind !== 'error' && item.kind !== 'warning') ?? [], [current?.items])
+  const items = useMemo(() => current?.items.filter(item => item.kind !== 'error'
+    && (item.kind !== 'warning' || item.code === 'SEND_NOT_DISPATCHED' && item.sourceMessageId)) ?? [], [current?.items])
   const suggestion = ready && !current.running && current.backgroundTasks.length === 0 && !pending
     && current.currentEngine === (current.followUpPrediction?.engine ?? 'codex') && current.currentProviderKind !== 'thirdParty'
     && !attachments.length && !uploading && current.followUpPrediction?.sessionId === sessionId

@@ -571,7 +571,8 @@ const Row = memo(function Row({ item, onFork, onToCard, engineLabel, onNewSessio
       const shown = showRaw ? item.text : (item.displayText ?? item.text)
       return (
         <div className="flex min-w-0 max-w-full flex-col items-end">
-          <MsgHeader ts={item.ts} align="end" />
+          <MsgHeader label={item.submissionRejection ? '未发送' : undefined} ts={item.ts} align="end" />
+          {item.submissionRejection && <span role="status" className="mb-1 max-w-full break-words px-1 text-xs text-[var(--color-muted-foreground)]">{item.submissionRejection}</span>}
           {userMessageBadge && (
             <span title={userMessageBadge.title} className={cn(
               'mb-1 inline-flex rounded-full px-2 py-0.5 text-[10px] font-medium',

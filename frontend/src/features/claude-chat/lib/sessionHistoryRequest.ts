@@ -59,12 +59,36 @@ export function mergeResetHistoryItems(history: ChatItem[], existing: ChatItem[]
   const oldest = history.reduce((ts, item) => Math.min(ts, item.ts ?? Infinity), Infinity)
   let merged = [...history, ...liveItems]
   for (const item of existing) {
+    if (item.kind === 'user' && item.submissionRejection && item.ts != null && item.ts >= oldest) {
+      merged = merged.some(entry => entry.id === item.id)
+        ? markRejectedSend(merged, item.id, item.submissionRejection, item.ts)
+        : insertByTime(merged, item)
+    }
+    if (item.kind === 'warning' && item.code === 'SEND_NOT_DISPATCHED' && item.sourceMessageId
+      && item.ts != null && item.ts >= oldest) {
+      merged = markRejectedSend(merged, item.sourceMessageId, item.message, item.ts)
+    }
     if ((item.kind === 'error' || item.kind === 'result') && item.turnId
       && (item.ts == null || oldest === Infinity || item.ts >= oldest || merged.some(entry => entry.id === item.sourceMessageId))) {
       merged = insertTurnCard(merged, item)
     }
   }
   return merged
+}
+
+function insertByTime(items: ChatItem[], item: ChatItem): ChatItem[] {
+  const next = items.findIndex(entry => entry.ts != null && item.ts != null && entry.ts > item.ts)
+  return next < 0 ? [...items, item] : [...items.slice(0, next), item, ...items.slice(next)]
+}
+
+export function markRejectedSend(items: ChatItem[], id: string, reason: string, ts: number): ChatItem[] {
+  const warningId = 'send-rejection-' + id
+  if (items.some(item => item.kind === 'user' && item.id === id)) {
+    return items.filter(item => item.id !== warningId).map(item =>
+      item.kind === 'user' && item.id === id ? { ...item, submissionRejection: reason } : item)
+  }
+  if (items.some(item => item.id === warningId)) return items
+  return insertByTime(items, { kind: 'warning', id: warningId, sourceMessageId: id, code: 'SEND_NOT_DISPATCHED', message: reason, ts })
 }
 
 /** Prefer the original user message, then the server timestamp when history has native message IDs. */

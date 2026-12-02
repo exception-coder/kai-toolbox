@@ -17,6 +17,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class SessionRuntimeStateService {
 
     static final long SIDECAR_QUERY_TIMEOUT_MS = 1_500L;
+    static final long SEND_RECHECK_TIMEOUT_MS = 5_000L;
     static final long SNAPSHOT_STALE_MS = Duration.ofSeconds(10).toMillis();
 
     private final ClaudeChatSessionRepository repository;
@@ -71,6 +72,10 @@ public class SessionRuntimeStateService {
 
     /** 查询并聚合指定会话状态；Sidecar无法响应时返回UNKNOWN，不使用旧值伪装空闲。 */
     public Optional<SessionRuntimeStateView> inspect(String sessionId) {
+        return inspect(sessionId, SIDECAR_QUERY_TIMEOUT_MS);
+    }
+
+    Optional<SessionRuntimeStateView> inspect(String sessionId, long timeoutMs) {
         Optional<ClaudeChatSession> stored = repository.findById(sessionId);
         if (stored.isEmpty()) {
             return Optional.empty();
@@ -80,15 +85,17 @@ public class SessionRuntimeStateService {
         if (preparingConsults.contains(sessionId)) {
             return Optional.of(preparingSnapshot(stored.get(), backend, connected));
         }
+        SidecarObservation previous = sidecarObservations.get(sessionId);
         SidecarObservation sidecarState = connected
                 ? sidecar.querySessionState(sessionId, backend == null ? null : backend.activeTurnId(),
-                        SIDECAR_QUERY_TIMEOUT_MS).map(SidecarObservation::from).orElse(null)
+                        timeoutMs).map(SidecarObservation::from).orElse(null)
                 : null;
         if (sidecarState != null) {
             sidecarObservations.put(sessionId, sidecarState);
         } else {
-            // 探活失败不能继续使用此前空闲快照放行发送。
-            sidecarObservations.remove(sessionId);
+            // Invalidate only the observation seen before the RPC: a concurrent query may already have recovered.
+            if (previous != null) sidecarObservations.computeIfPresent(sessionId,
+                    (ignored, current) -> current == previous ? null : current);
         }
         backend = backendObservations.get(sessionId);
         if (preparingConsults.contains(sessionId)) {
