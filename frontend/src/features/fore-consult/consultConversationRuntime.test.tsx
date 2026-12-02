@@ -9,7 +9,7 @@ const readRuntime = vi.fn()
 vi.mock('@/features/claude-chat/public-api', () => ({
   getSessionRuntimeState: (...args: unknown[]) => readRuntime(...args),
 }))
-afterEach(() => { cleanup(); readRuntime.mockReset() })
+afterEach(() => { cleanup(); readRuntime.mockReset(); vi.restoreAllMocks() })
 
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -42,4 +42,29 @@ it('前一问迟到的空闲快照不能覆盖当前问的准备状态', async (
   await act(async () => old.resolve({ ...preparing, effectiveStatus: 'IDLE', phase: null, observedAt: Date.now() + 100 }))
   expect(result.current.state.phase).toBe('dispatching')
   expect(result.current.turnKey).toBe('consult:new-question')
+})
+
+it('状态请求超时后释放重试按钮，重新检查可确认原问题已经结束', async () => {
+  const timeout = new AbortController()
+  const timeoutSignal = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(timeout.signal)
+  readRuntime.mockImplementationOnce((_id: string, signal: AbortSignal) => new Promise((_resolve, reject) => {
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+  })).mockResolvedValueOnce({
+    effectiveStatus: 'IDLE', observedAt: Date.now(), consistency: 'CONSISTENT',
+  })
+  const client = new QueryClient({ defaultOptions: { queries: { gcTime: 0 } } })
+  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  const { result } = renderHook(() => useConsultConversationRuntimeState({
+    sessionId: 'consult', items: [{ kind: 'user', id: 'question', text: '问题', ts: Date.now() - 60_000 }],
+    localRunning: true, dispatching: false,
+  }), { wrapper })
+  await waitFor(() => expect(readRuntime).toHaveBeenCalledTimes(1))
+  expect(timeoutSignal).toHaveBeenCalledWith(8_000)
+  expect(result.current.runtimeFetching).toBe(true)
+  act(() => timeout.abort(new DOMException('timed out', 'TimeoutError')))
+  await waitFor(() => expect(result.current.state.phase).toBe('runtimeUnavailable'))
+  expect(result.current.runtimeFetching).toBe(false)
+  await act(async () => { await result.current.refetchRuntime() })
+  await waitFor(() => expect(result.current.state.phase).toBe('stoppedWithoutResponse'))
+  expect(readRuntime).toHaveBeenCalledTimes(2)
 })

@@ -51,8 +51,8 @@ export function ConsultConversationRuntimeStatus({
     return (
       <RuntimeNotice
         title="暂时无法确认本轮状态"
-        explanation="发送入口已锁定，重新核对后即可继续。"
-        actionLabel="重新检查"
+        explanation="草稿已保留。等状态确认后即可继续发送。"
+        actionLabel={runtimeFetching ? '正在重新检查…' : '重新检查'}
         actionIcon={<RefreshCw className={`size-3.5 ${runtimeFetching ? 'animate-spin' : ''}`} />}
         onAction={onRefetchRuntime}
         disabled={runtimeFetching}

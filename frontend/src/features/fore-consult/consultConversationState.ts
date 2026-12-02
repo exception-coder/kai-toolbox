@@ -35,6 +35,7 @@ const UNRELIABLE_RUNTIME_CONSISTENCIES = new Set<SessionRuntimeState['consistenc
 const SEND_REJECTION_CODES = new Set(['MESSAGE_REJECTED'])
 
 export const RUNTIME_TERMINAL_STARTUP_GRACE_MS = 30_000
+const RUNTIME_REQUEST_TIMEOUT_MS = 8_000
 
 export type ConsultConversationPhase =
   | 'idle'
@@ -112,6 +113,9 @@ export function deriveConsultConversationState(
   const runtimeStatus = input.runtimeState?.effectiveStatus
   const runtimeBelongsToCurrentTurn = input.runtimeState == null
     || runtimeSnapshotBelongsToTurn(input.runtimeState, currentTurn)
+  if ((unanswered || input.localRunning) && input.runtimeError) {
+    return { phase: 'runtimeUnavailable', hasUnansweredUserTurn: unanswered, waiting: false }
+  }
   if (unanswered && input.runtimeState && !runtimeBelongsToCurrentTurn) {
     return {
       phase: input.localRunning ? 'running' : 'checking',
@@ -181,10 +185,11 @@ export function useConsultConversationRuntimeState(input: UseConsultConversation
   const currentTurnKey = `${input.sessionId ?? ''}:${currentTurn?.id ?? ''}`
   const query = useQuery({
     queryKey: ['claude-chat-runtime-state', input.sessionId, currentTurnKey],
-    queryFn: ({ signal }) => getSessionRuntimeState(input.sessionId!, signal),
+    queryFn: ({ signal }) => getSessionRuntimeState(input.sessionId!,
+      AbortSignal.any([signal, AbortSignal.timeout(RUNTIME_REQUEST_TIMEOUT_MS)])),
     enabled: Boolean(input.sessionId),
     refetchInterval: input.localRunning || input.dispatching || lastItem?.kind === 'user' ? 5_000 : 15_000,
-    retry: 1,
+    retry: false,
   })
   const currentRuntimeIsActive = Boolean(query.data
     && runtimeSnapshotBelongsToTurn(query.data, currentTurn)
