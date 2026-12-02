@@ -93,7 +93,9 @@ The interface SHALL show a native suggestion as muted preview text only for an e
 
 #### Scenario: Business consultation follow-up
 - **WHEN** an editable consultation receives a matching native prediction after its Codex answer finishes and the composer is idle and empty
-- **THEN** desktop Tab or mobile acceptance SHALL fill only the current consultation draft
+- **THEN** the composer SHALL display the suggested question and allow a click, tap, or desktop Tab to copy it into the editable draft without sending it
+- **AND** while the connection is recovering, a suggestion already matched to this answer SHALL remain available to adopt, and the user MAY type their own question while sending waits for readiness
+- **AND** when reconnection replays the end of the user's accepted turn and its matching suggestion, the composer SHALL offer that suggestion
 - **AND** preview and dismissal SHALL reuse the existing composer, with consultation predictions kept in the live session only
 
 ### Requirement: Offer native Claude Code suggestions to the Vibe Coding composer

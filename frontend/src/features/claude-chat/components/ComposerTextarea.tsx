@@ -41,11 +41,11 @@ export const ComposerTextarea = forwardRef<HTMLTextAreaElement, Props>(function 
     <div data-folded={Boolean(fold)} data-suggestion={mobilePreview} className="cc-composer-text col-span-3 row-start-1 min-w-0">
       {mobilePreview && (
         <div id={hintId} role="group" aria-label="续问建议" className="cc-composer-suggestion min-w-0 border-b border-[var(--color-border)] px-2">
-          <div className="cc-composer-suggestion-text min-w-0 whitespace-pre-wrap text-sm leading-normal text-[var(--color-muted-foreground)]">{suggestion}</div>
+          <div className="cc-composer-suggestion-text max-h-20 min-w-0 overflow-y-auto whitespace-pre-wrap break-words text-sm leading-normal text-[var(--color-muted-foreground)]">{suggestion}</div>
           <div className="flex justify-end gap-1">
             <button type="button" onClick={() => onAcceptSuggestion(suggestion!)} aria-label="采纳续问建议"
               className="min-h-11 rounded-lg px-3 text-sm font-medium text-[var(--color-primary)] focus-visible:outline focus-visible:outline-2">
-              采纳建议
+              <kbd aria-hidden="true" className="mr-1 hidden rounded border px-1 py-0.5 text-[10px] md:inline">Tab</kbd> 采纳建议
             </button>
             <button type="button" onClick={onDismissSuggestion} aria-label="关闭续问建议"
               className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-[var(--color-muted-foreground)] focus-visible:outline focus-visible:outline-2">

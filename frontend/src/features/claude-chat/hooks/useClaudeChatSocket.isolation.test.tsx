@@ -10,6 +10,7 @@ const api = vi.hoisted(() => ({
   submitChatMessage: vi.fn().mockResolvedValue(undefined),
   loadMessages: vi.fn(), listQueuedMessages: vi.fn().mockResolvedValue([]), requestSessionCopy: vi.fn(),
   stopQueuedMessage: vi.fn(), pauseQueuedMessage: vi.fn(), deleteQueuedMessage: vi.fn(), clearQueuedMessages: vi.fn(), saveQueuedMessage: vi.fn(),
+  confirmQueueAndContinue: vi.fn().mockResolvedValue(undefined), dispatchQueuedMessage: vi.fn(),
 }))
 const auth = vi.hoisted(() => ({ userId: undefined as number | undefined }))
 vi.mock('../api', () => ({ ...api, loadPublicReviewMessages: vi.fn() }))
@@ -221,6 +222,7 @@ describe('Codex 会话参数恢复', () => {
   })
 
   it('keeps collaboration scoped to the shared session and clears it on revocation', async () => {
+    api.listQueuedMessages.mockResolvedValueOnce([{ sessionId: 'shared', id: 'head', text: '核对此轮', deliveryState: 'BLOCKED' }])
     const { result } = renderHook(() => useClaudeChatSocket({ autoConnect: false, channel: 'collaboration', collaborationSessionId: 'shared' }))
     act(() => result.current.switchTo('other'))
     expect(result.current.sessionId).toBeNull()
@@ -231,14 +233,37 @@ describe('Codex 会话参数恢复', () => {
     expect(socket.url).toContain('session_id=shared')
     act(() => { socket.open(); socket.receive(ready('shared')) })
     await waitFor(() => expect(result.current.items.length).toBeGreaterThan(0))
+    await waitFor(() => expect(result.current.queued[0]?.deliveryState).toBe('BLOCKED'))
+    await act(async () => { await result.current.sendQueuedNow('head') })
+    expect(api.confirmQueueAndContinue).toHaveBeenCalledExactlyOnceWith('shared', 'head')
+    expect(api.dispatchQueuedMessage).not.toHaveBeenCalled()
     expect(socket.send.mock.calls.map(([payload]) => JSON.parse(payload).type)).not.toContain('setAutoApprove')
     act(() => socket.receive({ type: 'error', seq: 0, code: 'SESSION_FORBIDDEN', message: 'raw diagnostic', terminal: false }))
     expect(result.current.errorMessage).toContain('此操作不在共享权限内')
     expect(result.current.items).not.toContainEqual(expect.objectContaining({ kind: 'error' }))
     act(() => socket.onclose?.({ code: 4003 }))
     expect(result.current.items).toEqual([])
+    expect(result.current.queued).toEqual([])
     expect(result.current.state).toBe('error')
     expect(result.current.collaborationAccessLost).toBe(true)
+  })
+
+  it('withdraws shared queue access when a refresh is forbidden before a socket notification', async () => {
+    const { result } = renderHook(() => useClaudeChatSocket({
+      autoConnect: false, channel: 'collaboration', collaborationSessionId: 'shared-poll',
+    }))
+    act(() => result.current.switchTo('shared-poll'))
+    await waitFor(() => expect(TestSocket.sockets).toHaveLength(1))
+    api.listQueuedMessages.mockResolvedValueOnce([{ sessionId: 'shared-poll', id: 'queued', text: '协作队列消息' }])
+      .mockRejectedValueOnce(new ApiError(403, null, 'SESSION_FORBIDDEN'))
+    vi.useFakeTimers()
+    const socket = TestSocket.sockets[0]
+    await act(async () => { socket.open(); socket.receive({ ...ready('shared-poll'), queueDispatchMode: 'server' }) })
+    expect(result.current.queued).toHaveLength(1)
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+    expect(api.listQueuedMessages).toHaveBeenCalledTimes(2)
+    expect(result.current.collaborationAccessLost).toBe(true)
+    expect(result.current.queued).toEqual([])
   })
 
   it('往返切换只发请求，确认前保留引擎，服务端状态可在重连后恢复', async () => {
@@ -796,6 +821,52 @@ describe('会话消息隔离', () => {
     act(() => TestSocket.sockets[1].receive(ready('late-copy')))
     expect(result.current.duplicationOperation).toMatchObject({ phase: 'success', targetSessionId: 'late-copy' })
   })
+  it('咨询断线期间完成的本轮回复，在重连回放时仍能收到对应续问', async () => {
+    auth.userId = 42
+    const session = 'consult-reconnect'
+    const { result } = renderHook(() => useClaudeChatSocket({ channel: 'consult', autoConnect: false }))
+    act(() => result.current.switchTo(session))
+    await waitFor(() => expect(TestSocket.sockets).toHaveLength(1))
+    const original = TestSocket.sockets[0]
+    await act(async () => { original.open(); original.receive(ready(session)) })
+    act(() => { result.current.send('试点需要哪些资料？') })
+    const sent = original.send.mock.calls.map(([payload]) => JSON.parse(payload)).find(message => message.type === 'send')
+    act(() => {
+      original.receive({ type: 'sendAccepted', seq: 2, messageId: sent.messageId })
+      original.receive({ type: 'assistantSnapshot', seq: 3, text: '先整理历史款资料。' })
+      original.close()
+    })
+    expect(result.current.running).toBe(true)
+    act(() => window.dispatchEvent(new Event('online')))
+    await waitFor(() => expect(TestSocket.sockets).toHaveLength(2))
+    const recovered = TestSocket.sockets[1]
+    act(() => recovered.open())
+    expect(recovered.send).toHaveBeenCalledWith(JSON.stringify({ type: 'attach', sessionId: session, lastEventSeq: 3 }))
+    act(() => recovered.receive({ type: 'result', seq: 4, stopReason: 'end_turn', turnId: 'old',
+      sourceMessageId: 'previous-question', replayed: true }))
+    expect(result.current.running).toBe(true)
+    act(() => {
+      recovered.receive({ type: 'forkAnchor', seq: 5, anchor: 'native-turn' })
+      recovered.receive({ type: 'result', seq: 6, stopReason: 'end_turn', turnId: 'current',
+        sourceMessageId: sent.messageId, replayed: true })
+      recovered.receive({ type: 'codexPrediction', seq: 7, sessionId: session, sdkSessionId: `sdk-${session}`,
+        sourceTurnId: 'native-turn', text: '用哪些历史款验证比较合适？' })
+      recovered.receive({ ...ready(session), seq: 8 })
+    })
+    expect(result.current.state).toBe('ready')
+    expect(result.current.followUpPrediction?.text).toBe('用哪些历史款验证比较合适？')
+    expect(localStorage.getItem(`forge:follow-up:42:${session}`)).toBeNull()
+    act(() => {
+      result.current.send('我想自己补充条件')
+      recovered.receive({ type: 'result', seq: 9, stopReason: 'end_turn', turnId: 'current',
+        sourceMessageId: sent.messageId, replayed: true })
+      recovered.receive({ type: 'codexPrediction', seq: 10, sessionId: session, sdkSessionId: `sdk-${session}`,
+        sourceTurnId: 'native-turn', text: '上一轮建议' })
+    })
+    expect(result.current.running).toBe(true)
+    expect(result.current.followUpPrediction).toBeNull()
+  })
+
   it.each(['claude', 'codex'] as const)('%s 续问建议只属于当前原生轮次，发送和切换会话会清除它', async engine => {
     const { result } = renderHook(() => useClaudeChatSocket({ autoConnect: false }))
     act(() => result.current.switchTo('a'))

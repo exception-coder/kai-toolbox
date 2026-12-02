@@ -1,7 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
+import { ConfirmProvider } from '@/components/ui/confirm-dialog'
 import { saveDrafts } from '../lib/draftPref'
 import { readWorkbenchTheme, setWorkbenchTheme } from '../lib/workbenchTheme'
 import { SharedConversation } from './SharedConversation'
@@ -109,6 +110,80 @@ it('keeps the regular input while the shared session is running', async () => {
   expect(input).toHaveAttribute('placeholder', '输入消息…')
   expect(screen.queryByRole('button', { name: '采纳续问建议' })).not.toBeInTheDocument()
   expect(dismiss).not.toHaveBeenCalled()
+})
+
+function mountQueue() {
+  const sessionId = 'shared-with-queue'
+  const chat = {
+    sessionId, state: 'ready', running: false, items: [], backgroundTasks: [], collaborationAccessLost: false,
+    queued: [
+      { id: 'blocked', ownerSessionId: sessionId, text: '核对当前任务', createdAt: 1, deliveryState: 'BLOCKED' },
+      { id: 'later', ownerSessionId: sessionId, text: '等待执行的后续问题', createdAt: 2 },
+    ],
+    sendQueuedNow: vi.fn(), pauseQueued: vi.fn(), stopQueued: vi.fn(),
+    editQueued: vi.fn().mockResolvedValue(undefined), removeQueued: vi.fn(), clearQueued: vi.fn(),
+    send: vi.fn(), enqueue: vi.fn(),
+  }
+  runtime.chat = chat
+  const query = new QueryClient()
+  const page = (id = sessionId) => <MemoryRouter><QueryClientProvider client={query}><ConfirmProvider>
+    <SharedConversation sessionId={id} />
+  </ConfirmProvider></QueryClientProvider></MemoryRouter>
+  const view = render(page())
+  return { chat, rerender: (id?: string) => view.rerender(page(id)) }
+}
+
+async function openQueue() {
+  fireEvent.click(await screen.findByRole('button', { name: /会话控制/ }))
+  return within(await screen.findByRole('dialog', { name: '会话控制' }))
+}
+
+it('appends a new reply behind pending work even when the engine is idle', async () => {
+  const { chat } = mountQueue()
+  const input = await screen.findByRole('textbox', { name: '消息输入' })
+  fireEvent.change(input, { target: { value: '排在已有任务之后' } })
+  fireEvent.click(screen.getByRole('button', { name: '加入待发送' }))
+  expect(chat.enqueue).toHaveBeenCalledExactlyOnceWith('排在已有任务之后', [])
+  expect(chat.send).not.toHaveBeenCalled()
+})
+
+it('lets a collaborator inspect a blocked head and continue the original queue', async () => {
+  const { chat } = mountQueue()
+  const panel = await openQueue()
+  expect(panel.getByText('核对当前任务')).toBeVisible()
+  expect(panel.getByText('等待执行的后续问题')).toBeVisible()
+  expect(panel.queryByText('最近会话')).not.toBeInTheDocument()
+  fireEvent.click(panel.getByRole('button', { name: '标记完成，继续队列' }))
+  expect(chat.sendQueuedNow).toHaveBeenCalledExactlyOnceWith('blocked')
+  expect(chat.send).not.toHaveBeenCalled()
+})
+
+it('edits a pending message in place from the shared controls', async () => {
+  const { chat } = mountQueue()
+  const input = await screen.findByRole('textbox', { name: '消息输入' })
+  fireEvent.change(input, { target: { value: '未发送的草稿' } })
+  const panel = await openQueue()
+  fireEvent.click(panel.getByRole('button', { name: '编辑' }))
+  fireEvent.change(panel.getByRole('textbox', { name: '编辑队列消息' }), { target: { value: '修订的问题' } })
+  fireEvent.click(panel.getByRole('button', { name: '保存' }))
+  expect(chat.editQueued).toHaveBeenCalledExactlyOnceWith('later', '修订的问题')
+  expect(await panel.findByText('已保存，保留原排队位置')).toBeVisible()
+  fireEvent.click(panel.getByRole('button', { name: '关闭会话控制' }))
+  expect(input).toHaveValue('未发送的草稿')
+  expect(chat.send).not.toHaveBeenCalled()
+  expect(chat.enqueue).not.toHaveBeenCalled()
+})
+
+it.each(['断线', '撤权', '切换会话'])('removes shared queue controls and contents after %s', async reason => {
+  const { chat, rerender } = mountQueue()
+  const panel = await openQueue()
+  expect(panel.getByText('等待执行的后续问题')).toBeVisible()
+  if (reason === '断线') chat.state = 'disconnected'
+  if (reason === '撤权') chat.collaborationAccessLost = true
+  rerender(reason === '切换会话' ? 'other-session' : undefined)
+  expect(screen.queryByRole('dialog', { name: '会话控制' })).not.toBeInTheDocument()
+  expect(screen.queryByText('等待执行的后续问题')).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /会话控制/ })).not.toBeInTheDocument()
 })
 
 async function renderComposer(running: boolean, background = false, prediction?: string) {

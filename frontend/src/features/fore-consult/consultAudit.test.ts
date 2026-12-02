@@ -38,6 +38,22 @@ describe('buildConsultTurnAudits', () => {
     })
   })
 
+  it('keeps only evidence locations from this turn when replayed history omits the next user message', () => {
+    const audits = buildConsultTurnAudits([
+      { kind: 'user', id: 'q', text: '查一下审批记录' },
+      { kind: 'tool', id: 'doc', toolName: 'mcp__consult-readonly__knowledge_query',
+        input: { project: 'ERP', arguments: { path: 'docs/approvals.md', query: '敏感内容' } }, output: '原始正文' },
+      { kind: 'tool', id: 'sql', toolName: 'erp_db_query', input: { sql: '内部SQL' }, output: '客户信息' },
+      { kind: 'assistant', id: 'first', text: '第一轮回答' },
+      { kind: 'result', id: 'done', stopReason: 'end_turn' },
+      { kind: 'assistant', id: 'second', text: '另一轮回答' },
+    ], false)
+    expect(audits.get('first')?.knowledge[0].input).toBe('ERP · docs/approvals.md')
+    expect(JSON.stringify(audits.get('first'))).not.toMatch(/内部SQL|原始正文|敏感内容|客户信息/)
+    expect(audits.get('second')?.knowledge).toEqual([])
+    expect(audits.get('second')?.database.evidence).toEqual([])
+  })
+
   it('distinguishes valid and malformed bug markers', () => {
     const valid = audit([
       { kind: 'user', id: 'user-1', text: '这是缺陷吗？' },

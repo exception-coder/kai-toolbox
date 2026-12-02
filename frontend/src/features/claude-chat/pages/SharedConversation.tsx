@@ -11,6 +11,7 @@ import { PermissionDialog } from '../components/PermissionDialog'
 import { QuestionDialog } from '../components/QuestionDialog'
 import { ReceivedShareNavigation } from '../components/ReceivedShareNavigation'
 import { SharedConversationHeader } from '../components/SharedConversationHeader'
+import { SharedQueueControl } from '../components/SharedQueueControl'
 import { useComposerFileUpload } from '../hooks/useComposerFileUpload'
 import { useMobileViewport } from '../hooks/useMobileViewport'
 import { useDraftAttachments, useDraftAttachmentUploads } from '../lib/attachmentDraftPref'
@@ -44,6 +45,7 @@ export function SharedConversation({ sessionId }: { sessionId: string }) {
   const [uploading] = useDraftAttachmentUploads(sessionId)
   const { uploadFiles, error } = useComposerFileUpload({ sessionId, disabled: !ready, limit: 10 })
   const pending = current?.pending
+  const shouldEnqueue = ready && (current.running || current.backgroundTasks.length > 0 || !!pending || current.queued.length > 0)
   const items = useMemo(() => current?.items.filter(item => item.kind !== 'error'
     && (item.kind !== 'warning' || item.code === 'SEND_NOT_DISPATCHED' && item.sourceMessageId)) ?? [], [current?.items])
   const suggestion = ready && !current.running && current.backgroundTasks.length === 0 && !pending
@@ -55,7 +57,7 @@ export function SharedConversation({ sessionId }: { sessionId: string }) {
     event.preventDefault()
     if (!current || !ready || uploading || (!draft.trim() && !attachments.length)) return
     const files = attachments.map(({ name, path, mime, previewUrl }) => ({ name, path, mime, url: previewUrl }))
-    if (current.running || current.backgroundTasks.length > 0 || pending) {
+    if (shouldEnqueue) {
       if (current.enqueue(draft, files) === false) return
     } else if (current.send(draft, files) === false) return
     setDraft('')
@@ -86,10 +88,9 @@ export function SharedConversation({ sessionId }: { sessionId: string }) {
       : <p role="status" className="flex-1 p-4 text-sm text-muted-foreground">正在连接共享会话…</p>}
     {canReply && current?.errorMessage && <p role="alert" className="shrink-0 border-t px-4 py-2 text-sm text-muted-foreground">{current.errorMessage}</p>}
     {canReply && !ready && <p role="status" className="shrink-0 border-t px-4 py-2 text-sm text-muted-foreground">连接就绪后可以回复。</p>}
-    {ready && <form onSubmit={submit} className="cc-focus-composer mx-auto w-full max-w-5xl shrink-0 border-t bg-background px-3 py-2 pb-[max(20px,env(safe-area-inset-bottom))]">
-      {current?.queued.length ? <p role="status" className="mb-2 text-xs text-muted-foreground">
-        待发送 {current.queued.length} 条{current.queuePausedReason ? ' · 排队已暂停，请联系分享人确认后继续' : ''}
-      </p> : null}
+    {ready && current && <div className="cc-focus-composer mx-auto w-full max-w-5xl shrink-0 border-t bg-background px-3 pb-[max(20px,env(safe-area-inset-bottom))]">
+      <SharedQueueControl key={sessionId} chat={current} mobile={mobile} />
+      <form onSubmit={submit}>
       {attachments.length > 0 && <div className="flex min-w-0 flex-wrap gap-1">
         {attachments.map(file => <Button key={file.id} type="button" variant="ghost" size="sm" className="min-w-0 max-w-full"
           aria-label={`移除附件 ${file.name}`} onClick={() => setAttachments(files => files.filter(item => item.id !== file.id))}>
@@ -124,12 +125,13 @@ export function SharedConversation({ sessionId }: { sessionId: string }) {
         {current?.running && <Button type="button" variant="ghost" size="icon" className="size-11 shrink-0" disabled={current.interrupting}
           aria-label="停止当前回复" onClick={current.interrupt}><Square /></Button>}
         <Button type="submit" size="icon" className="cc-composer-send size-11 shrink-0" disabled={!!uploading || (!draft.trim() && !attachments.length)}
-            aria-label={current?.running || (current?.backgroundTasks.length ?? 0) > 0 || pending ? '加入待发送' : '发送'}>
+            aria-label={shouldEnqueue ? '加入待发送' : '发送'}>
           <Send />
         </Button>
       </div>
       {!!uploading && <p role="status" className="px-3 text-xs text-muted-foreground">正在上传附件…</p>}
-    </form>}
+      </form>
+    </div>}
     {ready && pending?.kind === 'permission' && <PermissionDialog toolName={pending.toolName} input={pending.input}
       onAllow={() => current?.decide({ type: 'decision', reqId: pending.reqId, behavior: 'allow' })}
       onDeny={() => current?.decide({ type: 'decision', reqId: pending.reqId, behavior: 'deny' })} />}

@@ -7,13 +7,14 @@ import type { ConsultSessionView } from '../api'
 const calls = vi.hoisted(() => ({
   history: vi.fn(), own: vi.fn(), runtime: vi.fn(), switchTo: vi.fn(), start: vi.fn(), continuation: vi.fn(), archive: vi.fn(), detail: vi.fn(),
 }))
-const viewport = vi.hoisted(() => ({ phone: false }))
+const viewport = vi.hoisted(() => ({ phone: false, userId: undefined as number | undefined }))
 vi.mock('../consultContinuation', () => ({ requestConsultContinuation: calls.continuation }))
 vi.mock('../useConsultLayout', () => ({ useConsultLayout: () => ({ phone: viewport.phone, compact: viewport.phone, layout: viewport.phone ? 'phone' : 'desktop' }) }))
-vi.mock('@/lib/auth', () => ({ useAuth: () => ({ user: { username: 'admin', roles: ['USER'] } }) }))
+vi.mock('@/lib/auth', () => ({ useAuth: () => ({ user: { userId: viewport.userId, username: 'admin', roles: ['USER'] } }) }))
 vi.mock('@/components/ui/confirm-dialog', () => ({ useConfirm: () => vi.fn() }))
 vi.mock('@/components/ui/prompt-dialog', () => ({ usePrompt: () => vi.fn() }))
-vi.mock('@/features/claude-chat/public-api', () => ({
+vi.mock('@/features/claude-chat/public-api', async importOriginal => ({
+  ...await importOriginal<typeof import('@/features/claude-chat/public-api')>(),
   useClaudeChatSocket: () => ({ items: [], sessionId: null, switchTo: calls.switchTo }),
   listSessions: calls.runtime, fetchCodexModels: async () => [], CodexSessionOptions: () => null,
   renameSession: vi.fn(async () => {}),
@@ -47,6 +48,8 @@ const pending: ConsultSessionView = {
 
 beforeEach(() => {
   viewport.phone = false
+  viewport.userId = undefined
+  localStorage.removeItem('forge:consult:layout:91')
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   calls.history.mockReset().mockResolvedValue([])
   calls.own.mockReset().mockImplementation(() => calls.history())
@@ -56,7 +59,7 @@ beforeEach(() => {
   client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
 })
 afterEach(() => { cleanup(); client.clear(); vi.unstubAllGlobals() })
-function mount() { render(<QueryClientProvider client={client}><ForeConsultPage /></QueryClientProvider>) }
+function mount() { return render(<QueryClientProvider client={client}><ForeConsultPage /></QueryClientProvider>) }
 
 it.each([false, true])('keeps business fields empty for a signed-in admin name and accepts deliberate creator filtering (phone=%s)', async phone => {
   viewport.phone = phone
@@ -65,8 +68,8 @@ it.each([false, true])('keeps business fields empty for a signed-in admin name a
     const edit = await screen.findByRole('button', { name: '编辑咨询' })
     await waitFor(() => expect(edit).toBeEnabled())
     fireEvent.click(edit)
-    fireEvent.click(screen.getByText('问题标题（可选）'))
   }
+  fireEvent.click(await screen.findByText('问题标题（可选）'))
   const title = await screen.findByRole('textbox', { name: '问题标题' })
   expect(title).toHaveValue('')
   expect(title).toHaveAttribute('autocomplete', 'off')
@@ -76,13 +79,21 @@ it.each([false, true])('keeps business fields empty for a signed-in admin name a
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: '更多咨询功能' }))
   }
-  fireEvent.click(screen.getByRole('button', { name: /历史咨询/ }))
+  const historyButton = screen.getByRole('button', { name: /历史咨询/ })
+  fireEvent.click(historyButton)
   const filter = screen.getByRole('searchbox', { name: '按提问用户筛选' })
   expect(filter).toHaveValue('')
   expect(filter).toHaveAttribute('autocomplete', 'off')
   fireEvent.change(filter, { target: { value: 'admin' } })
   expect(filter).toHaveValue('admin')
   expect(calls.start).not.toHaveBeenCalled()
+  if (!phone) {
+    const drawer = screen.getByRole('dialog', { name: '历史咨询' })
+    expect(drawer).toHaveClass('left-0')
+    fireEvent.keyDown(filter, { key: 'Escape' })
+    await waitFor(() => expect(drawer).not.toBeInTheDocument())
+    await waitFor(() => expect(historyButton).toHaveFocus())
+  }
 })
 
 it('automatically connects a pending consultation when its history row has not received the runtime binding', async () => {
@@ -203,6 +214,7 @@ it('uses keyboard activation of a graph system only as a preference and preserve
   fireEvent.click(screen.getByRole('button', { name: '系统图谱' }))
   const project = screen.getByRole('button', { name: 'ERP' })
   fireEvent.click(project, { detail: 0 })
+  fireEvent.click(screen.getByRole('button', { name: '咨询此系统' }))
   expect(screen.queryByRole('combobox', { name: '系统定位方式' })).not.toBeInTheDocument()
   expect(screen.getByText('先查 ERP，未命中自动探索关联系统')).toBeVisible()
   expect(question).toHaveValue('请核查截图')
@@ -293,7 +305,7 @@ it('restores only the owned recent conversation even when administrative history
   mount()
   expect(await screen.findByText('原咨询对话')).toBeVisible()
   expect(calls.switchTo).toHaveBeenCalledExactlyOnceWith('original-runtime', false)
-  expect(screen.getByRole('button', { name: 'ERP' })).toBeVisible()
+  expect(screen.queryByRole('region', { name: '业务系统关系图' })).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: '新建咨询' }))
   expect(screen.getByRole('textbox', { name: '业务问题' })).toBeVisible()
   fireEvent.change(screen.getByRole('textbox', { name: '业务问题' }), { target: { value: '今天的新问题' } })
@@ -310,6 +322,7 @@ it('opens the latest owned archived runtime without reviving its write permissio
   calls.history.mockResolvedValue([archived]); calls.own.mockResolvedValue([archived])
   mount()
   expect(await screen.findByText('归档只读')).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: '更多咨询设置' }))
   fireEvent.click(screen.getByRole('button', { name: '延续新建' }))
   expect(screen.getByText('接着上次的内容，开始新咨询')).toBeVisible()
   expect(calls.start).not.toHaveBeenCalled()
@@ -321,6 +334,7 @@ it('restores an already-bound continuation returned by retry without opening or 
   calls.continuation.mockResolvedValue({ ...pending, sessionId: 'continued', devSessionId: 'continued-runtime', questionTitle: '新咨询' })
   mount()
   await screen.findByText('原咨询对话')
+  fireEvent.click(screen.getByRole('button', { name: '更多咨询设置' }))
   fireEvent.click(screen.getByRole('button', { name: '延续新建' }))
   fireEvent.change(screen.getByRole('textbox', { name: '业务问题' }), { target: { value: '继续检查今天的订单' } })
   await waitFor(() => expect(screen.getByRole('button', { name: 'Ask Forge' })).toBeEnabled())
@@ -340,6 +354,7 @@ it('reads a source reference without switching the active runtime and can return
   fireEvent.click(await screen.findByRole('button', { name: '查看旧咨询' }))
   await waitFor(() => expect(calls.detail).toHaveBeenCalledWith('source'))
   expect(calls.switchTo).toHaveBeenCalledExactlyOnceWith('continued-runtime', false)
+  fireEvent.click(screen.getByRole('button', { name: '更多咨询设置' }))
   fireEvent.click(screen.getByRole('button', { name: '返回当前咨询' }))
   expect(screen.getByText('原咨询对话')).toBeVisible()
   expect(calls.start).not.toHaveBeenCalled()
@@ -385,21 +400,33 @@ it('focuses the mobile graph without sending and opens a system-specific new dra
   expect(calls.start).not.toHaveBeenCalled()
 })
 
-it('keeps desktop settings in a single optional menu and opens a bounded workspace', async () => {
-  mount()
+it('keeps the conversation mounted while switching and remembers the selected desktop layout', async () => {
+  viewport.userId = 91
+  const first = mount()
   const question = await screen.findByRole('textbox', { name: '业务问题' })
-  const workspace = question.closest('.fc-desktop-workspace')
-  expect(workspace).not.toHaveAttribute('data-conversation-expanded')
-  expect(document.getElementById('fc-consult-tools')).toBeNull()
+  const workspace = question.closest('.fc-desktop-workspace')!
+  expect(workspace).toHaveAttribute('data-desktop-view', 'focus')
+  expect(screen.queryByRole('region', { name: '业务系统关系图' })).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: '更多咨询设置' }))
-  expect(document.getElementById('fc-consult-tools')).toBeVisible()
   fireEvent.keyDown(document.getElementById('fc-consult-tools')!, { key: 'Escape' })
   expect(document.getElementById('fc-consult-tools')).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: '展开对话窗口' }))
-  expect(workspace).toHaveAttribute('data-conversation-expanded', 'true')
-  fireEvent.click(screen.getByRole('button', { name: '还原对话窗口' }))
-  expect(workspace).not.toHaveAttribute('data-conversation-expanded')
-  expect(question).toBeInTheDocument()
+  fireEvent.change(question, { target: { value: '尚未发送的问题' } })
+  fireEvent.click(screen.getByRole('button', { name: '系统图谱' }))
+  const divider = screen.getByRole('separator', { name: '调整咨询与图谱宽度' })
+  expect(divider).toHaveAttribute('aria-valuenow', '65')
+  fireEvent.keyDown(divider, { key: 'ArrowRight' })
+  expect(divider).toHaveAttribute('aria-valuenow', '70')
+  fireEvent.click(screen.getByRole('button', { name: '图谱探索' }))
+  expect(workspace).toHaveAttribute('data-desktop-view', 'explore')
+  expect(question).toBeVisible()
+  expect(question).toHaveValue('尚未发送的问题')
+  first.unmount()
+  mount()
+  expect(await screen.findByRole('button', { name: '恢复分栏' })).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: '恢复分栏' }))
+  expect(screen.getByRole('separator')).toHaveAttribute('aria-valuenow', '70')
+  fireEvent.click(screen.getByRole('button', { name: '系统图谱' }))
+  expect(screen.queryByRole('region', { name: '业务系统关系图' })).not.toBeInTheDocument()
 })
 
 it('replaces the previous-day reminder instead of accumulating siblings during repeated history switches', async () => {

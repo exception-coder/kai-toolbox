@@ -34,10 +34,11 @@ class ClaudeChatServiceDuplicationTest {
     private final SessionProjectDirectoryService directories = mock(SessionProjectDirectoryService.class);
     private final EngineCatalogService engines = mock(EngineCatalogService.class);
     private final ClaudeChatSessionAccessPolicy access = mock(ClaudeChatSessionAccessPolicy.class);
+    private final AttachmentStorageService attachments = mock(AttachmentStorageService.class);
     private final WebSocketSession ws = mock(WebSocketSession.class);
     private final ClaudeChatService service = new ClaudeChatService(
             new ClaudeChatProperties(), repo, links, mock(SidecarProcessRegistry.class), sidecar,
-            null, null, null, null, null, null, null, null, null, null, null,
+            null, attachments, null, null, null, null, null, null, null, null, null,
             directories, null, null, null, engines, access, null, null, new ObjectMapper(), null,
             List.of(), List.of(), null, mock(SessionVoiceService.class), null, null, mock(com.exceptioncoder.toolbox.claudechat.repository.QueueDeliveryStore.class), mock(ClaudeSessionOptionsService.class));
 
@@ -60,6 +61,15 @@ class ClaudeChatServiceDuplicationTest {
 
         assertThat(service.rejectCollaborationCommand(ws, new ClientMessage.SwitchSession("source"))).isFalse();
         assertThat(service.rejectCollaborationCommand(ws, new ClientMessage.Send("继续", List.of(), null, null, "message"))).isFalse();
+        var file = new ClientMessage.Queue.Attachment("id", "方案.pdf", "path", "application/pdf");
+        assertThat(service.rejectCollaborationCommand(ws, new ClientMessage.Queue("q", "核对附件", null,
+                null, List.of(file), null))).isFalse();
+        verify(attachments).requireSessionReferences("source",
+                List.of(new AttachmentStorageService.ImageReference("id", "方案.pdf", "path", "application/pdf")));
+        assertThat(service.rejectCollaborationCommand(ws, new ClientMessage.Queue("q", "原文", "展示文字",
+                null, List.of(), null))).isTrue();
+        assertThat(service.rejectCollaborationCommand(ws, new ClientMessage.Queue("q", "原文", null,
+                "内部指令", List.of(), null))).isTrue();
         assertThat(service.rejectCollaborationCommand(ws, new ClientMessage.SwitchSession("other"))).isTrue();
         assertThat(service.rejectCollaborationCommand(ws, new ClientMessage.DuplicateSession("source", null, false))).isTrue();
         assertThat(service.rejectCollaborationCommand(ws, new ClientMessage.SwitchEngine("codex"))).isTrue();

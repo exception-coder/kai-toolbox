@@ -43,6 +43,7 @@ it('moves candidate projects and saves administrator order with aliases and visi
   vi.mocked(listSystemPrefs).mockResolvedValue([...preferences.map(pref => ({ ...pref, visible: true })),
     { systemName: 'new-project', systemSourcePath: 'D:/workspace/new-project', alias: null, visible: true, sortOrder: 0 }])
   mount()
+  fireEvent.click(screen.getByRole('button', { name: '系统图谱' }))
   fireEvent.click(screen.getByRole('button', { name: '更多咨询设置' }))
   await screen.findByRole('button', { name: 'ERP' })
   fireEvent.click(screen.getByRole('button', { name: '配置' }))
@@ -77,6 +78,7 @@ it('keeps the reordered candidates after a save failure so the administrator can
     { systemName: 'new-project', systemSourcePath: 'D:/workspace/new-project', alias: null, visible: true, sortOrder: 0 }])
   vi.mocked(saveSystemPrefs).mockRejectedValueOnce(new Error('暂时不可用')).mockResolvedValueOnce([])
   mount()
+  fireEvent.click(screen.getByRole('button', { name: '系统图谱' }))
   fireEvent.click(screen.getByRole('button', { name: '更多咨询设置' }))
   await screen.findByRole('button', { name: 'ERP' })
   fireEvent.click(screen.getByRole('button', { name: '配置' }))
@@ -92,6 +94,7 @@ it('keeps the reordered candidates after a save failure so the administrator can
 
 it('switches the current page skin without changing the project selection policy or saving configuration', async () => {
   mount()
+  fireEvent.click(screen.getByRole('button', { name: '系统图谱' }))
   fireEvent.click(screen.getByRole('button', { name: '更多咨询设置' }))
   const project = await screen.findByRole('button', { name: 'ERP' })
   expect(project.closest('.fc-space')).toHaveAttribute('data-consult-skin', 'forge')
@@ -104,6 +107,7 @@ it('switches the current page skin without changing the project selection policy
 
 it('only renders marked systems after discovery and leaves new roots unselected when saving configuration', async () => {
   mount()
+  fireEvent.click(screen.getByRole('button', { name: '系统图谱' }))
   fireEvent.click(screen.getByRole('button', { name: '更多咨询设置' }))
   await screen.findByRole('button', { name: 'ERP' })
   expect(screen.queryByRole('button', { name: 'new-project' })).not.toBeInTheDocument()
@@ -134,6 +138,7 @@ it('does not flash discovered projects before preferences load and offers config
   let resolve!: (value: SystemPrefView[]) => void
   vi.mocked(listSystemPrefs).mockReturnValueOnce(new Promise(done => { resolve = done }))
   mount()
+  fireEvent.click(screen.getByRole('button', { name: '系统图谱' }))
   fireEvent.click(screen.getByRole('button', { name: '更多咨询设置' }))
   expect(screen.queryByRole('button', { name: 'erp' })).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: '配置' })).toBeDisabled()
@@ -147,11 +152,12 @@ it('does not flash discovered projects before preferences load and offers config
 it('keeps discovered projects hidden on preference failure and retries without saving', async () => {
   vi.mocked(listSystemPrefs).mockRejectedValueOnce(new Error('unavailable')).mockResolvedValue(preferences)
   mount()
+  fireEvent.click(screen.getByRole('button', { name: '系统图谱' }))
   fireEvent.click(screen.getByRole('button', { name: '更多咨询设置' }))
   expect(await screen.findByText('系统显示配置加载失败')).toBeVisible()
   expect(screen.getByRole('button', { name: '配置' })).toBeDisabled()
   expect(screen.queryByRole('button', { name: 'new-project' })).not.toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: '重新加载显示配置' }))
+  fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
   expect(await screen.findByRole('button', { name: 'ERP' })).toBeVisible()
   expect(saveSystemPrefs).not.toHaveBeenCalled()
 })

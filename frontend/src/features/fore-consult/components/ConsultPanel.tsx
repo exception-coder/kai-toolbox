@@ -77,6 +77,7 @@ export function ConsultPanel({ side, initialWidth, className, children, onFiles,
 /** 表格保持原生语义，同时允许键盘聚焦其横向滚动区域。 */
 export function ConsultAnswerContent({ text, children }: { text: string; children: ReactNode }) {
   const content = useRef<HTMLDivElement>(null)
+  const [missingAnchor, setMissingAnchor] = useState(false)
   const [downloadError, setDownloadError] = useState<string | null>(null)
   const [downloading, setDownloading] = useState(false)
   useLayoutEffect(() => {
@@ -94,6 +95,30 @@ export function ConsultAnswerContent({ text, children }: { text: string; childre
   return <div ref={content} className="fc-answer-content" onClickCapture={event => {
     const link = (event.target as HTMLElement).closest<HTMLAnchorElement>('a[href]')
     if (!link) return
+    const href = link.getAttribute('href')
+    if (href?.startsWith('#') && href.length > 1) {
+      event.preventDefault()
+      event.stopPropagation()
+      let anchor = href.slice(1)
+      try { anchor = decodeURIComponent(anchor) } catch { /* 原始片段仍可匹配 HTML id。 */ }
+      const occurrences = new Map<string, number>()
+      const destination = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[id], h1, h2, h3, h4, h5, h6'))
+        .find(element => {
+          if (element.id === anchor) return true
+          if (!/^H[1-6]$/.test(element.tagName)) return false
+          const slug = (element.textContent ?? '').trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/\s/g, '-')
+          const count = occurrences.get(slug) ?? 0
+          occurrences.set(slug, count + 1)
+          return (count ? `${slug}-${count}` : slug) === anchor
+        })
+      setMissingAnchor(!destination)
+      if (destination) {
+        destination.tabIndex = -1
+        destination.focus({ preventScroll: true })
+        destination.scrollIntoView({ block: 'nearest' })
+      }
+      return
+    }
     let path: string | null = null
     try { path = consultDocumentPath(link.href) } catch { return }
     if (!path) return
@@ -107,6 +132,7 @@ export function ConsultAnswerContent({ text, children }: { text: string; childre
     }).finally(() => setDownloading(false))
   }}>
     {children}
+    {missingAnchor && <p role="status" className="mt-2 text-xs text-muted-foreground">这条回答中未找到引用的位置。</p>}
     {downloading && <p role="status" className="mt-2 text-xs text-slate-500">正在下载文档…</p>}
     {downloadError && <p role="alert" className="mt-2 text-xs text-red-700">{downloadError}，可再次点击链接重试。</p>}
   </div>

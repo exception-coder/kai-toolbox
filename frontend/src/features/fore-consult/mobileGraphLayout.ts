@@ -40,8 +40,8 @@ export function mobileGraphLayout(names: string[]) {
   return { positions, bounds }
 }
 
-export function fitMobileGraph(bounds: ReturnType<typeof mobileGraphLayout>['bounds'], width: number, height: number): GraphView {
-  const scale = Math.min(1, Math.max(1, width - 40) / (bounds.right - bounds.left), Math.max(1, height - 40) / (bounds.bottom - bounds.top))
+export function fitMobileGraph(bounds: ReturnType<typeof mobileGraphLayout>['bounds'], width: number, height: number, maxScale = 1): GraphView {
+  const scale = Math.min(maxScale, Math.max(1, width - 40) / (bounds.right - bounds.left), Math.max(1, height - 40) / (bounds.bottom - bounds.top))
   return { scale, x: width / 2 - (bounds.left + bounds.right) / 2 * scale, y: height / 2 - (bounds.top + bounds.bottom) / 2 * scale }
 }
 

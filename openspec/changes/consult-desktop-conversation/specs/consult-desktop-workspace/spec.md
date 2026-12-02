@@ -29,12 +29,18 @@ The system SHALL use Asia/Shanghai calendar dates to recommend new sessions for 
 - **WHEN** a user attempts continuation without accessible owned source content
 - **THEN** the service rejects the request without creating a new consultation and the UI preserves the draft for recovery
 
-### Requirement: Desktop panels retain canvas context and theme
-The system SHALL open desktop conversations in a bounded panel by default, expose explicit expansion and restoration, and use the active theme for its composer. Graph settings SHALL appear only in the optional vertical more menu, with a single graph return action.
+### Requirement: Conversation-first desktop views
+The desktop workspace SHALL default to a focused conversation and remember the user's subsequent choice of focus, split, or graph exploration. The conversation and its editable draft SHALL stay mounted across layout changes. Graph exploration SHALL retain a compact conversation pane.
 
-#### Scenario: Default panel and settings recovery
-- **WHEN** a user opens a desktop consultation
-- **THEN** the panel leaves visible canvas space and follows the page theme, without a fixed white composer
-- **AND** expanding or restoring preserves the mounted conversation and drafts
-- **WHEN** the user opens more settings and presses Escape
-- **THEN** the single settings menu closes and focus returns to its trigger
+#### Scenario: Compare a reply with the system graph
+- **WHEN** the user opens the graph from focus mode
+- **THEN** the conversation initially occupies about 65 percent of the workspace and the graph takes the remaining space
+- **AND** the divider supports pointer and keyboard adjustment
+- **WHEN** the user explores the graph or closes it
+- **THEN** the original consultation, draft, and reading position remain available
+
+#### Scenario: Read an answer and inspect its context
+- **WHEN** the user reads a consultation answer
+- **THEN** history, the requirements list and upgrade notes remain accessible on demand
+- **AND** the user can open available evidence for that answer while retaining their place in the conversation
+- **AND** the composer starts at one line and grows with the draft

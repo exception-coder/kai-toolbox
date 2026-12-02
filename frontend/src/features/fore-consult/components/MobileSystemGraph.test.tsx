@@ -26,6 +26,24 @@ it('anchors pinch zoom to the gesture midpoint and bounds extreme scaling', () =
   expect(zoomMobileGraph(view, { x: 0, y: 0 }, { x: 0, y: 0 }, 99).scale).toBe(3)
 })
 
+it('changes desktop graph emphasis and requests fullscreen for the graph itself', async () => {
+  const onToggleExplore = vi.fn()
+  const { props, rerender } = mount({ desktop: true, onToggleExplore })
+  const region = screen.getByRole('region', { name: '业务系统关系图' })
+  const requestFullscreen = vi.fn().mockResolvedValue(undefined)
+  Object.defineProperty(region, 'requestFullscreen', { value: requestFullscreen })
+  fireEvent.click(screen.getByRole('button', { name: '图谱探索' }))
+  expect(onToggleExplore).toHaveBeenCalledOnce()
+  rerender(<MobileSystemGraph {...props} exploring links={[]} />)
+  expect(screen.getByRole('button', { name: '恢复分栏' })).toHaveAttribute('aria-pressed', 'true')
+  expect(region.querySelector('.fc-mobile-map-edge-hit')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '全屏查看图谱' }))
+  expect(requestFullscreen).toHaveBeenCalledOnce()
+  requestFullscreen.mockRejectedValueOnce(new Error('unavailable'))
+  fireEvent.click(screen.getByRole('button', { name: '全屏查看图谱' }))
+  expect(await screen.findByRole('status')).toHaveTextContent('无法全屏')
+})
+
 function mount(overrides: Partial<React.ComponentProps<typeof MobileSystemGraph>> = {}) {
   let resize = () => {}
   vi.stubGlobal('ResizeObserver', class { constructor(callback: () => void) { resize = callback } observe() {} disconnect() {} })

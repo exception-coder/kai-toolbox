@@ -1,6 +1,6 @@
 import {
   useCallback, useDeferredValue, useEffect, useMemo, useRef, useState,
-  type ClipboardEvent as ReactClipboardEvent, type PointerEvent as ReactPointerEvent,
+  type CSSProperties, type ClipboardEvent as ReactClipboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode,
 } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -21,7 +21,6 @@ import {
   FileText,
   History,
   Landmark,
-  Lightbulb,
   Loader2,
   Maximize2,
   MessagesSquare,
@@ -66,7 +65,7 @@ import {
   type Engine,
 } from '@/features/claude-chat/public-api'
 import { ConsultConversation, type ConsultConversationDraft } from '../components/ConsultConversation'
-import { ConsultSuggestions } from '../components/ConsultSuggestions'
+import { ConsultSuggestionEntry, ConsultSuggestions } from '../components/ConsultSuggestions'
 import { ConsultUpgradeNotice } from '../components/ConsultUpgradeNotice'
 import { MobileConsultComposer } from '../components/MobileConsultComposer'
 import { MobileSystemGraph } from '../components/MobileSystemGraph'
@@ -80,6 +79,7 @@ import { checkConsultFiles } from '../consultAttachmentPolicy'
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from '@/components/ui/sheet'
 import { BugDrawer } from '../components/BugDrawer'
 import { ConsultHistoryDetail } from '../components/ConsultHistoryDetail'
+import { ConsultWorkspaceSplit, useConsultDesktopLayout } from '../components/ConsultWorkspaceSplit'
 import { ConsultDesktopHeader, ConsultDayReminder, readContinuationReference } from '../components/ConsultDesktopWorkspace'
 import { requestConsultContinuation } from '../consultContinuation'
 import { EvidenceRouteManager } from '../components/EvidenceRouteManager'
@@ -494,7 +494,6 @@ export function ForeConsultPage() {
   const [mobileToolsOpen, setMobileToolsOpen] = useState(false)
   const mobileToolsTrigger = useRef<HTMLButtonElement>(null)
   const [upgradeNotesOpen, setUpgradeNotesOpen] = useState(false)
-  const upgradeNotesTrigger = useRef<HTMLButtonElement>(null)
   const isAdmin = !!user?.roles?.includes('ADMIN')
   const chat = useClaudeChatSocket({ channel: 'consult' })
 
@@ -520,14 +519,16 @@ export function ForeConsultPage() {
   const [panelOpen, setPanelOpen] = useState(true)
   const [conversationOpen, setConversationOpen] = useState(false)
   const [newConsultDraftOpen, setNewConsultDraftOpen] = useState(false)
-  const [desktopGraphOpen, setDesktopGraphOpen] = useState(false)
+  const desktopLayout = useConsultDesktopLayout(user?.userId)
+  const desktopGraphOpen = desktopLayout.mode !== 'focus'
   const [desktopToolsOpen, setDesktopToolsOpen] = useState(false)
-  const [desktopConversationExpanded, setDesktopConversationExpanded] = useState(false)
   const [continuationSource, setContinuationSource] = useState<ConsultSessionView | null>(null)
   const newConsultTrigger = useRef<HTMLButtonElement>(null)
   const conversationDrafts = useRef(new Map<string, ConsultConversationDraft>())
   const [viewSession, setViewSession] = useState<{ id: string; title: string; reference?: boolean } | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
+  const HistoryTitle = compact ? 'h2' : SheetTitle
+  const historyTrigger = useRef<HTMLButtonElement | null>(null)
   const [historyDate, setHistoryDate] = useState('')
   const [historyUser, setHistoryUser] = useState('')
   const [historyLimit, setHistoryLimit] = useState(HISTORY_PAGE_SIZE)
@@ -621,7 +622,8 @@ export function ForeConsultPage() {
     return () => observer.disconnect()
   }, [])
 
-  const { data: workspaces } = useQuery({ queryKey: ['workspaces'], queryFn: listWorkspaces })
+  const workspacesQuery = useQuery({ queryKey: ['workspaces'], queryFn: listWorkspaces })
+  const workspaces = workspacesQuery.data
 
   const projects = useMemo<Array<{ name: string; path: string; defaultLabel: string }>>(() => {
     const seen = new Set<string>()
@@ -1001,7 +1003,6 @@ export function ForeConsultPage() {
       }
       setRole(CONSULT_ROLE)
       setContinuationSource(null)
-      setDesktopGraphOpen(false)
       setDesktopToolsOpen(false)
       setActiveConsultId(created.sessionId)
       setActiveQuestionTitle(created.questionTitle || displayName(created.systemName))
@@ -1050,6 +1051,7 @@ export function ForeConsultPage() {
       setActiveQuestionTitle('')
       setActiveDevSessionBinding(null)
       setConversationOpen(false)
+      setPanelOpen(true)
       qc.invalidateQueries({ queryKey: ['fore-consult-sessions'] })
     },
     onError: (error) => {
@@ -1207,7 +1209,6 @@ export function ForeConsultPage() {
 
   // 打开原咨询：归档只读；进行中的运行提示继续由实时事件校正。
   const resumeConsult = useCallback((s: ConsultSessionView) => {
-    setDesktopGraphOpen(false)
     setDesktopToolsOpen(false)
     setMobileToolsOpen(false)
     const readOnly = s.archiveStatus !== 'PENDING'
@@ -1268,9 +1269,7 @@ export function ForeConsultPage() {
     setNewConsultDraftOpen(true)
     setPanelOpen(true)
     setViewSession(null)
-    setDesktopGraphOpen(false)
     setDesktopToolsOpen(false)
-    setDesktopConversationExpanded(false)
     setHasSourcePreference(Boolean(source))
     setModuleTags(source?.moduleNames ?? [])
     if (source) setSystem(source.systemName)
@@ -1290,7 +1289,6 @@ export function ForeConsultPage() {
 
   const openSystem = (name: string) => {
     if (!compact) {
-      setDesktopGraphOpen(false)
       setNewConsultDraftOpen(true)
       setContinuationSource(null)
     }
@@ -1453,7 +1451,6 @@ export function ForeConsultPage() {
     ?? ownRecentQuery.data?.find(session => session.sessionId === activeConsultId)
   const sourceReference = readContinuationReference(currentConsult?.evidenceRouteSnapshot)
   const returnToDesktopConsult = () => {
-    setDesktopGraphOpen(false)
     setNewConsultDraftOpen(false)
     setPanelOpen(false)
     if (currentConsult?.devSessionId) resumeConsult(currentConsult)
@@ -1461,7 +1458,6 @@ export function ForeConsultPage() {
   }
   const desktopActionDisabled = !initialSessionStateResolved || startMutation.isPending || pendingDispatching
     || Boolean(pendingRef.current) || archiveMutation.isPending
-  const PanelIcon = iconForSystem(system, displayName(system))
   const deferredHistoryUser = useDeferredValue(historyUser)
   const filteredHistory = useMemo(() => {
     const userQuery = deferredHistoryUser.trim().toLowerCase()
@@ -1584,20 +1580,22 @@ export function ForeConsultPage() {
     <div
       ref={containerRef}
       data-consult-skin={skin}
-      data-desktop-view={!compact ? desktopGraphOpen ? 'graph' : 'consult' : undefined}
-      data-conversation-expanded={!compact && desktopConversationExpanded || undefined}
+      data-desktop-view={!compact ? desktopLayout.mode : undefined}
+      style={!compact ? { '--fc-chat-width': desktopLayout.mode === 'explore' ? '35%' : desktopLayout.percent + '%' } as CSSProperties : undefined}
       className={`fc-space ${!compact ? 'fc-desktop-workspace' : phone ? 'fc-phone' : ''} h-full min-h-0 w-full rounded-2xl ${
         ''
       }`}
     >
-      {!compact && <ConsultDesktopHeader title={!initialSessionStateResolved ? '正在恢复最近对话…' : newConsultDraftOpen ? continuationSource ? '延续咨询' : '新咨询' : viewSession?.title || activeQuestionTitle || '从一个问题开始'}
-        disabled={desktopActionDisabled} hasSession={Boolean(currentConsult)} draftOpen={newConsultDraftOpen || Boolean(viewSession)}
-        graphOpen={desktopGraphOpen} toolsOpen={desktopToolsOpen}
-        expanded={desktopConversationExpanded} onExpand={() => setDesktopConversationExpanded(value => !value)}
-        onNew={() => openDesktopDraft()} onExtend={() => openDesktopDraft(currentConsult ?? null)}
-        onContinue={returnToDesktopConsult}
-        onHistory={() => setHistoryOpen(value => !value)} onGraph={() => setDesktopGraphOpen(value => !value)}
+      {!compact && <ConsultDesktopHeader disabled={desktopActionDisabled} graphOpen={desktopGraphOpen} toolsOpen={desktopToolsOpen}
+        toolsRef={mobileToolsTrigger} onNew={() => openDesktopDraft()} onHistory={(event?: MouseEvent<HTMLButtonElement>) => {
+          historyTrigger.current = event?.currentTarget ?? null
+          setDesktopToolsOpen(false)
+          setHistoryOpen(true)
+        }}
+        onGraph={() => { setDesktopToolsOpen(false); desktopLayout.changeLayout({ mode: desktopGraphOpen ? 'focus' : 'split' }) }}
         onTools={() => setDesktopToolsOpen(value => !value)} />}
+      {!compact && desktopLayout.mode === 'split' && <ConsultWorkspaceSplit percent={desktopLayout.percent}
+        onChange={percent => desktopLayout.changeLayout({ percent })} />}
       {compact && <div className={phone ? "fc-mobile-header fc-phone-header" : "fc-mobile-header"}>
         <div className="fc-mobile-header-row">
           {phone && openMobileNavigation && <button type="button" aria-label="打开导航" onClick={openMobileNavigation}><Menu className="size-5" /></button>}
@@ -1620,21 +1618,18 @@ export function ForeConsultPage() {
       {/* 工具动作在手机更多菜单与桌面工具栏之间复用，不复制动作状态。 */}
       {(compact ? mobileToolsOpen : desktopToolsOpen) && <header id="fc-consult-tools" aria-label="更多咨询设置" className={compact ? 'fc-mobile-tools' : 'fc-desktop-tools'}
         onClick={compact ? () => setMobileToolsOpen(false) : undefined}
-        onKeyDown={event => { if (event.key === 'Escape') { setMobileToolsOpen(false); setDesktopToolsOpen(false); if (compact) mobileToolsTrigger.current?.focus(); else containerRef.current?.querySelector<HTMLButtonElement>('[aria-label="更多咨询设置"]')?.focus() } }}>
+        onKeyDown={event => { if (event.key === 'Escape') { setMobileToolsOpen(false); setDesktopToolsOpen(false); mobileToolsTrigger.current?.focus() } }}>
         {compact && <button type="button" className="fc-mobile-tools-close" onClick={() => { setMobileToolsOpen(false); mobileToolsTrigger.current?.focus() }}>更多功能<X className="size-4" /></button>}
-        {phone && activeConsultId && !viewSession && !newConsultDraftOpen && <>
-          {!activeConsultReadOnly && <button type="button" className="fc-phone-menu-item" disabled={archiveMutation.isPending}
-            onClick={() => { triggerArchive(); mobileToolsTrigger.current?.focus() }}>结束归档</button>}
-          {chat.currentModel && <p className="fc-phone-menu-meta">咨询模型 · {chat.currentModel}</p>}
-        </>}
-        <div className="fc-header-title flex min-w-0 shrink-0 items-center gap-2.5">
-          <Radar className="size-5 text-sky-600" />
-          <div>
-            <h1 className="text-base font-semibold tracking-wide text-slate-900">业务系统图谱</h1>
-            <p className="truncate text-xs text-slate-500">直接发送截图或问题，Forge 自动定位相关系统；不确定时再向你确认</p>
-          </div>
-        </div>
         <div className="fc-toolbar pointer-events-auto flex w-full min-w-0 items-center gap-1.5 overflow-x-auto pb-1 lg:w-auto lg:overflow-visible lg:pb-0">
+          {activeConsultId && !viewSession && !newConsultDraftOpen && !activeConsultReadOnly &&
+            <button type="button" disabled={archiveMutation.isPending} onClick={() => { setDesktopToolsOpen(false); triggerArchive(); mobileToolsTrigger.current?.focus() }}>结束归档</button>}
+          {phone && activeConsultId && !viewSession && !newConsultDraftOpen && chat.currentModel &&
+            <p className="fc-phone-menu-meta">咨询模型 · {chat.currentModel}</p>}
+          {!compact && currentConsult && <>
+            {(newConsultDraftOpen || viewSession) && <button type="button" onClick={() => { setDesktopToolsOpen(false); returnToDesktopConsult() }}>返回当前咨询</button>}
+            <button type="button" disabled={desktopActionDisabled} onClick={() => openDesktopDraft(currentConsult)}>延续新建</button>
+          </>}
+          {user?.userId != null && <ConsultSuggestionEntry userId={user.userId} onOpen={() => { setDesktopToolsOpen(false); setSuggestionsOpen(true) }} />}
           {isAdmin && <ConsultSkinToggle skin={skin} onToggle={toggleSkin} remembered={remembered} />}
           {isAdmin && <button
             type="button"
@@ -1676,10 +1671,9 @@ export function ForeConsultPage() {
             <History className="size-3.5" />
             历史咨询 {(history ?? []).length > 0 && `· ${(history ?? []).length}`}
           </button>
-          <button type="button" onClick={() => setSuggestionsOpen(true)} className="flex min-h-11 items-center gap-2 rounded-md border border-border px-3 text-xs text-foreground hover:bg-muted">需求反馈</button>
-          <button type="button" ref={upgradeNotesTrigger} onClick={() => setUpgradeNotesOpen(true)} aria-label="查看更新记录"
+          <button type="button" onClick={() => { setDesktopToolsOpen(false); setUpgradeNotesOpen(true) }} aria-label="查看更新记录"
             className="flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200/70 bg-white/50 px-3 py-1.5 text-xs text-slate-600 hover:bg-white/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-500 lg:rounded-full">
-            <Pin className="size-3.5" />更新
+            <Pin className="size-3.5" />近期升级
           </button>
           {isAdmin && <button
             type="button"
@@ -1690,20 +1684,15 @@ export function ForeConsultPage() {
             <Bug className="size-3.5" />
             Bug 登记 {(bugs ?? []).length > 0 && `· ${(bugs ?? []).length}`}
           </button>}
-          <button
-            type="button"
-            onClick={toggleFullscreen}
-            className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-slate-200/70 bg-white/50 text-xs text-slate-600 transition-colors hover:bg-white/80 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60 lg:rounded-full"
-            title={isFullscreen ? '退出全屏' : '全屏展示'}
-            aria-label={isFullscreen ? '退出全屏' : '全屏展示'}
-          >
+          <button type="button" onClick={toggleFullscreen} className="flex min-h-9 items-center gap-2 rounded-md border border-border px-3 text-xs text-foreground hover:bg-muted">
             {isFullscreen ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
+            {isFullscreen ? '退出全屏' : '全屏展示'}
           </button>
         </div>
       </header>}
 
-      {user?.userId != null && <ConsultSuggestions key={user.userId} userId={user.userId} open={suggestionsOpen} onOpenChange={setSuggestionsOpen} compact={compact} fallbackFocusRef={mobileToolsTrigger} />}
-      <ConsultUpgradeNotice userId={user?.userId} open={upgradeNotesOpen} onOpenChange={setUpgradeNotesOpen} fallbackFocusRef={upgradeNotesTrigger} />
+      {user?.userId != null && <ConsultSuggestions key={user.userId} userId={user.userId} open={suggestionsOpen} onOpenChange={setSuggestionsOpen} fallbackFocusRef={mobileToolsTrigger} />}
+      <ConsultUpgradeNotice open={upgradeNotesOpen} onOpenChange={setUpgradeNotesOpen} fallbackFocusRef={mobileToolsTrigger} />
 
       {!initialSessionStateResolved && (
         <div
@@ -1739,44 +1728,6 @@ export function ForeConsultPage() {
       )}
 
 
-      {/* 进行中横幅：对话面板打开时隐藏（面板 z-30 全屏遮罩会盖住本横幅 z-20，
-          否则点这里的「结束并归档」会先被遮罩吃掉变成关闭对话，导致要点两次）。归档入口此时用面板头部的按钮。 */}
-      {!compact && desktopGraphOpen && activeConsultId && !activeConsultReadOnly && !conversationOpen && (
-        <div
-          className="absolute left-4 right-4 top-32 z-50 lg:left-1/2 lg:right-auto lg:top-14 lg:-translate-x-1/2 lg:p-3"
-          onPointerDown={(event) => event.stopPropagation()}
-          onPointerUp={(event) => event.stopPropagation()}
-          onClick={(event) => event.stopPropagation()}
-        >
-          <div className="fc-consult-status flex w-full flex-wrap items-center gap-2 rounded-xl border border-emerald-200/80 bg-white/90 px-3 py-2 text-xs text-emerald-700 shadow-[0_16px_38px_-24px_rgba(5,150,105,0.45)] backdrop-blur-xl lg:w-auto lg:flex-nowrap lg:gap-3 lg:rounded-full lg:bg-white/75 lg:px-4 lg:py-1.5">
-            <span className="relative flex size-2">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-70" />
-              <span className="relative inline-flex size-2 rounded-full bg-emerald-400" />
-            </span>
-            <span className="mr-auto whitespace-nowrap lg:mr-0">咨询进行中</span>
-            <button
-              type="button"
-              onClick={() => setConversationOpen(true)}
-              className="flex min-h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-emerald-200 px-3 py-1 font-medium text-emerald-700 transition-colors hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60 lg:ml-1 lg:min-h-0 lg:rounded-full lg:px-2.5"
-            >
-              <MessagesSquare className="size-3" /> 查看对话
-            </button>
-            <button
-              type="button"
-              onPointerDown={(event) => event.stopPropagation()}
-              onClick={(event) => {
-                event.stopPropagation()
-                triggerArchive()
-              }}
-              disabled={archiveMutation.isPending}
-              className="flex min-h-10 min-w-[96px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-emerald-400/90 px-3 py-1 font-medium text-emerald-950 transition-colors hover:bg-emerald-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 disabled:cursor-wait disabled:opacity-70 lg:min-h-0 lg:min-w-[88px] lg:rounded-full lg:px-2.5"
-            >
-              {archiveMutation.isPending && <Loader2 className="size-3 animate-spin" />}
-              {archiveMutation.isPending ? '归档中…' : '结束并归档'}
-            </button>
-          </div>
-        </div>
-      )}
       {activeConsultId && archiveError && (
         <div
           role="alert"
@@ -1804,15 +1755,20 @@ export function ForeConsultPage() {
         </div>
       )}
 
-      <div ref={graphRef} id="fc-graph-view" role={compact ? 'tabpanel' : undefined} aria-labelledby={compact ? 'fc-graph-tab' : undefined} className="fc-graph-surface absolute inset-0" hidden={phone && mobileView !== 'graph'}>
-      {phone && <MobileSystemGraph
+      <div ref={graphRef} id="fc-graph-view" role={compact ? 'tabpanel' : undefined} aria-labelledby={compact ? 'fc-graph-tab' : undefined} className="fc-graph-surface absolute inset-0" hidden={(!compact && !desktopGraphOpen) || (phone && mobileView !== 'graph')}>
+      {(phone || (!compact && desktopGraphOpen)) && <MobileSystemGraph
+        desktop={!compact} exploring={desktopLayout.mode === 'explore'}
+        onToggleExplore={() => desktopLayout.changeLayout({ mode: desktopLayout.mode === 'explore' ? 'split' : 'explore' })}
+        onConfigure={!compact && isAdmin && projects.length > 0 && systemPrefsQuery.isSuccess && !visibleProjects.length ? openConfig : undefined}
+        emptyMessage={!compact && !projects.length ? '未扫描到业务系统（检查工作区配置）' : !visibleProjects.length && !compact ? '尚未选择显示的业务系统' : undefined}
+        errorMessage={systemPrefsQuery.isError ? '系统显示配置加载失败' : workspacesQuery.isError ? '业务系统列表加载失败' : undefined}
         systems={shownProjects.map(project => ({ name: project.name, label: project.label, category: categoryOf(project.name, project.label).key, Icon: iconForSystem(project.name, project.label) }))}
         links={activeLinks} categories={presentCategories} category={categoryFilter} onCategory={setCategoryFilter}
         onConsult={name => { setViewSession(null); setNewConsultDraftOpen(true); setContinuationSource(null); startMutation.reset(); openSystem(name) }}
-        canConsult={initialSessionStateResolved} loading={systemPrefsQuery.isPending || topologyQuery.isPending}
-        error={systemPrefsQuery.isError || topologyQuery.isError} onRetry={() => { void systemPrefsQuery.refetch(); void topologyQuery.refetch() }}
+        canConsult={initialSessionStateResolved} loading={systemPrefsQuery.isPending || topologyQuery.isPending || workspacesQuery.isPending}
+        error={systemPrefsQuery.isError || topologyQuery.isError || workspacesQuery.isError} onRetry={() => { void systemPrefsQuery.refetch(); void topologyQuery.refetch(); void workspacesQuery.refetch() }}
       />}
-      {!phone && <>
+      {compact && !phone && <>
       {/* 中央 AI 恒星：Forge —— 业务系统围绕其运行 */}
       {visibleProjects.length > 0 && (
         <div className="fc-core-wrap">
@@ -2005,7 +1961,7 @@ export function ForeConsultPage() {
         </div>
       </section>}
       {/* PC 维持原有首问工作区；手机使用独立输入布局、复用原状态和发送。 */}
-      {!compact && panelOpen && !desktopGraphOpen && !viewSession && (
+      {!compact && !viewSession && (panelOpen || !conversationOpen) && (
         <section
           className="fc-prompt-dock absolute bottom-5 left-1/2 z-40 w-[min(860px,calc(100%-32px))] -translate-x-1/2"
           style={{ ['--fc-hue' as string]: sysCat.color }}
@@ -2013,6 +1969,12 @@ export function ForeConsultPage() {
         >
           <div className="fc-desktop-welcome"><h2>{continuationSource ? '接着上次的内容，开始新咨询' : '今天有什么需要帮忙？'}</h2>
             <p>{continuationSource ? `来源：${continuationSource.questionTitle}。发送后带入最近已保存问答的有界摘录，原咨询保持不变。` : '直接描述业务问题，拖入文件或粘贴截图。Forge 会自动定位相关系统。'}</p>
+            {!desktopGraphOpen && (systemPrefsQuery.isError || workspacesQuery.isError) && <p role="alert">
+              业务系统列表加载失败。<button type="button" className="underline" onClick={() => { void systemPrefsQuery.refetch(); void workspacesQuery.refetch() }}>重新加载</button>
+            </p>}
+            {!desktopGraphOpen && systemPrefsQuery.isSuccess && workspacesQuery.isSuccess && !visibleProjects.length && <p role="status">
+              暂无可咨询的业务系统。{isAdmin && projects.length > 0 ? <button type="button" className="underline" onClick={openConfig}>配置显示范围</button> : '请联系管理员配置业务系统。'}
+            </p>}
             {continuationSource && <button type="button" className="mt-3 min-h-9 text-sm underline" onClick={() => setContinuationSource(null)}>取消引用，作为全新问题</button>}
             {activeConsultId && <button type="button" className="mt-3 ml-4 min-h-9 text-sm underline" onClick={returnToDesktopConsult}>返回当前咨询</button>}
           </div>
@@ -2082,24 +2044,9 @@ export function ForeConsultPage() {
             </div>
           )}
 
-          <div className="flex items-center gap-3 px-3 pb-2 pt-2.5">
-            <div className="fc-console-glyph size-9 shrink-0">
-              <PanelIcon className="size-4" strokeWidth={1.9} />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h2 className="truncate text-sm font-medium text-slate-900">业务咨询</h2>
-                <span className="hidden items-center gap-1 text-[10px] text-emerald-700/70 sm:flex">
-                  <span className="size-1.5 rounded-full bg-emerald-400/80" />
-                  自动识别
-                </span>
-              </div>
-              <p className="mt-0.5 truncate text-[10px] text-slate-500">
-                {hasSourcePreference ? `先查 ${displayName(system)}，未命中自动探索关联系统` : '直接提问或粘贴截图，自动定位相关系统'}
-              </p>
-            </div>
-            <div className="ml-auto flex shrink-0 items-center gap-1">
-              {hasSourcePreference && <button
+          {hasSourcePreference && <div className="flex items-center justify-between gap-2 px-3 pb-2 text-xs">
+            <p className="min-w-0 truncate text-muted-foreground">先查 {displayName(system)}，未命中自动探索关联系统</p>
+              <button
                 type="button"
                 onClick={() => setModulePickerOpen((open) => !open)}
                 className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] transition-colors ${
@@ -2112,34 +2059,13 @@ export function ForeConsultPage() {
                 <Boxes className="size-3.5" />
                 {moduleTags.length > 0 ? `模块 ${moduleTags.length}` : '聚焦模块'}
                 <ChevronDown className={`size-3 transition-transform ${modulePickerOpen ? 'rotate-180' : ''}`} />
-              </button>}
-              <button
-                type="button"
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-white/65 hover:text-slate-900"
-                title="直接提供截图和问题即可；Forge 会先自主定位，确实无法确认时再请你补充地址。"
-                aria-label="咨询提示"
-              >
-                <Lightbulb className="size-3.5" />
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setModulePickerOpen(false)
-                  if (currentConsult) returnToDesktopConsult()
-                  else setDesktopGraphOpen(true)
-                }}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-white/65 hover:text-slate-900"
-                aria-label="关闭咨询入口"
-              >
-                <X className="size-3.5" />
-              </button>
-            </div>
-          </div>
+          </div>}
 
           <ConsultFileDropZone onFiles={handleFiles} dropDisabled={!initialSessionStateResolved || startMutation.isPending || attachmentChecking}
             className="fc-prompt-field relative mx-2 mb-2 rounded-2xl px-2 pb-2 pt-1.5">
             {attachmentNotice && <p role="status" className="px-2 py-1 text-xs text-amber-700">{attachmentNotice}</p>}
-            <form name="consult-question-title" autoComplete="off" onSubmit={event => event.preventDefault()} className="mb-1.5 flex items-center rounded-xl border border-slate-200/80 bg-white/55 px-2.5 focus-within:border-sky-300 focus-within:bg-white/80">
+            <details className="fc-draft-subject"><summary>问题标题（可选）</summary><form name="consult-question-title" autoComplete="off" onSubmit={event => event.preventDefault()} className="mb-1.5 flex items-center rounded-xl border border-slate-200/80 bg-white/55 px-2.5 focus-within:border-sky-300 focus-within:bg-white/80">
               <span className="shrink-0 text-xs font-medium text-slate-500">{formatUtcDatePrefix(new Date())}-</span>
               <input
                 name="consult-question-subject"
@@ -2152,7 +2078,7 @@ export function ForeConsultPage() {
                 aria-label="问题标题"
                 className="h-9 min-w-0 flex-1 bg-transparent px-1 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none"
               />
-            </form>
+            </form></details>
             {attachments.length > 0 && (
               <div className="mb-1 flex max-h-16 flex-wrap gap-1.5 overflow-y-auto px-1">
                 {attachments.map((a) => (
@@ -2180,7 +2106,7 @@ export function ForeConsultPage() {
             <textarea
               autoFocus
               aria-label="业务问题"
-              rows={2}
+              rows={1}
               value={ask}
               onChange={(e) => setAsk(e.target.value)}
               disabled={!initialSessionStateResolved}
@@ -2235,7 +2161,7 @@ export function ForeConsultPage() {
 
       {/* 独立业务咨询会话面板（不用 Vibe Coding 悬浮窗，复用同一 WS 同步渲染） */}
       {(conversationOpen || compact) && activeConsultId && (
-        <div id={compact && !newConsultDraftOpen && !viewSession ? 'fc-consult-view' : undefined} role={compact ? 'tabpanel' : undefined} aria-labelledby={compact ? 'fc-consult-tab' : undefined} className={compact ? 'fc-mobile-consult-view' : 'fc-desktop-conversation'} hidden={newConsultDraftOpen || Boolean(viewSession) || (!compact && desktopGraphOpen) || (phone && mobileView !== 'consult')}>
+        <div id={compact && !newConsultDraftOpen && !viewSession ? 'fc-consult-view' : undefined} role={compact ? 'tabpanel' : undefined} aria-labelledby={compact ? 'fc-consult-tab' : undefined} className={compact ? 'fc-mobile-consult-view' : 'fc-desktop-conversation'} hidden={newConsultDraftOpen || Boolean(viewSession) || (phone && mobileView !== 'consult')}>
         {!compact && currentConsult && <ConsultDayReminder key={`day-reminder:${currentConsult.sessionId}`} session={currentConsult} disabled={desktopActionDisabled}
           onNew={() => openDesktopDraft()} onExtend={() => openDesktopDraft(currentConsult)} />}
         {!compact && sourceReference && <aside className="fc-desktop-notice"><span>延续自：{sourceReference.sourceTitle} · 已带入 {sourceReference.excerptTurnCount} 轮以内的摘录</span>
@@ -2246,7 +2172,7 @@ export function ForeConsultPage() {
           readOnly={activeConsultReadOnly}
           onViewArchive={() => setViewSession({ id: activeConsultId, title: activeQuestionTitle || '历史咨询' })}
           embedded compactComposer={compact} phoneLayout={phone}
-          onViewGraph={() => { setMobileView('graph'); setDesktopGraphOpen(true); setCategoryFilter(null); requestAnimationFrame(() => { const node = Array.from(containerRef.current?.querySelectorAll<HTMLButtonElement>('[data-system-name]') ?? []).find(element => element.dataset.systemName === system); node?.focus({ preventScroll: true }) }) }}
+          onViewGraph={() => { setMobileView('graph'); if (!compact && !desktopGraphOpen) desktopLayout.changeLayout({ mode: 'split' }); setCategoryFilter(null); requestAnimationFrame(() => { const node = Array.from(containerRef.current?.querySelectorAll<HTMLButtonElement>('[data-system-name]') ?? []).find(element => element.dataset.systemName === system); node?.focus({ preventScroll: true }) }) }}
           chat={chat}
           consultId={activeConsultId}
           sourceRoutingEnabled={Boolean(readConsultSourceRouting((history ?? []).find((session) => session.sessionId === activeConsultId)?.evidenceRouteSnapshot))}
@@ -2267,15 +2193,11 @@ export function ForeConsultPage() {
 
       {/* 历史抽屉 */}
       {historyOpen && (
-        <div className="fc-backdrop absolute inset-0 z-[70] flex justify-end" onClick={() => setHistoryOpen(false)}>
-          <div
-            className="fc-panel h-full w-[min(400px,calc(100vw-2rem))] overflow-y-auto rounded-l-2xl p-5"
-            onClick={(e) => e.stopPropagation()}
-          >
+        <ConsultHistoryDrawer compact={compact} close={() => setHistoryOpen(false)} restoreFocus={() => historyTrigger.current?.focus()}>
             <div className="mb-4 flex items-center justify-between">
-              <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+              <HistoryTitle className="flex items-center gap-2 text-sm font-semibold text-slate-900">
                 <History className="size-4 text-sky-600" /> 历史咨询
-              </h2>
+              </HistoryTitle>
               <button type="button" onClick={() => setHistoryOpen(false)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-900" aria-label="关闭">
                 <X className="size-4" />
               </button>
@@ -2386,8 +2308,7 @@ export function ForeConsultPage() {
                 )}
               </ul>
             )}
-          </div>
-        </div>
+        </ConsultHistoryDrawer>
       )}
 
       {/* Bug 登记抽屉 */}
@@ -2395,7 +2316,7 @@ export function ForeConsultPage() {
 
       {/* 历史咨询详情（只读查看归档问答） */}
       {viewSession && (
-        <div id={compact ? 'fc-consult-view' : undefined} role={compact ? 'tabpanel' : undefined} aria-labelledby={compact ? 'fc-consult-tab' : undefined} className={compact ? 'fc-mobile-consult-view' : 'fc-desktop-archive'} hidden={(!compact && desktopGraphOpen) || (phone && mobileView !== 'consult')}>
+        <div id={compact ? 'fc-consult-view' : undefined} role={compact ? 'tabpanel' : undefined} aria-labelledby={compact ? 'fc-consult-tab' : undefined} className={compact ? 'fc-mobile-consult-view' : 'fc-desktop-archive'} hidden={phone && mobileView !== 'consult'}>
           {!compact && currentConsult && <ConsultDayReminder key={`day-reminder:${currentConsult.sessionId}`} session={currentConsult} disabled={desktopActionDisabled}
             onNew={() => openDesktopDraft()} onExtend={() => openDesktopDraft(currentConsult)} />}
           <ConsultHistoryDetail key={`history:${viewSession.id}`} embedded sessionId={viewSession.id} title={viewSession.title} onResume={viewSession.reference ? undefined : resumeConsult} onClose={() => { if (viewSession.reference) returnToDesktopConsult(); else { setViewSession(null); setHistoryOpen(true) } }} />
@@ -2491,6 +2412,26 @@ export function ForeConsultPage() {
         </Sheet>
       )}
     </div>
+  )
+}
+
+function ConsultHistoryDrawer({ compact, close, restoreFocus, children }: {
+  compact: boolean; close: () => void; restoreFocus: () => void; children: ReactNode
+}) {
+  if (compact) return (
+    <div className="fc-backdrop absolute inset-0 z-[70] flex justify-end" onClick={close}>
+      <div className="fc-panel h-full w-[min(400px,calc(100vw-2rem))] overflow-y-auto rounded-l-2xl p-5" onClick={event => event.stopPropagation()}>
+        {children}
+      </div>
+    </div>
+  )
+  return (
+    <Sheet open onOpenChange={open => { if (!open) close() }}>
+      <SheetContent side="left" hideCloseButton className="overflow-y-auto p-5" aria-describedby={undefined}
+        onCloseAutoFocus={event => { event.preventDefault(); restoreFocus() }}>
+        {children}
+      </SheetContent>
+    </Sheet>
   )
 }
 

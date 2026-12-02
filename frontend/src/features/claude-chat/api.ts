@@ -1121,7 +1121,8 @@ export async function listQueuedMessages(sessionId: string, signal?: AbortSignal
     ...message,
     attachments: message.attachments?.map(attachment => ({
       ...attachment,
-      url: attachment.mime?.startsWith('image/')
+      path: attachment.path ?? '',
+      url: attachment.path && attachment.mime?.startsWith('image/')
         ? `/api/claude-chat/attachments/file?path=${encodeURIComponent(attachment.path)}`
         : undefined,
     })),
@@ -1129,8 +1130,10 @@ export async function listQueuedMessages(sessionId: string, signal?: AbortSignal
 }
 
 /** 202 空响应仅表示确认请求已受理，实际续发由服务端队列状态核对。 */
-export function confirmQueueAndContinue(sessionId: string) {
-  return http<void>(`/claude-chat/sessions/${encodeURIComponent(sessionId)}/queue/confirm`, { method: 'POST' }, 'empty')
+export function confirmQueueAndContinue(sessionId: string, expectedMessageId: string) {
+  return http<void>(`/claude-chat/sessions/${encodeURIComponent(sessionId)}/queue/confirm`, {
+    method: 'POST', body: JSON.stringify({ expectedMessageId }),
+  }, 'empty')
 }
 
 /** 不解析无正文的 202 回执，也不据此宣告消息已执行。 */

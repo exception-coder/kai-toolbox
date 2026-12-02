@@ -56,10 +56,14 @@ it('opens the authorized original image in a restored consultation', () => {
   } finally { localStorage.removeItem('toolbox.auth.token') }
 })
 
-it.each([false, true])('uses a native suggestion as an editable consultation draft (phone=%s)', phone => {
+it.each([
+  { phone: false, state: 'ready' }, { phone: false, state: 'connecting' },
+  { phone: true, state: 'ready' }, { phone: true, state: 'connecting' },
+] as const)('offers the current suggestion as a draft (phone=$phone, connection=$state)', ({ phone, state }) => {
   const { props, chat } = setup()
   mocks.phase = 'idle'
   chat.running = false
+  chat.state = state
   chat.dismissFollowUpPrediction = vi.fn()
   chat.followUpPrediction = { sessionId: 'another-session', sdkSessionId: 'thread', sourceTurnId: 'turn', text: '在哪里查询审批记录？' }
   const { rerender } = render(<ConsultConversation {...props} compactComposer={phone} phoneLayout={phone} />)
@@ -67,12 +71,35 @@ it.each([false, true])('uses a native suggestion as an editable consultation dra
   chat.followUpPrediction = { ...chat.followUpPrediction, sessionId: 'dev-1' }
   rerender(<ConsultConversation {...props} compactComposer={phone} phoneLayout={phone} />)
   const input = screen.getByRole('textbox', { name: phone ? '咨询问题描述' : '追问草稿' })
+  expect(screen.getByText('在哪里查询审批记录？')).toBeVisible()
   expect(input).toHaveValue('')
   if (phone) fireEvent.click(screen.getByRole('button', { name: '采纳续问建议' }))
   else fireEvent.keyDown(input, { key: 'Tab' })
   expect(input).toHaveValue('在哪里查询审批记录？')
+  fireEvent.change(input, { target: { value: '我想查上一笔的审批记录' } })
+  expect(input).toHaveValue('我想查上一笔的审批记录')
+  if (state === 'connecting') {
+    expect(screen.getByRole('button', { name: phone ? '发送咨询' : '恢复中' })).toBeDisabled()
+  }
   expect(chat.dismissFollowUpPrediction).toHaveBeenCalledOnce()
   expect(mocks.dispatch).not.toHaveBeenCalled()
+  expect(chat.send).not.toHaveBeenCalled()
+})
+
+it('keeps a manually written follow-up when a prediction arrives during recovery', () => {
+  const { props, chat } = setup()
+  chat.state = 'connecting'
+  chat.running = false
+  chat.dismissFollowUpPrediction = vi.fn()
+  mocks.phase = 'idle'
+  const { rerender } = render(<ConsultConversation {...props} />)
+  const input = screen.getByRole('textbox', { name: '追问草稿' })
+  fireEvent.change(input, { target: { value: '我的追问' } })
+  chat.followUpPrediction = { sessionId: 'dev-1', sdkSessionId: 'thread', sourceTurnId: 'turn', text: '建议的问题' }
+  rerender(<ConsultConversation {...props} />)
+  expect(screen.queryByRole('button', { name: '采纳续问建议' })).not.toBeInTheDocument()
+  fireEvent.keyDown(input, { key: 'Tab' })
+  expect(input).toHaveValue('我的追问')
   expect(chat.send).not.toHaveBeenCalled()
 })
 
@@ -222,8 +249,15 @@ it('sends automatic consultation follow-ups directly to their existing agent', (
 
 it('uses an inline themed composer in a desktop embedded panel without opening a mobile editor', () => {
   const { props } = setup()
-  render(<ConsultConversation {...props} embedded compactComposer={false} />)
+  render(<ConsultConversation {...props} questionTitle="订单审核" embedded compactComposer={false} />)
   const input = screen.getByRole('textbox', { name: '追问草稿' })
+  expect(input).toHaveAttribute('rows', '1')
+  const context = screen.getByText('订单审核').closest('details')!
+  expect(context).not.toHaveAttribute('open')
+  expect(context.querySelector('summary')).toHaveTextContent('ERP')
+  expect(screen.queryByRole('button', { name: '结束归档' })).not.toBeInTheDocument()
+  fireEvent.click(context.querySelector('summary')!)
+  expect(screen.getByText('当前系统 · ERP')).toBeVisible()
   fireEvent.change(input, { target: { value: '在面板内继续输入' } })
   expect(input).toHaveValue('在面板内继续输入')
   expect(input.closest('.fc-desktop-composer')).toBeInTheDocument()
@@ -257,6 +291,10 @@ it.each([false, true])('shows only recorded evidence in the disclosure (phone=%s
   expect(screen.queryByText('查看依据')).not.toBeInTheDocument()
   chat.items = [
     { kind: 'tool', id: 'lookup', toolName: 'mcp__domain-knowledge__query', input: {}, output: '订单处理规则' },
+    { kind: 'tool', id: 'read', toolName: 'mcp__consult-readonly__source_read',
+      input: { project: 'ERP', path: 'src/Approval.java', startLine: 68 }, output: '原始源码' },
+    { kind: 'tool', id: 'database', toolName: 'mcp__consult-readonly__consult_resource_query',
+      input: { bindingId: 'ERP-UAT', sql: 'select * from orders' }, output: '整行客户资料' },
     answer,
   ]
   view.rerender(<ConsultConversation {...props} embedded={phoneLayout} phoneLayout={phoneLayout} />)
@@ -264,4 +302,10 @@ it.each([false, true])('shows only recorded evidence in the disclosure (phone=%s
   expect(screen.getByText('业务图 · 1 次')).not.toBeVisible()
   expect(screen.queryByText(/代码图/)).not.toBeInTheDocument()
   expect(screen.queryByText(/未查询/)).not.toBeInTheDocument()
+  fireEvent.click(screen.getByText('查看依据'))
+  fireEvent.click(screen.getByText('源码 · 1 次'))
+  expect(screen.getByText(/src\/Approval.java · 第 68 行/)).toBeVisible()
+  fireEvent.click(screen.getByText('只读库查询'))
+  expect(screen.getByText(/ERP-UAT/)).toBeVisible()
+  expect(screen.queryByText(/整行客户资料|select \* from orders|原始源码/)).not.toBeInTheDocument()
 })

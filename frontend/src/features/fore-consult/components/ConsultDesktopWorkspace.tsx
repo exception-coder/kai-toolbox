@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { History, Maximize2, MessagesSquare, Minimize2, MoreHorizontal, Plus, Route } from 'lucide-react'
+import { useEffect, useState, type RefObject } from 'react'
+import { History, MessagesSquare, MoreHorizontal, Plus, Route } from 'lucide-react'
 import type { ConsultSessionView } from '../api'
 import './consult-desktop-workspace.css'
 
@@ -25,28 +25,20 @@ export function readContinuationReference(snapshot: string | null | undefined): 
   } catch { return null }
 }
 
-export function ConsultDesktopHeader({ title, disabled, hasSession, draftOpen, graphOpen, toolsOpen,
-  onNew, onContinue, onExtend, onHistory, onGraph, onTools, expanded = false, onExpand }: {
-  title: string; disabled: boolean; hasSession: boolean; draftOpen: boolean; graphOpen: boolean; toolsOpen: boolean
-  onNew: () => void; onContinue: () => void; onExtend: () => void; onHistory: () => void
-  onGraph: () => void; onTools: () => void; expanded?: boolean; onExpand?: () => void
+export function ConsultDesktopHeader({ disabled, graphOpen, toolsOpen, toolsRef, onNew, onHistory, onGraph, onTools }: {
+  disabled: boolean; graphOpen: boolean; toolsOpen: boolean; toolsRef?: RefObject<HTMLButtonElement | null>
+  onNew: () => void; onHistory: () => void; onGraph: () => void; onTools: () => void
 }) {
-  return <div className="fc-desktop-header">
-    <div className="fc-desktop-heading"><MessagesSquare className="size-4" /><strong>业务咨询</strong><span>{title}</span></div>
+  return <header className="fc-desktop-header">
+    <div className="fc-desktop-heading"><MessagesSquare className="size-4" aria-hidden /><h1 className="text-sm font-semibold">业务咨询</h1></div>
     <nav aria-label="咨询操作">
       <button type="button" disabled={disabled} onClick={onNew}><Plus className="size-4" />新建咨询</button>
-      {hasSession && <>
-        {draftOpen && !graphOpen && <button type="button" onClick={onContinue}>返回当前咨询</button>}
-        <button type="button" disabled={disabled} onClick={onExtend}>延续新建</button>
-      </>}
       <button type="button" onClick={onHistory}><History className="size-4" />历史咨询</button>
-      <button type="button" aria-pressed={graphOpen} onClick={onGraph}><Route className="size-4" />{graphOpen ? '返回对话' : '系统图谱'}</button>
-      {!graphOpen && onExpand && <button type="button" aria-label={expanded ? '还原对话窗口' : '展开对话窗口'} aria-pressed={expanded} onClick={onExpand}>
-        {expanded ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
-      </button>}
-      <button type="button" aria-label="更多咨询设置" aria-expanded={toolsOpen} aria-controls="fc-consult-tools" onClick={onTools}><MoreHorizontal className="size-4" /></button>
+      <button type="button" aria-pressed={graphOpen} onClick={onGraph}><Route className="size-4" />系统图谱</button>
+      <button ref={toolsRef} type="button" aria-label="更多咨询设置" aria-expanded={toolsOpen} aria-controls="fc-consult-tools"
+        onKeyDown={event => { if (toolsOpen && event.key === 'Escape') onTools() }} onClick={onTools}><MoreHorizontal className="size-4" /></button>
     </nav>
-  </div>
+  </header>
 }
 
 /** 跨日只是提醒，不改变原会话发送权或自动归档；跨午夜及切回页面时重新检查。 */
@@ -65,9 +57,9 @@ export function ConsultDayReminder({ session, disabled, onNew, onExtend }: {
   const key = `${session.sessionId}:${consultationDate(now)}`
   if (!isPreviousConsultDay(session.createdAt, now) || dismissed === key) return null
   return <aside className="fc-desktop-notice" aria-label="跨天咨询提醒">
-    <p>这条咨询开始于 {consultationDate(session.createdAt)}。建议按今天的问题新开会话，便于区分日期和结论。</p>
+    <details><summary className="cursor-pointer">这条咨询开始于 {consultationDate(session.createdAt)} · 跨天咨询选项</summary>
     <div><button type="button" disabled={disabled} onClick={onNew}>新开今天的咨询</button>
       <button type="button" disabled={disabled} onClick={onExtend}>带上旧内容新建</button>
-      <button type="button" onClick={() => setDismissed(key)}>继续当前对话</button></div>
+      <button type="button" onClick={() => setDismissed(key)}>继续当前对话</button></div></details>
   </aside>
 }

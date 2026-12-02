@@ -62,7 +62,11 @@ class ConsultSuggestionTest {
         for (int index = 0; index < 23; index++) {
             service.submit(7, new ConsultSuggestion.Submit(UUID.randomUUID().toString(), "原始建议" + index, draft()));
         }
-        assertThat(service.list(0).items()).hasSize(20);
+        var firstPage = service.list(0);
+        assertThat(firstPage.items()).hasSize(20);
+        work.finish(firstPage.items().get(0).id(), "REJECTED", "不适用", null, null);
+        work.finish(firstPage.items().get(1).id(), "QUEUED", "已确认", null, null);
+        assertThat(service.list(20).pendingReviewCount()).isEqualTo(21);
         assertThat(service.list(20).items()).hasSize(3);
         assertThat(service.list(0).items()).doesNotContainAnyElementsOf(service.list(20).items());
         assertThatThrownBy(() -> service.list(-1)).isInstanceOf(IllegalArgumentException.class);

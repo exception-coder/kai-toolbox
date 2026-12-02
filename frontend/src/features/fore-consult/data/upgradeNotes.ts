@@ -7,11 +7,15 @@ export interface ConsultUpgradeNote {
   summary: string
 }
 
-/** 仅登记业务人员直接受益的业务咨询重大变化；管理员配置、流程发布、开发排障及其他工具更新不收录。保留历史；日期使用YYYY-MM-DD，同日新增记录会重新提示纸签。 */
+/** 业务人员可在「更多」中查看咨询的重要更新。保留历史，日期使用 YYYY-MM-DD。 */
 export const CONSULT_UPGRADE_NOTES: readonly ConsultUpgradeNote[] = [
   {
+    id: '2026-12-02-focus-consultation', date: '2026-12-02', title: '桌面咨询可专注阅读，按需并排看图',
+    summary: '待部署验收。打开业务咨询即可专注读答复。点击「系统图谱」可边聊边看系统关系，再点可收起；历史咨询可从顶栏打开，需求清单和近期升级在「更多」里。',
+  },
+  {
     id: '2026-12-01-consult-follow-up', date: '2026-12-01', title: '回答后可采纳续问建议',
-    summary: '待部署和实际会话验收：Codex 回答后如有续问建议，电脑按 Tab 或手机点「采纳建议」填入草稿，编辑后可自行发送。',
+    summary: '有续问建议时可点「采纳建议」或在输入框按 Tab，编辑后发送。也可以直接输入自己的问题。新版待部署及真实会话验收。',
   },
   {
     id: '2026-12-01-mobile-consult-reading', date: '2026-12-01', title: '手机咨询首屏能看到更多回答',

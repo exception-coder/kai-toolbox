@@ -22,8 +22,10 @@ public class ConsultSuggestionRepository {
 
     public ConsultSuggestion.Page list(int limit, int offset) {
         var items = jdbc.query("SELECT " + COLUMNS + FROM + " ORDER BY s.created_at DESC, s.id DESC LIMIT ? OFFSET ?", ROW, limit, offset);
-        Long total = jdbc.queryForObject("SELECT COUNT(*) FROM consult_suggestion", Long.class);
-        return new ConsultSuggestion.Page(items, total == null ? 0 : total);
+        return jdbc.queryForObject("SELECT COUNT(*) AS total, "
+                        + "COUNT(CASE WHEN w.state IS NULL OR w.state IN ('PENDING_REVIEW','REVIEW_PENDING','REVIEWING','REVIEW_FAILED') THEN 1 END) AS pending_review"
+                        + FROM,
+                (rs, index) -> new ConsultSuggestion.Page(items, rs.getLong("total"), rs.getLong("pending_review")));
     }
 
     public Optional<ConsultSuggestion> find(long userId, String requestId) {

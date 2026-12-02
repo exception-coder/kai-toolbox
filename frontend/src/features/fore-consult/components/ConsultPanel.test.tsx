@@ -72,3 +72,21 @@ it('keeps asynchronously rendered tables, columns and content available to keybo
   expect(screen.getByRole('columnheader', { name: '判断依据' })).toBeInTheDocument()
   expect(screen.getByRole('cell', { name: '尚待业务核验' })).toBeInTheDocument()
 })
+
+it('locates a fragment in its own answer while another answer has the same heading', () => {
+  const scroll = vi.fn()
+  render(<>
+    <ConsultAnswerContent text="上一轮"><h3>办理步骤</h3></ConsultAnswerContent>
+    <ConsultAnswerContent text="这一轮">
+      <a href="#%E5%8A%9E%E7%90%86%E6%AD%A5%E9%AA%A4-1">定位引用</a>
+      <h3>办理步骤</h3><h3>办理步骤</h3><a href="#missing">无效引用</a>
+    </ConsultAnswerContent>
+  </>)
+  const current = screen.getAllByRole('heading', { name: '办理步骤' })[2]
+  current.scrollIntoView = scroll
+  fireEvent.click(screen.getByRole('link', { name: '定位引用' }))
+  expect(current).toHaveFocus()
+  expect(scroll).toHaveBeenCalledOnce()
+  fireEvent.click(screen.getByRole('link', { name: '无效引用' }))
+  expect(screen.getByRole('status')).toHaveTextContent('这条回答中未找到引用的位置')
+})

@@ -1,7 +1,7 @@
 import { http } from '@/lib/api'
 export interface SuggestionDraft { title: string; problem: string; expected: string; acceptance: string }
 export interface Suggestion extends SuggestionDraft { id: string; original: string; createdAt: number; state?: string; implementationStatus?: string; reason?: string; requirementId?: string; commitHash?: string }
-export interface SuggestionPage { items: Suggestion[]; total: number }
+export interface SuggestionPage { items: Suggestion[]; total: number; pendingReviewCount?: number }
 export function listSuggestions(offset = 0) {
   return http<SuggestionPage>(`/fore-consult/suggestions?offset=${offset}`)
 }

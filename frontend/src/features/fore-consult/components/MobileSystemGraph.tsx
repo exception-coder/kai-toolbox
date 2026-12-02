@@ -1,5 +1,5 @@
-import { useEffect, useId, useMemo, useRef, useState, type PointerEvent } from 'react'
-import { LocateFixed, Minus, Plus, X, type LucideIcon } from 'lucide-react'
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
+import { Focus, LocateFixed, Maximize2, Minimize2, Minus, Plus, X, type LucideIcon } from 'lucide-react'
 import type { TopoLink } from '../api'
 import { fitMobileGraph, mobileGraphEdge, mobileGraphLayout, zoomMobileGraph, type GraphPoint, type GraphView } from '../mobileGraphLayout'
 import './mobile-system-graph.css'
@@ -8,7 +8,7 @@ export interface MobileGraphSystem { name: string; label: string; category: stri
 interface Props {
   systems: MobileGraphSystem[]
   links: TopoLink[]
-  categories: Array<{ key: string; label: string }>
+  categories: Array<{ key: string; label: string; color?: string }>
   category: string | null
   onCategory: (value: string | null) => void
   onConsult: (name: string) => void
@@ -16,9 +16,19 @@ interface Props {
   error: boolean
   canConsult: boolean
   onRetry: () => void
+  desktop?: boolean
+  exploring?: boolean
+  onToggleExplore?: () => void
+  onConfigure?: () => void
+  emptyMessage?: string
+  errorMessage?: string
 }
 
-export function MobileSystemGraph({ systems, links, categories, category, onCategory, onConsult, loading, error, canConsult, onRetry }: Props) {
+export function MobileSystemGraph({ systems, links, categories, category, onCategory, onConsult, loading, error, canConsult, onRetry,
+  desktop = false, exploring = false, onToggleExplore, onConfigure, emptyMessage, errorMessage }: Props) {
+  const region = useRef<HTMLElement>(null)
+  const [fullscreen, setFullscreen] = useState(false)
+  const [fullscreenError, setFullscreenError] = useState(false)
   const surface = useRef<HTMLDivElement>(null)
   const nodeButtons = useRef(new Map<string, HTMLButtonElement>())
   const [size, setSize] = useState({ width: 1, height: 1 })
@@ -29,12 +39,27 @@ export function MobileSystemGraph({ systems, links, categories, category, onCate
   const gestureStart = useRef<GraphPoint | null>(null)
   const arrowId = useId()
   const layout = useMemo(() => mobileGraphLayout(systems.map(s => s.name)), [systems])
-  const fitted = fitMobileGraph(layout.bounds, size.width, size.height)
+  const fitted = fitMobileGraph(layout.bounds, size.width, size.height, desktop ? 1.3 : 1)
   const view = manualView ?? fitted
   const focused = systems.find(s => s.name === selection)
   const related = links.filter(l => focused && (l.from === focused.name || l.to === focused.name))
   const neighbors = new Set(related.flatMap(l => [l.from, l.to]))
   if (focused) neighbors.add(focused.name)
+
+  useEffect(() => {
+    if (!desktop) return
+    const changed = () => setFullscreen(document.fullscreenElement === region.current)
+    document.addEventListener('fullscreenchange', changed)
+    return () => document.removeEventListener('fullscreenchange', changed)
+  }, [desktop])
+
+  const toggleFullscreen = async () => {
+    setFullscreenError(false)
+    try {
+      if (document.fullscreenElement === region.current) await document.exitFullscreen()
+      else await region.current?.requestFullscreen()
+    } catch { setFullscreenError(true) }
+  }
 
   useEffect(() => {
     const element = surface.current
@@ -91,14 +116,20 @@ export function MobileSystemGraph({ systems, links, categories, category, onCate
   const select = (name: string, keyboard = false) => { if (keyboard || !moved.current) setSelection(name) }
   const label = (name: string) => systems.find(s => s.name === name)?.label ?? name
 
-  return <section className="fc-mobile-map" aria-label="业务系统关系图">
+  return <section ref={region} className={desktop ? 'fc-mobile-map fc-desktop-map' : 'fc-mobile-map'} aria-label="业务系统关系图">
     <header className="fc-mobile-map-toolbar">
+      {desktop && <h2>系统图谱</h2>}
       <label><span className="sr-only">筛选业务系统</span><select value={category ?? ''} onChange={event => { onCategory(event.target.value || null); setSelection(null); setManualView(null) }}>
         <option value="">全部系统</option>{categories.map(c => <option key={c.key} value={c.key}>{c.label}</option>)}
       </select></label>
       <span className="fc-mobile-map-count">{systems.length} 个系统 · {links.length} 条关系</span>
       <button type="button" aria-label="定位全图" onClick={() => { setManualView(null); setSelection(null) }}><LocateFixed size={18} /></button>
+      {desktop && onToggleExplore && !fullscreen && <button type="button" className="fc-map-explore" aria-pressed={exploring}
+        onClick={onToggleExplore}><Focus size={16} />{exploring ? '恢复分栏' : '图谱探索'}</button>}
+      {desktop && <button type="button" aria-label={fullscreen ? '退出图谱全屏' : '全屏查看图谱'} title={fullscreen ? '退出图谱全屏' : '全屏查看图谱'}
+        onClick={toggleFullscreen}>{fullscreen ? <Minimize2 size={17} /> : <Maximize2 size={17} />}</button>}
     </header>
+    {fullscreenError && <p role="status" className="fc-map-feedback">当前窗口无法全屏，可继续拖动或缩放图谱。</p>}
     <div ref={surface} className="fc-mobile-map-canvas" tabIndex={0} aria-label="系统图谱画布，可拖动和双指缩放"
       onPointerDown={begin} onPointerMove={move} onPointerUp={end} onPointerCancel={event => { moved.current = true; end(event) }} onLostPointerCapture={end}
       onKeyDown={event => {
@@ -109,7 +140,10 @@ export function MobileSystemGraph({ systems, links, categories, category, onCate
         const delta = { ArrowLeft: [-24, 0], ArrowRight: [24, 0], ArrowUp: [0, -24], ArrowDown: [0, 24] }[event.key]
         if (delta) { event.preventDefault(); setManualView({ ...view, x: view.x + delta[0], y: view.y + delta[1] }) }
       }}>
-      {loading ? <p className="fc-mobile-map-state" role="status">正在加载系统图谱…</p> : error ? <div className="fc-mobile-map-state" role="alert">系统图谱加载失败<button type="button" onPointerDown={e => e.stopPropagation()} onClick={onRetry}>重新加载</button></div> : !systems.length ? <p className="fc-mobile-map-state">{category ? '当前分类暂无系统，请选择全部系统。' : '暂无已配置的业务系统，请联系管理员。'}</p> : <>
+      {loading ? <p className="fc-mobile-map-state" role="status">正在加载系统图谱…</p> : error ? <div className="fc-mobile-map-state" role="alert">{errorMessage || '系统图谱加载失败'}<button type="button" onPointerDown={e => e.stopPropagation()} onClick={onRetry}>重新加载</button></div> : !systems.length ? <div className="fc-mobile-map-state">
+        {emptyMessage || (category ? '当前分类暂无系统，请选择全部系统。' : '暂无已配置的业务系统，请联系管理员。')}
+        {onConfigure && <button type="button" onPointerDown={e => e.stopPropagation()} onClick={onConfigure}>打开配置调整显示范围</button>}
+      </div> : <>
         <div className="fc-mobile-map-world" data-testid="mobile-graph-world" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}>
           <svg className="fc-mobile-map-lines" overflow="visible" aria-hidden="true">
             <defs><marker id={arrowId} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="context-stroke" /></marker></defs>
@@ -119,17 +153,19 @@ export function MobileSystemGraph({ systems, links, categories, category, onCate
               const path = mobileGraphEdge(a, b)
               const highlighted = !focused || link.from === focused.name || link.to === focused.name
               return <g key={index} opacity={highlighted ? 1 : 0.18}>
+                <title>{label(link.from)} → {label(link.to)} · {link.relation}</title>
                 <path d={path} className={focused && highlighted ? 'is-focused' : ''} markerEnd={`url(#${arrowId})`} />
                 <path d={path} className="fc-mobile-map-edge-hit" onClick={event => select(link.from, event.detail === 0)} />
               </g>
             })}
           </svg>
           <div className="fc-mobile-map-core" aria-label="Forge AI 核心">Forge<span>AI 核心</span></div>
-          {systems.map(({ name, label: title, Icon }) => {
+          {systems.map(({ name, label: title, category: systemCategory, Icon }) => {
             const pos = layout.positions.get(name)!
             return <button type="button" key={name} ref={element => { if (element) nodeButtons.current.set(name, element); else nodeButtons.current.delete(name) }}
               data-system-name={name} className={`fc-mobile-map-node ${focused?.name === name ? 'is-selected' : ''}`} aria-label={title} aria-pressed={focused?.name === name}
-              style={{ left: pos.x, top: pos.y, opacity: focused && !neighbors.has(name) ? 0.28 : 1 }}
+              style={{ left: pos.x, top: pos.y, opacity: focused && !neighbors.has(name) ? 0.28 : 1,
+                '--fc-hue': categories.find(item => item.key === systemCategory)?.color } as CSSProperties}
               onClick={event => select(name, event.detail === 0)}><span className="fc-mobile-map-orb"><Icon size={27} strokeWidth={1.8} /></span><span className="fc-mobile-map-name">{title}</span></button>
           })}
         </div>

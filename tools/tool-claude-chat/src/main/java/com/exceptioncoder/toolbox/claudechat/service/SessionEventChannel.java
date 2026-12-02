@@ -103,10 +103,18 @@ final class SessionEventChannel {
     /** 把一条消息发给指定连接（广播逐个调用 / 回放定向发给新连接）。 */
     void writeTo(WebSocketSession ws, ServerMessage msg) {
         if (ws == null || !ws.isOpen() || !mayWrite.test(ws)) return;
-        if (SessionExecutionPolicy.isCollaborationSocket(ws.getUri()) && msg instanceof ServerMessage.PendingSessions pending) {
-            String target = SessionExecutionPolicy.collaborationTarget(ws.getUri());
-            msg = new ServerMessage.PendingSessions(pending.seq(), pending.sessions().stream()
-                    .filter(entry -> entry.sessionId().equals(target)).toList());
+        if (SessionExecutionPolicy.isCollaborationSocket(ws.getUri())) {
+            if (msg instanceof ServerMessage.PendingSessions pending) {
+                String target = SessionExecutionPolicy.collaborationTarget(ws.getUri());
+                msg = new ServerMessage.PendingSessions(pending.seq(), pending.sessions().stream()
+                        .filter(entry -> entry.sessionId().equals(target)).toList());
+            } else if (msg instanceof ServerMessage.QueueDispatched dispatched) {
+                String visibleText = dispatched.displayText() == null ? dispatched.text() : dispatched.displayText();
+                var files = dispatched.attachments().stream().map(file -> new ServerMessage.QueuedAttachment(
+                        file.id(), file.name(), null, file.mime())).toList();
+                msg = new ServerMessage.QueueDispatched(dispatched.seq(), dispatched.messageId(), visibleText,
+                        dispatched.displayText(), files, dispatched.createdAt());
+            }
         }
         ServerMessage visibleMessage = SessionExecutionPolicy.isReviewOnly(
                 SessionExecutionPolicy.forWebSocket(ws.getUri()))
