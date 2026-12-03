@@ -14,12 +14,13 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /** Codex 听写：服务端解析账号，音频与文本不写入聊天历史。 */
 @RestController
 @RequireAuth
 public class CodexDictationController {
-    private static final int MAX_PCM_BYTES = 16000 * 2 * 120;
+    static final int MAX_PCM_BYTES = 16000 * 2 * 120;
     private final ClaudeChatSessionRepository sessions;
     private final ClaudeChatSessionAccessPolicy access;
     private final SidecarClient sidecar;
@@ -82,20 +83,28 @@ public class CodexDictationController {
     }
 
     private String requireConsultHome(String sessionId) {
+        return requireConsultHome(sessionId, access::canAccessCurrentUser);
+    }
+
+    String requireConsultHome(String sessionId, Predicate<String> canAccess) {
         if (sessionId == null) {
             return consultPolicies.stream().flatMap(policy -> policy.draftCodexHome().stream())
                     .filter(home -> !home.isBlank()).findFirst()
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                             "业务咨询默认账号未配置，请联系管理员"));
         }
-        var session = requireAccessibleSession(sessionId);
+        var session = requireAccessibleSession(sessionId, canAccess);
         return consultPolicies.stream().flatMap(policy -> policy.resolve(sessionId, session.getUserId()).stream())
                 .map(ConsultationRuntimePolicy.Selection::codexHome).filter(home -> home != null && !home.isBlank())
                 .findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "该会话未关联业务咨询"));
     }
 
     private ClaudeChatSession requireAccessibleSession(String id) {
-        if (!access.canAccessCurrentUser(id)) {
+        return requireAccessibleSession(id, access::canAccessCurrentUser);
+    }
+
+    private ClaudeChatSession requireAccessibleSession(String id, Predicate<String> canAccess) {
+        if (!canAccess.test(id)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "无权访问该会话");
         }
         return sessions.findById(id)

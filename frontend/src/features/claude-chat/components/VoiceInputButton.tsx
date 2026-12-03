@@ -4,6 +4,7 @@ import { Loader2, Mic, Square, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useVoiceRecorder } from '../hooks/useVoiceRecorder'
+import { useLiveDictation } from '../hooks/useLiveDictation'
 import { MAX_DICTATION_SECONDS } from '../lib/dictationPcm'
 import { codexDictationAvailable, sttAvailable, transcribe, transcribeCodexDictation } from '../api'
 
@@ -12,7 +13,7 @@ import { codexDictationAvailable, sttAvailable, transcribe, transcribeCodexDicta
  *
  * 录音/识别中的显示与悬浮窗迷你态的 {@link MiniVoiceBar} 保持一致：录音时展开成
  * 「✕ 取消 · 跳动绿点 + 秒数 · ■ 停止并转写」的胶囊条；识别中显示「识别中…」胶囊；
- * 空闲态为麦克风按钮。业务咨询和 Codex 开发会话使用原生听写。
+ * 业务咨询在录音期间显示听写预览。Codex 开发会话保留结束后转写。
  */
 export function VoiceInputButton({ onText, disabled, className, idleTarget, onIdleActivate, onActiveChange, scope = 'coding', codexSessionId }: {
   onText: (t: string) => void; disabled?: boolean; className?: string
@@ -22,7 +23,8 @@ export function VoiceInputButton({ onText, disabled, className, idleTarget, onId
   codexSessionId?: string
 }) {
   const rec = useVoiceRecorder()
-  const native = scope === 'consultation' || codexSessionId !== undefined
+  const consultation = scope === 'consultation'
+  const native = consultation || codexSessionId !== undefined
   const [available, setAvailable] = useState<boolean | null>(null)
   const [busy, setBusy] = useState(false)
   const [starting, setStarting] = useState(false)
@@ -33,11 +35,17 @@ export function VoiceInputButton({ onText, disabled, className, idleTarget, onId
   const [availabilityError, setAvailabilityError] = useState<string | null>(null)
   const [availabilityRevision, setAvailabilityRevision] = useState(0)
   const [recoveryOpen, setRecoveryOpen] = useState(false)
+  const live = useLiveDictation(codexSessionId, onText, setErr)
+  const supported = rec.supported && (!consultation || live.supported)
+  const checkingMic = starting || live.phase === 'starting'
+  const recording = rec.recording || live.phase === 'recording'
+  const transcribing = busy || live.phase === 'finalizing'
+  const active = checkingMic || recording || transcribing
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; operation.current?.abort() } }, [])
   useEffect(() => {
-    onActiveChange?.(starting || rec.recording || busy)
+    onActiveChange?.(active)
     return () => onActiveChange?.(false)
-  }, [starting, rec.recording, busy, onActiveChange])
+  }, [active, onActiveChange])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -63,10 +71,14 @@ export function VoiceInputButton({ onText, disabled, className, idleTarget, onId
   }, [scope, codexSessionId, availabilityRevision])
 
   const start = async () => {
-    if (starting || disabled || !rec.supported || available !== true) return
-    setStarting(true)
+    if (active || disabled || !supported || available !== true) return
     setErr(null)
     onIdleActivate?.()
+    if (consultation) {
+      await live.start()
+      return
+    }
+    setStarting(true)
     try {
       await rec.start()
     } catch {
@@ -86,8 +98,7 @@ export function VoiceInputButton({ onText, disabled, className, idleTarget, onId
       const blob = await rec.stop()
       if (!mounted.current) return
       setBusy(true)
-      const text = native ? await transcribeCodexDictation(
-        scope === 'consultation' ? { consultationSessionId: codexSessionId } : codexSessionId!, blob, controller.signal)
+      const text = native ? await transcribeCodexDictation(codexSessionId!, blob, controller.signal)
         : await transcribe(blob, 'auto', scope)
       if (text && mounted.current && !controller.signal.aborted) onText(text)
     } catch (e) {
@@ -105,21 +116,27 @@ export function VoiceInputButton({ onText, disabled, className, idleTarget, onId
   }
 
   // 识别中：与迷你态一致的「识别中…」胶囊
-  if (busy) {
+  if (transcribing) {
     return (
       <div className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[var(--color-background)] px-3 text-xs text-[var(--color-muted-foreground)]">
-        <Loader2 className="size-4 animate-spin" /> 识别中…
+        <Loader2 className="size-4 animate-spin" /> {consultation ? '正在整理…' : '识别中…'}
       </div>
     )
   }
 
   // 录音中：与迷你态一致的胶囊条（取消 · 跳动点 + 秒数 · 停止并转写）
-  if (rec.recording) {
+  if (recording || live.phase === 'starting') {
     return (
+      <div className="min-w-0 max-w-full space-y-1">
+      {consultation && live.preview && (
+        <p role="status" className="max-h-20 w-[min(20rem,50vw)] overflow-y-auto wrap-anywhere whitespace-pre-wrap text-xs text-[var(--color-foreground)]">
+          {live.preview}
+        </p>
+      )}
       <div className="flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-[var(--color-primary)] bg-[var(--color-background)] px-1.5">
         <button
           type="button"
-          onClick={cancel}
+          onClick={consultation ? live.cancel : cancel}
           aria-label="取消录音"
           title="取消录音"
           className="flex size-6 items-center justify-center rounded-full text-[var(--color-muted-foreground)] hover:text-[var(--color-foreground)]"
@@ -131,22 +148,26 @@ export function VoiceInputButton({ onText, disabled, className, idleTarget, onId
             <span key={i} className="size-1 rounded-full bg-[var(--color-primary)] animate-pulse" style={{ animationDelay: `${i * 110}ms` }} />
           ))}
         </span>
-        <span className="min-w-[2.2ch] text-xs tabular-nums text-[var(--color-muted-foreground)]">{rec.seconds}s{native ? ` / ${MAX_DICTATION_SECONDS}s` : ''}</span>
+        <span className="min-w-[2.2ch] text-xs tabular-nums text-[var(--color-muted-foreground)]">
+          {checkingMic ? '连接听写…' : `${consultation ? live.seconds : rec.seconds}s${native ? ` / ${MAX_DICTATION_SECONDS}s` : ''}`}
+        </span>
         <button
           type="button"
-          onClick={stopAndTranscribe}
-          aria-label="停止并转写"
-          title="停止并转写到输入框"
-          className="flex size-6 items-center justify-center rounded-full bg-[var(--color-primary)] text-[var(--color-primary-foreground)] hover:opacity-90"
+          onClick={consultation ? live.stop : stopAndTranscribe}
+          disabled={live.phase === 'starting'}
+          aria-label={consultation ? '结束并整理到输入框' : '停止并转写'}
+          title={consultation ? '结束并整理到输入框' : '停止并转写到输入框'}
+          className="flex size-6 items-center justify-center rounded-full bg-[var(--color-primary)] text-[var(--color-primary-foreground)] hover:opacity-90 disabled:opacity-40"
         >
           <Square className="size-3" />
         </button>
       </div>
+      </div>
     )
   }
 
-  const off = !rec.supported || available === false
-  const title = !rec.supported ? (window.isSecureContext ? '当前浏览器不支持录音' : '请使用 HTTPS 或 localhost 后使用语音输入')
+  const off = !supported || available === false
+  const title = !supported ? (window.isSecureContext ? '当前浏览器不支持此录音方式，可使用系统键盘听写' : '请使用 HTTPS 或 localhost 后使用语音输入')
     : available === null ? '正在检查语音服务…'
     : available === false ? (native ? availabilityError || '语音输入暂不可用，请检查当前账号' : '语音服务未启动，语音输入暂不可用')
     : err ? err
@@ -172,7 +193,7 @@ export function VoiceInputButton({ onText, disabled, className, idleTarget, onId
     <PopoverTrigger asChild>{button}</PopoverTrigger>
     <PopoverContent side="top" collisionPadding={12} className="w-[min(20rem,calc(100vw-24px))] space-y-2 p-3 text-sm">
       <p role="status" className="wrap-anywhere">{title}</p>
-      {rec.supported && <Button type="button" variant="outline" size="sm" className="min-h-11" disabled={available === null}
+      {supported && <Button type="button" variant="outline" size="sm" className="min-h-11" disabled={available === null}
         onClick={() => setAvailabilityRevision(value => value + 1)}>重新检查语音服务</Button>}
     </PopoverContent>
   </Popover> : button

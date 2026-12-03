@@ -501,6 +501,7 @@ export function ForeConsultPage() {
   const [moduleTags, setModuleTags] = useState<string[]>([])
   const [questionTitle, setQuestionTitle] = useState('')
   const [ask, setAsk] = useState('')
+  const [dictating, setDictating] = useState(false)
   const [consultModel, setConsultModel] = useState<string | null>(null)
   const [consultReasoningEffort, setConsultReasoningEffort] = useState<CodexReasoningEffort>('low')
   const [consultSpeed, setConsultSpeed] = useState<CodexSpeed>('default')
@@ -1456,7 +1457,7 @@ export function ForeConsultPage() {
   const canStart =
     visibleProjects.length > 0 && (!!ask.trim() || attachments.length > 0)
     && selectedAuthMatchesPolicy && !!consultModel && !startMutation.isPending && !modelPolicyLoading
-    && initialSessionStateResolved && !attachmentChecking
+    && initialSessionStateResolved && !attachmentChecking && !dictating
   const retryInitialSessionState = () => {
     void historyQuery.refetch()
     if (!compact) void ownRecentQuery.refetch()
@@ -1971,7 +1972,7 @@ export function ForeConsultPage() {
             onSend={() => startMutation.mutate()} canSend={canStart} disabled={!initialSessionStateResolved}
             attachmentsDisabled={!initialSessionStateResolved || attachments.length >= MAX_ATT || attachmentChecking}
             notice={attachmentNotice || (startMutation.isError ? (startMutation.error instanceof Error ? startMutation.error.message : '创建咨询失败，请重试') : startMutation.isPending ? '正在创建咨询…' : null)} modelLabel={consultModel ?? modelPolicy?.model ?? '业务默认模型'}
-            voice={<ConsultVoiceActions disabled={!initialSessionStateResolved || startMutation.isPending} onText={value => setAsk(previous => previous ? `${previous}\n${value}` : value)} />}
+            voice={(!phone || mobileView === 'consult') && <ConsultVoiceActions disabled={!initialSessionStateResolved || startMutation.isPending} onDictatingChange={setDictating} onText={value => setAsk(previous => previous ? `${previous}\n${value}` : value)} />}
             canConfigureModel={isAdmin} options={isAdmin ? modelOptions : undefined}
           />
         </div>
@@ -2161,6 +2162,7 @@ export function ForeConsultPage() {
                   </span>
                 )}
                 <ConsultVoiceActions key={system} disabled={!initialSessionStateResolved || startMutation.isPending}
+                  onDictatingChange={setDictating}
                   onText={value => setAsk(previous => previous ? `${previous}\n${value}` : value)} />
                 <span className="hidden text-[10px] text-slate-500 sm:inline">Enter 发送 · Shift+Enter 换行</span>
               </div>
@@ -2188,6 +2190,7 @@ export function ForeConsultPage() {
           key={`conversation:${activeConsultId}`}
           draftCache={conversationDrafts.current}
           readOnly={activeConsultReadOnly}
+          voiceVisible={!newConsultDraftOpen && !viewSession && (!phone || mobileView === 'consult')}
           onViewArchive={() => setViewSession({ id: activeConsultId, title: activeQuestionTitle || '历史咨询' })}
           embedded compactComposer={compact} phoneLayout={phone}
           onViewGraph={() => { setMobileView('graph'); if (!compact && !desktopGraphOpen) desktopLayout.changeLayout({ mode: 'split' }); setCategoryFilter(null); requestAnimationFrame(() => { const node = Array.from(containerRef.current?.querySelectorAll<HTMLButtonElement>('[data-system-name]') ?? []).find(element => element.dataset.systemName === system); node?.focus({ preventScroll: true }) }) }}

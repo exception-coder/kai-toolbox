@@ -41,9 +41,12 @@ export function transcribeCodexPcm(pcm: Buffer, auth: { token: string; account: 
     headers: { Authorization: `Bearer ${auth.token}`, 'ChatGPT-Account-Id': auth.account,
       originator: 'codex_desktop', 'User-Agent': 'codex_desktop/0.162.1 (Windows NT 10.0; Win64; x64)' },
     handshakeTimeout: 10_000, followRedirects: false, maxPayload: 1024 * 1024,
-  })): Promise<string> {
+  }), signal?: AbortSignal): Promise<string> {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason)
     const socket = connect()
+    const cancel = () => finish(signal?.reason ?? new Error('已取消听写'))
+    signal?.addEventListener('abort', cancel, { once: true })
     const utterances = new Map<string, { revision: number; text: string }>()
     let done = false
     let started = false
@@ -54,6 +57,7 @@ export function transcribeCodexPcm(pcm: Buffer, auth: { token: string; account: 
       if (done) return
       done = true
       clearTimeout(timer)
+      signal?.removeEventListener('abort', cancel)
       socket.removeAllListeners()
       // terminate may emit an asynchronous error while the handshake is pending.
       socket.on('error', () => {})
@@ -116,6 +120,120 @@ export function transcribeCodexPcm(pcm: Buffer, auth: { token: string; account: 
 }
 
 let active = 0
+export function dictationError(error: unknown) {
+  if (error instanceof NoRecognizedSpeech) return { errorCode: 'NO_SPEECH' }
+  const message = error instanceof Error ? error.message : ''
+  return { available: false, error: /^(Codex |当前 Codex |没有识别到语音|听写音频|无法连接 Codex |听写请求较多)/.test(message)
+    ? message : '无法读取当前会话的 Codex 登录状态，请检查账号后重试' }
+}
+
+export function startCodexDictation(home: string | undefined, signal: AbortSignal,
+  onText: (text: string) => void) {
+  if (active >= 4) throw new Error('听写请求较多，请稍后重试')
+  active++
+  const stream = codexDictationAuth(home).then(auth => {
+    signal.throwIfAborted()
+    return collectDictation((pcm, stop) => transcribeCodexPcm(pcm, auth, undefined, stop), signal, onText)
+  })
+  const result = stream.then(session => session.result).finally(() => active--)
+  return { stream, result }
+}
+
+const BYTES_PER_SECOND = 32000
+const MIN_PREVIEW = 2 * BYTES_PER_SECOND
+const MAX_PREVIEW = 5 * BYTES_PER_SECOND
+const PAUSE = BYTES_PER_SECOND / 2
+
+/** Preview completed phrases using the same dictation service. The final pass has the full context. */
+export function collectDictation(transcribe: (pcm: Buffer, signal: AbortSignal) => Promise<string>,
+  signal: AbortSignal, onText: (text: string) => void) {
+  const recording: Buffer[] = []
+  const previews: string[] = []
+  let segment: Buffer[] = []
+  let segmentBytes = 0
+  let quietBytes = 0
+  let bytes = 0
+  let hasSpeech = false
+  let stopping = false
+  let preview: AbortController | undefined
+  let resolve!: (text: string) => void
+  let reject!: (reason: unknown) => void
+  const result = new Promise<string>((ok, fail) => { resolve = ok; reject = fail })
+  const deadline = setTimeout(() => {
+    stopping = true
+    preview?.abort()
+    reject(new Error('Codex 听写超时，请稍后重新录音'))
+  }, 135_000)
+  const cleanup = () => {
+    clearTimeout(deadline)
+    signal.removeEventListener('abort', abort)
+  }
+  const abort = () => {
+    preview?.abort()
+    reject(signal.reason)
+  }
+  signal.addEventListener('abort', abort, { once: true })
+  void result.then(cleanup, cleanup)
+  if (signal.aborted) abort()
+
+  const flush = () => {
+    if (stopping || signal.aborted || preview || segmentBytes < MIN_PREVIEW || !hasSpeech
+      || (quietBytes < PAUSE && segmentBytes < MAX_PREVIEW)) return
+    const audio = Buffer.concat(segment, segmentBytes)
+    segment = []
+    segmentBytes = quietBytes = 0
+    hasSpeech = false
+    const controller = new AbortController()
+    preview = controller
+    const timeout = setTimeout(() => controller.abort(), 8_000)
+    void transcribe(audio, controller.signal).then(text => {
+      if (!stopping && !signal.aborted) {
+        previews.push(text)
+        onText(previews.join(' '))
+      }
+    }, () => { /* The final pass will still process the complete recording. */ }).finally(() => {
+      clearTimeout(timeout)
+      preview = undefined
+      flush()
+    })
+  }
+
+  return {
+    result,
+    append(pcm: Buffer) {
+      if (stopping || signal.aborted) return
+      bytes += pcm.length
+      if (!pcm.length || pcm.length > BYTES_PER_SECOND || pcm.length % 2 || bytes > MAX_DICTATION_BYTES) {
+        stopping = true
+        preview?.abort()
+        reject(new Error('听写音频无效或超过 120 秒，请分段录音'))
+        return
+      }
+      recording.push(pcm)
+      let power = 0
+      for (let offset = 0; offset < pcm.length; offset += 2) power += pcm.readInt16LE(offset) ** 2
+      const speech = power / (pcm.length / 2) >= (32768 * 0.008) ** 2
+      if (!speech && !hasSpeech) return
+      hasSpeech = true
+      segment.push(pcm)
+      segmentBytes += pcm.length
+      quietBytes = speech ? 0 : quietBytes + pcm.length
+      flush()
+    },
+    stop() {
+      if (stopping || signal.aborted) return
+      stopping = true
+      preview?.abort()
+      clearTimeout(deadline)
+      if (!bytes) {
+        reject(new NoRecognizedSpeech('没有识别到语音，请重新录音'))
+        return
+      }
+      void transcribe(Buffer.concat(recording, bytes), signal).then(resolve, reject)
+    },
+  }
+}
+
 export async function handleCodexDictation(home: string | undefined, audio?: string) {
   if (active >= 4) return { error: '听写请求较多，请稍后重试' }
   active++
@@ -124,10 +242,6 @@ export async function handleCodexDictation(home: string | undefined, audio?: str
     const auth = await codexDictationAuth(home)
     return pcm ? { text: await transcribeCodexPcm(pcm, auth) } : { available: true }
   } catch (error) {
-    // RPC diagnostics may contain local paths; never relay arbitrary upstream errors or credentials.
-    if (error instanceof NoRecognizedSpeech) return { errorCode: 'NO_SPEECH' }
-    const message = error instanceof Error ? error.message : ''
-    return { available: false, error: /^(Codex |当前 Codex |没有识别到语音|听写音频|无法连接 Codex )/.test(message)
-      ? message : '无法读取当前会话的 Codex 登录状态，请检查账号后重试' }
+    return dictationError(error)
   } finally { active-- }
 }

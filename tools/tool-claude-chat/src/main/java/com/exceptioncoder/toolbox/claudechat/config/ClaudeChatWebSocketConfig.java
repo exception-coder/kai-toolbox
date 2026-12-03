@@ -1,5 +1,6 @@
 package com.exceptioncoder.toolbox.claudechat.config;
 
+import com.exceptioncoder.toolbox.claudechat.api.ConsultDictationWebSocketHandler;
 import com.exceptioncoder.toolbox.common.auth.web.AdminHandshakeInterceptor;
 import com.exceptioncoder.toolbox.common.auth.web.AuthenticatedHandshakeInterceptor;
 import com.exceptioncoder.toolbox.common.auth.web.PrdDevelopmentHandshakeInterceptor;
@@ -24,6 +25,8 @@ public class ClaudeChatWebSocketConfig implements WebSocketConfigurer {
     private final ReviewHandshakeInterceptor reviewHandshake;
     @org.springframework.beans.factory.annotation.Autowired
     private ConsultClientWebSocketHandler consultClientHandler;
+    @org.springframework.beans.factory.annotation.Autowired
+    private ConsultDictationWebSocketHandler consultDictationHandler;
 
     public ClaudeChatWebSocketConfig(ClaudeChatWebSocketHandler handler,
                                      DemoWebSocketHandler demoHandler,
@@ -68,6 +71,9 @@ public class ClaudeChatWebSocketConfig implements WebSocketConfigurer {
             consultRegistration.addInterceptors(consultInterceptor);
         }
         if (consultInterceptor != null) {
+            registry.addHandler(consultDictationHandler, "/api/fore-consult/dictation/ws")
+                    .setAllowedOriginPatterns(wsProps.getConsultAllowedOriginPatterns().toArray(String[]::new))
+                    .addInterceptors(consultInterceptor);
             registry.addHandler(handler, com.exceptioncoder.toolbox.claudechat.service.SessionExecutionPolicy.COLLABORATION_WS_PATH)
                     .setAllowedOriginPatterns("*").addInterceptors(consultInterceptor);
         }

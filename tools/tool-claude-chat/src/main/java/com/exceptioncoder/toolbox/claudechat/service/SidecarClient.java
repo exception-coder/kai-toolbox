@@ -29,6 +29,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
 /**
  * Java ↔ Node sidecar 的 WebSocket 客户端。
@@ -59,6 +60,7 @@ public class SidecarClient implements ReviewThreadForkGateway {
     private final Map<String, CompletableFuture<JsonNode>> pendingEngineCatalogQueries = new ConcurrentHashMap<>();
     private final Map<String, CompletableFuture<JsonNode>> pendingConsultAccountQueries = new ConcurrentHashMap<>();
     private final Map<String, CompletableFuture<JsonNode>> pendingDictationQueries = new ConcurrentHashMap<>();
+    private final Map<String, Consumer<JsonNode>> dictationStreams = new ConcurrentHashMap<>();
     private final Map<String, CompletableFuture<JsonNode>> pendingSubscriptionQuotaQueries = new ConcurrentHashMap<>();
     private final Map<String, CompletableFuture<JsonNode>> pendingProjectRouteQueries = new ConcurrentHashMap<>();
     private final Map<String, CompletableFuture<JsonNode>> pendingCodexDesktopQueries = new ConcurrentHashMap<>();
@@ -486,6 +488,32 @@ public class SidecarClient implements ReviewThreadForkGateway {
             return Optional.empty();
         } finally {
             pendingDictationQueries.remove(id);
+        }
+    }
+
+    public boolean startDictationStream(String id, String codexHome, Consumer<JsonNode> onEvent) {
+        dictationStreams.put(id, onEvent);
+        boolean sent = false;
+        try {
+            sent = send(Map.of("type", "codexDictationStart", "requestId", id, "codexHome", codexHome));
+            return sent;
+        } finally {
+            if (!sent) dictationStreams.remove(id);
+        }
+    }
+
+    public boolean appendDictationStream(String id, byte[] pcm) {
+        return dictationStreams.containsKey(id) && send(Map.of("type", "codexDictationAppend",
+                "requestId", id, "audio", java.util.Base64.getEncoder().encodeToString(pcm)));
+    }
+
+    public boolean stopDictationStream(String id) {
+        return dictationStreams.containsKey(id) && send(Map.of("type", "codexDictationStop", "requestId", id));
+    }
+
+    public void cancelDictationStream(String id) {
+        if (dictationStreams.remove(id) != null) {
+            send(Map.of("type", "codexDictationCancel", "requestId", id));
         }
     }
 
@@ -932,6 +960,10 @@ public class SidecarClient implements ReviewThreadForkGateway {
         pendingConsultAccountQueries.clear();
         pendingDictationQueries.values().forEach(future -> future.completeExceptionally(error));
         pendingDictationQueries.clear();
+        var streamError = mapper.createObjectNode().put("event", "error").put("error", "听写服务已断开，请重新录音");
+        dictationStreams.forEach((id, consumer) -> {
+            if (dictationStreams.remove(id, consumer)) consumer.accept(streamError);
+        });
         pendingEngineCatalogQueries.values().forEach(future -> future.completeExceptionally(error));
         pendingEngineCatalogQueries.clear();
         pendingSubscriptionQuotaQueries.values().forEach(future -> future.completeExceptionally(error));
@@ -1004,6 +1036,14 @@ public class SidecarClient implements ReviewThreadForkGateway {
                 if ("codexDictationResult".equals(node.path("type").asText())) {
                     var future = pendingDictationQueries.get(node.path("requestId").asText());
                     if (future != null) future.complete(node);
+                    return;
+                }
+                if ("codexDictationEvent".equals(node.path("type").asText())) {
+                    String id = node.path("requestId").asText();
+                    String event = node.path("event").asText();
+                    var consumer = ("final".equals(event) || "error".equals(event))
+                            ? dictationStreams.remove(id) : dictationStreams.get(id);
+                    if (consumer != null) consumer.accept(node);
                     return;
                 }
                 if ("systemRouteInspection".equals(node.path("type").asText())) {

@@ -4,11 +4,13 @@ import { VoiceInputButton } from './VoiceInputButton'
 import { transcribe, transcribeCodexDictation, codexDictationAvailable, sttAvailable } from '../api'
 
 const voice = vi.hoisted(() => ({ recording: false, start: vi.fn(), stop: vi.fn() }))
+const live = vi.hoisted(() => ({ phase: 'idle', preview: '', seconds: 0, supported: true, start: vi.fn(), stop: vi.fn(), cancel: vi.fn() }))
+vi.mock('../hooks/useLiveDictation', () => ({ useLiveDictation: () => live }))
 vi.mock('../hooks/useVoiceRecorder', () => ({ useVoiceRecorder: () => ({ ...voice, supported: true, seconds: 0 }) }))
 vi.mock('../api', () => ({ sttAvailable: vi.fn().mockResolvedValue(true), transcribe: vi.fn().mockResolvedValue('语音文字'),
   codexDictationAvailable: vi.fn().mockResolvedValue({ available: true }),
   transcribeCodexDictation: vi.fn().mockResolvedValue('Codex 听写文字') }))
-afterEach(() => { cleanup(); voice.recording = false; vi.clearAllMocks(); vi.mocked(sttAvailable).mockResolvedValue(true) })
+afterEach(() => { cleanup(); voice.recording = false; live.phase = 'idle'; live.preview = ''; vi.clearAllMocks(); vi.mocked(sttAvailable).mockResolvedValue(true) })
 
 it('moves only the idle entry into the menu and keeps recording controls after the menu closes', async () => {
   const target = document.createElement('div')
@@ -28,35 +30,31 @@ it('moves only the idle entry into the menu and keeps recording controls after t
   await waitFor(() => expect(onText).toHaveBeenCalledWith('语音文字'))
 })
 
-it('uses Codex for a consultation follow-up and discards a late transcript after changing context', async () => {
-  let complete!: (text: string) => void
-  vi.mocked(transcribeCodexDictation).mockReturnValueOnce(new Promise(resolve => { complete = resolve }))
-  voice.recording = true
-  voice.stop.mockResolvedValue(new Blob())
+it('shows live consultation text before stop and keeps it out of the draft until finalization', async () => {
   const onText = vi.fn()
   const page = render(<VoiceInputButton scope="consultation" codexSessionId="consult-runtime" onText={onText} />)
-  fireEvent.click(screen.getByRole('button', { name: '停止并转写' }))
-  await waitFor(() => expect(transcribeCodexDictation).toHaveBeenCalledWith(
-    { consultationSessionId: 'consult-runtime' }, expect.any(Blob), expect.any(AbortSignal)))
-  expect(sttAvailable).not.toHaveBeenCalled()
-  expect(transcribe).not.toHaveBeenCalled()
-  page.unmount()
-  complete('不应进入新会话')
-  await Promise.resolve()
+  await waitFor(() => expect(screen.getByRole('button', { name: '语音输入' })).toBeEnabled())
+  expect(codexDictationAvailable).toHaveBeenCalledWith({ consultationSessionId: 'consult-runtime' }, expect.any(AbortSignal))
+  fireEvent.click(screen.getByRole('button', { name: '语音输入' }))
+  expect(live.start).toHaveBeenCalledOnce()
+  live.phase = 'recording'
+  live.preview = '正在识别的句子'
+  page.rerender(<VoiceInputButton scope="consultation" codexSessionId="consult-runtime" onText={onText} />)
+  expect(screen.getByRole('status')).toHaveTextContent('正在识别的句子')
   expect(onText).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: '结束并整理到输入框' }))
+  expect(live.stop).toHaveBeenCalledOnce()
+  expect(transcribeCodexDictation).not.toHaveBeenCalled()
+  expect(sttAvailable).not.toHaveBeenCalled()
 })
 
-it('dictates a new consultation draft without a session or a Whisper service', async () => {
-  vi.mocked(sttAvailable).mockResolvedValue(false)
-  const onText = vi.fn()
-  const page = render(<VoiceInputButton scope="consultation" onText={onText} />)
+it('starts a consultation draft without creating a model session or using Whisper', async () => {
+  render(<VoiceInputButton scope="consultation" onText={vi.fn()} />)
   await waitFor(() => expect(screen.getByRole('button', { name: '语音输入' })).toBeEnabled())
   expect(codexDictationAvailable).toHaveBeenCalledWith({ consultationSessionId: undefined }, expect.any(AbortSignal))
-  voice.recording = true
-  voice.stop.mockResolvedValue(new Blob())
-  page.rerender(<VoiceInputButton scope="consultation" onText={onText} />)
-  fireEvent.click(screen.getByRole('button', { name: '停止并转写' }))
-  await waitFor(() => expect(onText).toHaveBeenCalledWith('Codex 听写文字'))
+  fireEvent.click(screen.getByRole('button', { name: '语音输入' }))
+  expect(live.start).toHaveBeenCalledOnce()
+  expect(voice.start).not.toHaveBeenCalled()
   expect(sttAvailable).not.toHaveBeenCalled()
   expect(transcribe).not.toHaveBeenCalled()
 })

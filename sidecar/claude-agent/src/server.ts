@@ -13,7 +13,7 @@ import { initializeTelemetry, shutdownTelemetry } from './telemetry/telemetry.js
 import { EngineCatalog } from './engine/engineCatalog.js'
 import { readCodexSubscriptionQuota } from './codexSubscriptionQuota.js'
 import { inspectConsultAccount } from './consultAccountProbe.js'
-import { handleCodexDictation } from './codexDictation.js'
+import { dictationError, handleCodexDictation, startCodexDictation, validateDictationAudio } from './codexDictation.js'
 import { readCodexDesktopPage } from './codexDesktopSync.js'
 import {
   createGraphifyRuntimeRequestHandler,
@@ -133,6 +133,10 @@ process.on('unhandledRejection', (reason) => {
 })
 
 wss.on('connection', (ws) => {
+  const dictations = new Map<string, { cancel: AbortController; stream: ReturnType<typeof startCodexDictation>['stream'] }>()
+  const dictationEvent = (requestId: string, event: Record<string, unknown>) => {
+    if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: 'codexDictationEvent', requestId, ...event }))
+  }
   clients.add(ws)
   console.log(`[sidecar] Java backend connected（当前 ${clients.size} 条）`)
 
@@ -322,6 +326,41 @@ wss.on('connection', (ws) => {
           typeof msg.audio === 'string' ? msg.audio : undefined).then(result =>
           emit('codex-dictation', { type: 'codexDictationResult', requestId: msg.requestId, ...result }))
         break
+      case 'codexDictationStart': {
+        const id = String(msg.requestId)
+        if (dictations.has(id)) break
+        const cancel = new AbortController()
+        try {
+          const { stream, result } = startCodexDictation(typeof msg.codexHome === 'string' ? msg.codexHome : undefined,
+            cancel.signal, text => dictationEvent(id, { event: 'preview', text }))
+          dictations.set(id, { cancel, stream })
+          void stream.then(() => dictationEvent(id, { event: 'ready' }), () => {})
+          void result.then(
+            text => dictationEvent(id, { event: 'final', text }),
+            error => { if (!cancel.signal.aborted) dictationEvent(id, { event: 'error', ...dictationError(error) }) },
+          ).finally(() => dictations.delete(id))
+        } catch (error) {
+          dictationEvent(id, { event: 'error', ...dictationError(error) })
+        }
+        break
+      }
+      case 'codexDictationAppend':
+      case 'codexDictationStop':
+      case 'codexDictationCancel': {
+        const id = String(msg.requestId)
+        const current = dictations.get(id)
+        if (!current) break
+        if (type === 'codexDictationCancel') current.cancel.abort()
+        else void current.stream.then(session => {
+          if (type === 'codexDictationStop') session.stop()
+          else session.append(validateDictationAudio(String(msg.audio)))
+        }).catch(error => {
+          if (current.cancel.signal.aborted || !dictations.has(id)) return
+          dictationEvent(id, { event: 'error', ...dictationError(error) })
+          current.cancel.abort()
+        })
+        break
+      }
       case 'queryCodexDesktop':
         void readCodexDesktopPage(
           typeof msg.codexHome === 'string' ? msg.codexHome : '',
@@ -418,6 +457,7 @@ wss.on('connection', (ws) => {
   })
 
   ws.on('close', () => {
+    for (const { cancel } of dictations.values()) cancel.abort()
     clients.delete(ws)
     console.log(`[sidecar] Java backend disconnected（剩余 ${clients.size} 条）`)
   })

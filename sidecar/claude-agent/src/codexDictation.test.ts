@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import type WebSocket from 'ws'
-import { codexDictationAuth, MAX_DICTATION_BYTES, transcribeCodexPcm, validateDictationAudio } from './codexDictation.js'
+import { codexDictationAuth, collectDictation, MAX_DICTATION_BYTES, transcribeCodexPcm, validateDictationAudio } from './codexDictation.js'
 
 class Socket extends EventEmitter {
   sent: Record<string, unknown>[] = []
@@ -74,4 +74,44 @@ test('reports permission denial and empty speech without leaking authentication'
   b.socket.event({ type: 'session.started' })
   b.socket.event({ type: 'session.updated', session: { status: 'closed' } })
   await assert.rejects(b.result, /没有识别到语音/)
+})
+
+test('previews phrases before stop and finalizes the complete recording once', async () => {
+  const controller = new AbortController()
+  const calls: Buffer[] = []
+  const previews: string[] = []
+  const stream = collectDictation(async pcm => {
+    calls.push(pcm)
+    return calls.length === 1 ? '初步识别' : '整理后的两句。'
+  }, controller.signal, text => previews.push(text))
+  const speech = Buffer.alloc(3200, 10)
+  const silence = Buffer.alloc(3200)
+  for (let index = 0; index < 16; index++) stream.append(speech)
+  for (let index = 0; index < 5; index++) stream.append(silence)
+  await Promise.resolve()
+  assert.deepEqual(previews, ['初步识别'])
+  stream.append(speech)
+  stream.stop()
+  stream.stop()
+  assert.equal(await stream.result, '整理后的两句。')
+  assert.equal(calls.length, 2)
+  assert.deepEqual(calls[1], Buffer.concat([calls[0], speech]))
+})
+
+test('aborts pending preview and drops late text when the connection closes', async () => {
+  const controller = new AbortController()
+  let previewSignal: AbortSignal | undefined
+  let complete!: (text: string) => void
+  const previews: string[] = []
+  const stream = collectDictation((_, signal) => {
+    previewSignal = signal
+    return new Promise(resolve => { complete = resolve })
+  }, controller.signal, text => previews.push(text))
+  for (let index = 0; index < 50; index++) stream.append(Buffer.alloc(3200, 10))
+  controller.abort()
+  await assert.rejects(stream.result, { name: 'AbortError' })
+  assert.equal(previewSignal?.aborted, true)
+  complete('晚到的文字')
+  await Promise.resolve()
+  assert.deepEqual(previews, [])
 })

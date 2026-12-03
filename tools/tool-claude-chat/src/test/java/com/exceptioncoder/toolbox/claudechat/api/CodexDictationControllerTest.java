@@ -10,14 +10,23 @@ import com.exceptioncoder.toolbox.common.auth.web.RequireAuthInterceptor;
 import com.exceptioncoder.toolbox.common.exception.GlobalExceptionHandler;
 import com.exceptioncoder.toolbox.llm.spi.ConsultationRuntimePolicy;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.socket.BinaryMessage;
+import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.TextMessage;
+import org.springframework.web.socket.WebSocketSession;
 
 import java.io.ByteArrayInputStream;
+import java.net.URI;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -131,5 +140,55 @@ class CodexDictationControllerTest {
                 .thenReturn(Optional.of(mapper.readTree("{\"error\":\"听写失败\"}")));
         assertThrows(ResponseStatusException.class,
                 () -> controller.transcribe("session", new ByteArrayInputStream(new byte[2])));
+    }
+
+    @Test
+    void streamingChecksFollowUpAccessBeforeAudioAndUsesTheSelectedPolicy() throws Exception {
+        var handler = new ConsultDictationWebSocketHandler(controller, access, sidecar, mapper);
+        var denied = dictationSocket("?sessionId=other");
+        handler.afterConnectionEstablished(denied);
+        verify(denied).close();
+        verifyNoInteractions(sidecar, sessions);
+
+        var allowed = dictationSocket("?sessionId=session");
+        allow("claude");
+        when(access.canAccess(allowed, "session")).thenReturn(true);
+        when(consultation.resolve("session", 7L)).thenReturn(Optional.of(
+                new ConsultationRuntimePolicy.Selection("consult", "current-business-home", "model", 1L, "")));
+        when(sidecar.startDictationStream(anyString(), eq("current-business-home"), any())).thenReturn(true);
+        when(sidecar.appendDictationStream(anyString(), any())).thenReturn(true);
+        when(sidecar.stopDictationStream(anyString())).thenReturn(true);
+        handler.afterConnectionEstablished(allowed);
+
+        var id = ArgumentCaptor.forClass(String.class);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Consumer<JsonNode>> events = ArgumentCaptor.forClass(Consumer.class);
+        verify(sidecar).startDictationStream(id.capture(), eq("current-business-home"), events.capture());
+        events.getValue().accept(mapper.createObjectNode().put("event", "ready"));
+        handler.handleBinaryMessage(allowed, new BinaryMessage(new byte[2]));
+        events.getValue().accept(mapper.createObjectNode().put("event", "preview").put("text", "预览"));
+        handler.handleTextMessage(allowed, new TextMessage("stop"));
+        handler.handleTextMessage(allowed, new TextMessage("stop"));
+        events.getValue().accept(mapper.createObjectNode().put("event", "final").put("text", "定稿。"));
+        handler.afterConnectionClosed(allowed, CloseStatus.NORMAL);
+
+        verify(sidecar).appendDictationStream(eq(id.getValue()), eq(new byte[2]));
+        verify(sidecar).stopDictationStream(id.getValue());
+        verify(sidecar).cancelDictationStream(id.getValue());
+        var messages = ArgumentCaptor.forClass(TextMessage.class);
+        verify(allowed, times(3)).sendMessage(messages.capture());
+        assertEquals(List.of("ready", "preview", "final"), messages.getAllValues().stream().map(message -> {
+            try { return mapper.readTree(message.getPayload()).path("event").asText(); }
+            catch (Exception error) { throw new AssertionError(error); }
+        }).toList());
+        verify(allowed).close();
+    }
+
+    private WebSocketSession dictationSocket(String query) {
+        var socket = mock(WebSocketSession.class);
+        when(socket.getUri()).thenReturn(URI.create("ws://forge/api/fore-consult/dictation/ws" + query));
+        when(socket.getAttributes()).thenReturn(new HashMap<>());
+        when(socket.isOpen()).thenReturn(true);
+        return socket;
     }
 }

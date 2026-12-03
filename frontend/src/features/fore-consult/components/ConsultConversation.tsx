@@ -91,6 +91,7 @@ interface Props {
   onViewGraph?: () => void
   draftCache?: Map<string, ConsultConversationDraft>
   readOnly?: boolean
+  voiceVisible?: boolean
   onViewArchive?: () => void
 }
 
@@ -101,7 +102,7 @@ interface Props {
  */
 export function ConsultConversation({
   chat, consultId, questionTitle, systemLabel, roleLabel, onBugRegistered, onClose,
-  onArchive, onStartNew, archiving, startupPending = false, startupError, onRetryStartup, sourceRoutingEnabled = false, embedded = false, compactComposer = embedded, phoneLayout = false, onViewGraph, draftCache, readOnly = false, onViewArchive,
+  onArchive, onStartNew, archiving, startupPending = false, startupError, onRetryStartup, sourceRoutingEnabled = false, embedded = false, compactComposer = embedded, phoneLayout = false, onViewGraph, draftCache, readOnly = false, voiceVisible = true, onViewArchive,
 }: Props) {
   const [text, setText] = useState(() => draftCache?.get(consultId)?.text ?? '')
   const [readingHistory, setReadingHistory] = useState(false)
@@ -119,6 +120,7 @@ export function ConsultConversation({
   const [bugTurns, setBugTurns] = useState<Set<string>>(new Set()) // 已登记 BUG 的 assistant 消息 id
   const registeredRef = useRef<Set<string>>(new Set())
   const sendingRef = useRef(false)
+  const [dictating, setDictating] = useState(false)
   const dispatchAbortRef = useRef<AbortController | null>(null)
   const [dispatching, setDispatching] = useState(false)
   const pendingAccountDraft = useRef<{ message: string; attachments: Att[] } | null>(null)
@@ -397,7 +399,7 @@ export function ConsultConversation({
   }
 
   const hasSendableContent = (!!text.trim() || atts.length > 0) && uploading === 0
-  const canSend = hasSendableContent && !sendLocked
+  const canSend = hasSendableContent && !sendLocked && !dictating
   const dispatchMessage = (
     message: string,
     attachments: Array<{ name: string; path: string; mime?: string; url?: string }> | undefined,
@@ -681,7 +683,7 @@ export function ConsultConversation({
           disabled={draftLocked} attachmentsDisabled={!sessionReady || atts.length + uploading >= MAX_ATT}
           busy={sendLocked} notice={attachmentError || (uploading ? '附件上传中…' : !sessionReady ? '连接恢复中，可先编辑追问' : sendLocked ? '正在回答，可先准备下一条问题' : null)}
           modelLabel={chat.currentModel ?? '当前咨询模型'}
-          voice={<ConsultVoiceActions key={consultId} iconOnly={phoneLayout} chat={chat} disabled={!sessionReady || archiving || startupPending || dispatching || uploading > 0} draftPending={Boolean(text.trim() || atts.length)} onText={value => setText(previous => previous ? `${previous}\n${value}` : value)} />}
+          voice={voiceVisible && <ConsultVoiceActions key={consultId} iconOnly={phoneLayout} chat={chat} disabled={!sessionReady || archiving || startupPending || dispatching || uploading > 0} draftPending={Boolean(text.trim() || atts.length)} onDictatingChange={setDictating} onText={value => setText(previous => previous ? `${previous}\n${value}` : value)} />}
           interrupt={sessionReady && running ? <button type="button" aria-label="中断当前回答" onClick={interruptGeneration}><Square className="size-4" /></button> : undefined}
         /> : <div className="fc-desktop-composer shrink-0 border-t border-slate-200/80 p-3">
           <div className="rounded-2xl border border-slate-200 bg-white/65 p-2 shadow-[0_10px_28px_-24px_rgba(15,23,42,0.3)] transition-colors focus-within:border-sky-300 focus-within:bg-white/85 focus-within:shadow-[0_0_0_3px_rgba(56,189,248,0.1)]">
@@ -742,10 +744,11 @@ export function ConsultConversation({
                 className="w-full resize-none bg-transparent px-2 py-1.5 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none"
               />
               <div className="fc-compose-actions flex min-w-0 max-w-full flex-wrap items-center gap-1">
-                <ConsultVoiceActions key={consultId} chat={chat} iconOnly
+                {voiceVisible && <ConsultVoiceActions key={consultId} chat={chat} iconOnly
+                  onDictatingChange={setDictating}
                   disabled={!sessionReady || archiving || startupPending || dispatching || uploading > 0}
                   draftPending={Boolean(text.trim() || atts.length)}
-                  onText={value => setText(previous => previous ? `${previous}\n${value}` : value)} />
+                  onText={value => setText(previous => previous ? `${previous}\n${value}` : value)} />}
                 {sessionReady
                   && (conversationState.phase === 'dispatching' || conversationState.phase === 'running')
                   && (
