@@ -8,7 +8,7 @@ const live = vi.hoisted(() => ({ phase: 'idle', preview: '', seconds: 0, support
 vi.mock('../hooks/useLiveDictation', () => ({ useLiveDictation: () => live }))
 vi.mock('../hooks/useVoiceRecorder', () => ({ useVoiceRecorder: () => ({ ...voice, supported: true, seconds: 0 }) }))
 vi.mock('../api', () => ({ sttAvailable: vi.fn().mockResolvedValue(true), transcribe: vi.fn().mockResolvedValue('语音文字'),
-  codexDictationAvailable: vi.fn().mockResolvedValue({ available: true }),
+  codexDictationAvailable: vi.fn().mockResolvedValue({ available: true, streaming: true }),
   transcribeCodexDictation: vi.fn().mockResolvedValue('Codex 听写文字') }))
 afterEach(() => { cleanup(); voice.recording = false; live.phase = 'idle'; live.preview = ''; vi.clearAllMocks(); vi.mocked(sttAvailable).mockResolvedValue(true) })
 
@@ -57,6 +57,22 @@ it('starts a consultation draft without creating a model session or using Whispe
   expect(voice.start).not.toHaveBeenCalled()
   expect(sttAvailable).not.toHaveBeenCalled()
   expect(transcribe).not.toHaveBeenCalled()
+})
+
+it('uses end-of-recording dictation when the backend only supports the original endpoint', async () => {
+  vi.mocked(codexDictationAvailable).mockResolvedValueOnce({ available: true })
+  voice.stop.mockResolvedValue(new Blob())
+  const onText = vi.fn()
+  const page = render(<VoiceInputButton scope="consultation" codexSessionId="consult-runtime" onText={onText} />)
+  fireEvent.click(await screen.findByRole('button', { name: '语音输入' }))
+  expect(voice.start).toHaveBeenCalledOnce()
+  expect(live.start).not.toHaveBeenCalled()
+  voice.recording = true
+  page.rerender(<VoiceInputButton scope="consultation" codexSessionId="consult-runtime" onText={onText} />)
+  fireEvent.click(screen.getByRole('button', { name: '停止并转写' }))
+  await waitFor(() => expect(onText).toHaveBeenCalledWith('Codex 听写文字'))
+  expect(transcribeCodexDictation).toHaveBeenCalledWith(
+    { consultationSessionId: 'consult-runtime' }, expect.any(Blob), expect.any(AbortSignal))
 })
 
 it('uses native Codex dictation and only returns draft text once after duplicate stop clicks', async () => {

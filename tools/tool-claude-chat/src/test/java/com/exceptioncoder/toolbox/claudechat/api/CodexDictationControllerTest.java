@@ -67,7 +67,8 @@ class CodexDictationControllerTest {
                 mapper.readTree("{\"available\":true}")));
         when(sidecar.codexDictation(eq("business-default"), eq(new byte[2]))).thenReturn(Optional.of(
                 mapper.readTree("{\"text\":\"查询采购进度\"}")));
-        mvc.perform(get(path + "/available")).andExpect(status().isOk()).andExpect(jsonPath("$.available").value(true));
+        mvc.perform(get(path + "/available")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.available").value(true)).andExpect(jsonPath("$.streaming").value(true));
         mvc.perform(post(path).contentType("application/octet-stream").content(new byte[2]))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.text").value("查询采购进度"));
         verifyNoInteractions(access, sessions);

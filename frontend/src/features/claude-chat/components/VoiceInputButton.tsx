@@ -26,6 +26,7 @@ export function VoiceInputButton({ onText, disabled, className, idleTarget, onId
   const consultation = scope === 'consultation'
   const native = consultation || codexSessionId !== undefined
   const [available, setAvailable] = useState<boolean | null>(null)
+  const [streaming, setStreaming] = useState(false)
   const [busy, setBusy] = useState(false)
   const [starting, setStarting] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -36,7 +37,8 @@ export function VoiceInputButton({ onText, disabled, className, idleTarget, onId
   const [availabilityRevision, setAvailabilityRevision] = useState(0)
   const [recoveryOpen, setRecoveryOpen] = useState(false)
   const live = useLiveDictation(codexSessionId, onText, setErr)
-  const supported = rec.supported && (!consultation || live.supported)
+  const useStreaming = consultation && streaming && live.supported
+  const supported = rec.supported
   const checkingMic = starting || live.phase === 'starting'
   const recording = rec.recording || live.phase === 'recording'
   const transcribing = busy || live.phase === 'finalizing'
@@ -50,15 +52,17 @@ export function VoiceInputButton({ onText, disabled, className, idleTarget, onId
   useEffect(() => {
     const controller = new AbortController()
     setAvailable(null)
+    setStreaming(false)
     setAvailabilityError(null)
     const request = scope === 'consultation' && codexSessionId !== ''
       ? codexDictationAvailable({ consultationSessionId: codexSessionId }, controller.signal)
       : native ? (codexSessionId ? codexDictationAvailable(codexSessionId, controller.signal)
         : Promise.resolve({ available: false, message: '请先连接会话后使用语音输入' }))
       : sttAvailable(scope).then(value => ({ available: value, message: undefined }))
-    request.then(value => {
+    request.then((value: { available: boolean; message?: string; streaming?: boolean }) => {
       if (!controller.signal.aborted) {
         setAvailable(value.available); setAvailabilityError(value.message ?? null)
+        setStreaming(value.streaming === true)
         if (value.available) setRecoveryOpen(false)
       }
     }).catch(error => {
@@ -74,7 +78,7 @@ export function VoiceInputButton({ onText, disabled, className, idleTarget, onId
     if (active || disabled || !supported || available !== true) return
     setErr(null)
     onIdleActivate?.()
-    if (consultation) {
+    if (useStreaming) {
       await live.start()
       return
     }
@@ -98,7 +102,8 @@ export function VoiceInputButton({ onText, disabled, className, idleTarget, onId
       const blob = await rec.stop()
       if (!mounted.current) return
       setBusy(true)
-      const text = native ? await transcribeCodexDictation(codexSessionId!, blob, controller.signal)
+      const text = native ? await transcribeCodexDictation(
+        consultation ? { consultationSessionId: codexSessionId } : codexSessionId!, blob, controller.signal)
         : await transcribe(blob, 'auto', scope)
       if (text && mounted.current && !controller.signal.aborted) onText(text)
     } catch (e) {
@@ -119,7 +124,7 @@ export function VoiceInputButton({ onText, disabled, className, idleTarget, onId
   if (transcribing) {
     return (
       <div className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[var(--color-background)] px-3 text-xs text-[var(--color-muted-foreground)]">
-        <Loader2 className="size-4 animate-spin" /> {consultation ? '正在整理…' : '识别中…'}
+        <Loader2 className="size-4 animate-spin" /> {useStreaming ? '正在整理…' : '识别中…'}
       </div>
     )
   }
@@ -136,7 +141,7 @@ export function VoiceInputButton({ onText, disabled, className, idleTarget, onId
       <div className="flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-[var(--color-primary)] bg-[var(--color-background)] px-1.5">
         <button
           type="button"
-          onClick={consultation ? live.cancel : cancel}
+          onClick={useStreaming ? live.cancel : cancel}
           aria-label="取消录音"
           title="取消录音"
           className="flex size-6 items-center justify-center rounded-full text-[var(--color-muted-foreground)] hover:text-[var(--color-foreground)]"
@@ -149,14 +154,14 @@ export function VoiceInputButton({ onText, disabled, className, idleTarget, onId
           ))}
         </span>
         <span className="min-w-[2.2ch] text-xs tabular-nums text-[var(--color-muted-foreground)]">
-          {checkingMic ? '连接听写…' : `${consultation ? live.seconds : rec.seconds}s${native ? ` / ${MAX_DICTATION_SECONDS}s` : ''}`}
+          {checkingMic ? '连接听写…' : `${useStreaming ? live.seconds : rec.seconds}s${native ? ` / ${MAX_DICTATION_SECONDS}s` : ''}`}
         </span>
         <button
           type="button"
-          onClick={consultation ? live.stop : stopAndTranscribe}
+          onClick={useStreaming ? live.stop : stopAndTranscribe}
           disabled={live.phase === 'starting'}
-          aria-label={consultation ? '结束并整理到输入框' : '停止并转写'}
-          title={consultation ? '结束并整理到输入框' : '停止并转写到输入框'}
+          aria-label={useStreaming ? '结束并整理到输入框' : '停止并转写'}
+          title={useStreaming ? '结束并整理到输入框' : '停止并转写到输入框'}
           className="flex size-6 items-center justify-center rounded-full bg-[var(--color-primary)] text-[var(--color-primary-foreground)] hover:opacity-90 disabled:opacity-40"
         >
           <Square className="size-3" />

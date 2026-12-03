@@ -5,6 +5,7 @@ import com.exceptioncoder.toolbox.claudechat.repository.ClaudeChatSessionReposit
 import com.exceptioncoder.toolbox.claudechat.service.ClaudeChatSessionAccessPolicy;
 import com.exceptioncoder.toolbox.claudechat.service.SidecarClient;
 import com.exceptioncoder.toolbox.common.auth.annotation.RequireAuth;
+import com.exceptioncoder.toolbox.common.auth.web.AuthContext;
 import com.exceptioncoder.toolbox.llm.spi.ConsultationRuntimePolicy;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -12,6 +13,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
@@ -42,7 +44,9 @@ public class CodexDictationController {
 
     @GetMapping("/api/fore-consult/dictation/available")
     public Map<String, Object> consultAvailable(@RequestParam(required = false) String sessionId) {
-        return checkAvailability(requireConsultHome(sessionId));
+        var availability = new HashMap<>(checkAvailability(requireConsultHome(sessionId)));
+        availability.put("streaming", AuthContext.current().isPresent());
+        return availability;
     }
 
     private Map<String, Object> checkAvailability(String codexHome) {
