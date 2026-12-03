@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ForeConsultPage } from './ForeConsultPage'
-import type { ConsultSessionView } from '../api'
+import { listCodexHomes, type ConsultSessionView } from '../api'
 
 const calls = vi.hoisted(() => ({
   history: vi.fn(), own: vi.fn(), runtime: vi.fn(), switchTo: vi.fn(), start: vi.fn(), continuation: vi.fn(), archive: vi.fn(), detail: vi.fn(), forked: undefined as ((sessionId: string) => void) | undefined,
@@ -32,7 +32,7 @@ vi.mock('../api', async original => ({ ...await original<typeof import('../api')
   listConsults: calls.history, startConsult: calls.start, archiveConsult: calls.archive,
   listOwnRecentConsult: calls.own,
   getConsult: calls.detail,
-  getTopology: async () => ({ links: [] }), listCodexHomes: async () => [],
+  getTopology: async () => ({ links: [] }), listCodexHomes: vi.fn(async () => []),
   fetchProjectModules: async () => ({ modules: [] }),
   getBusinessConsultModelPolicy: async () => ({ model: 'test-model', codexHome: 'C:/test-codex' }),
 }))
@@ -64,6 +64,15 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); client.clear(); vi.unstubAllGlobals() })
 function mount() { return render(<QueryClientProvider client={client}><ForeConsultPage /></QueryClientProvider>) }
+
+it('does not grant ordinary users global configuration controls or fetch its account catalog', async () => {
+  mount()
+  fireEvent.click(screen.getByRole('button', { name: '更多咨询设置' }))
+  expect(screen.queryByRole('button', { name: /^配置$/ })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: '保存全局模型配置' })).not.toBeInTheDocument()
+  await waitFor(() => expect(client.getQueryState(['fore-consult-model-policy'])?.status).toBe('success'))
+  expect(listCodexHomes).not.toHaveBeenCalled()
+})
 
 it.each([false, true])('keeps business fields empty for a signed-in admin name and accepts deliberate creator filtering (phone=%s)', async phone => {
   viewport.phone = phone

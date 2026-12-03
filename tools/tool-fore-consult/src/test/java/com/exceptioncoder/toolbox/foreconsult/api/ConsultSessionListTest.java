@@ -11,6 +11,7 @@ import java.util.Map;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 class ConsultSessionListTest {
@@ -19,6 +20,25 @@ class ConsultSessionListTest {
             mock(TurnBugExtractionService.class), mock(ConsultQuestionClassifier.class),
             mock(ConsultDispatchService.class), mock(CodexHomeDiscoveryService.class),
             mock(BusinessConsultModelPolicyService.class));
+
+    @Test
+    void regularUsersCannotListConfigurationAccountsOrChangeTheGlobalPolicy() throws Exception {
+        var mvc = MockMvcBuilders.standaloneSetup(controller).addInterceptors(new RequireAuthInterceptor())
+                .setControllerAdvice(new GlobalExceptionHandler()).build();
+        try {
+            AuthContext.set(new AuthPrincipal(2, "member", List.of("USER"), List.of(), "j", 0));
+            mvc.perform(get("/api/fore-consult/codex-homes")).andExpect(status().isForbidden());
+            mvc.perform(get("/api/fore-consult/model-policy/audit")).andExpect(status().isForbidden());
+            mvc.perform(put("/api/fore-consult/model-policy").contentType("application/json")
+                    .content("""
+                            {"model":"model","displayName":"模型","codexHome":"home","speed":"fast"}
+                            """)).andExpect(status().isForbidden());
+            AuthContext.set(new AuthPrincipal(1, "admin", List.of("ADMIN"), List.of(), "j", 0));
+            mvc.perform(get("/api/fore-consult/codex-homes")).andExpect(status().isOk());
+        } finally {
+            AuthContext.clear();
+        }
+    }
 
     @Test
     void ownRecentUsesSeparateOwnedLookupInsteadOfAdministrativeHistory() throws Exception {

@@ -3,6 +3,10 @@
 ### Requirement: One server-owned consultation account policy
 The server SHALL validate and version the existing administrator-owned default account before saving, audit changes without credentials, and resolve that policy immediately before every consultation turn executes. Ordinary users SHALL NOT modify it. Other tools SHALL remain unaffected.
 
+#### Scenario: An ordinary consultation user opens the workspace
+- **WHEN** an authenticated user without the administrator role opens business consultation
+- **THEN** the workspace uses the configured default, omits global configuration controls and account discovery, and the server rejects direct requests to list available account directories, read the policy audit or save policy
+
 #### Scenario: A stale browser follows up after an account change
 - **WHEN** the administrator changes account A to validated B and an existing consultation sends another question without refreshing
 - **THEN** its next execution uses B and the current policy version, while an already running A turn finishes with A

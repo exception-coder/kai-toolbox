@@ -1062,7 +1062,7 @@ export function ForeConsultPage() {
   const { data: codexHomes = [], isLoading: codexHomesLoading } = useQuery({
     queryKey: ['fore-consult-codex-homes'],
     queryFn: listCodexHomes,
-    enabled: true,
+    enabled: isAdmin,
     staleTime: 60_000,
   })
   const { data: modelPolicy, isLoading: modelPolicyLoading } = useQuery({
@@ -1070,10 +1070,7 @@ export function ForeConsultPage() {
     queryFn: getBusinessConsultModelPolicy,
   })
   useEffect(() => {
-    if (!isAdmin) {
-      setConsultCodexHome(modelPolicy?.codexHome ?? '')
-      return
-    }
+    if (!isAdmin) return
     if (consultCodexHome || codexHomes.length === 0) return
     const configuredHome = modelPolicy?.codexHome
     const availableConfiguredHome = configuredHome
@@ -1084,16 +1081,10 @@ export function ForeConsultPage() {
       ?? codexHomes[0]
     setConsultCodexHome(defaultHome)
   }, [codexHomes, consultCodexHome, isAdmin, modelPolicy?.codexHome])
-  useEffect(() => {
-    if (isAdmin) return
-    setConsultModel(modelPolicy?.model ?? null)
-    setConsultReasoningEffort('low')
-    setConsultSpeed('default')
-  }, [isAdmin, modelPolicy?.model])
   const { data: consultCodexModels = [] } = useQuery({
     queryKey: ['claude-chat-codex-models', consultCodexHome],
     queryFn: () => fetchCodexModels(consultCodexHome),
-    enabled: Boolean(consultCodexHome),
+    enabled: isAdmin && Boolean(consultCodexHome),
     staleTime: 60_000,
   })
   useEffect(() => {
