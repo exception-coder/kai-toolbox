@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { createHmac } from 'node:crypto';
 import { once } from 'node:events';
 import { test } from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -7,19 +6,10 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { ForgeConsultBackendClient } from '../dist/backend.js';
 import { createConsultMcpServer } from './server.mjs';
 
-const channel = { ailyTenant: '7283059256756502547', ailyAgent: 'agent-test',
-  ailySecret: 'fixture-key', forgeTenant: 'fixture-tenant' };
+const channel = { token: 'fixture-token-0123456789-abcdefghij', forgeTenant: 'fixture-tenant' };
 const employee = '7620774801438674448';
 const colleague = '7620774801438674449';
-
-function token(user = employee, { tenant = channel.ailyTenant, agent = channel.ailyAgent,
-  exp = Math.floor(Date.now() / 1000) + 60, key = channel.ailySecret } = {}) {
-  const header = Buffer.from('{"alg":"HS256"}').toString('base64url');
-  const payload = Buffer.from(`{"tenant_id":${tenant},"user_id":${user},"agent_id":${JSON.stringify(agent)},"exp":${exp}}`)
-    .toString('base64url');
-  const input = header + '.' + payload;
-  return input + '.' + createHmac('sha256', key).update(input).digest('base64url');
-}
+const auth = { authorization: 'Bearer ' + channel.token };
 
 test('MCP 工具通过真实 SDK 路由接续员工会话，重复消息及查询均按员工隔离', async t => {
   const seen = [];
@@ -62,7 +52,7 @@ test('MCP 工具通过真实 SDK 路由接续员工会话，重复消息及查�
   async function connect(user) {
     const client = new Client({ name: 'aily-fixture', version: '1.0.0' });
     await client.connect(new StreamableHTTPClientTransport(endpoint, {
-      requestInit: { headers: { 'x-aily-jwt': token(user) } },
+      requestInit: { headers: { ...auth, ...(user ? { 'x-consult-user-id': user } : {}) } },
     }));
     t.after(() => client.close());
     return client;
@@ -84,19 +74,20 @@ test('MCP 工具通过真实 SDK 路由接续员工会话，重复消息及查�
   assert.equal((await get(other, 'message-1')).isError, true);
   const otherResult = (await submit(other, 'message-1', '不同业务员工')).structuredContent;
   assert.notEqual(otherResult.sessionId, initial.sessionId);
-  assert.equal(seen.at(-1).externalUserId, 'aily:' + colleague);
-  assert.equal(seen[0].externalUserId, 'aily:' + employee);
+  assert.equal(seen.at(-1).externalUserId, colleague);
+  assert.equal(seen[0].externalUserId, employee);
   const ignoring = (await submit(second, 'message-3', '谢谢')).structuredContent;
   assert.equal(ignoring.messageAction, 'IGNORE');
   assert.equal(ignoring.reply, null);
 
+  const channelOnly = await connect();
+  assert.equal((await channelOnly.listTools()).tools.length, 2);
+  assert.equal((await get(channelOnly, 'message-1')).isError, true);
+
   for (const [headers, status] of [
     [{}, 401],
-    [{ 'x-aily-jwt': token(employee, { key: 'other-key' }) }, 401],
-    [{ 'x-aily-jwt': token(employee, { exp: 1 }) }, 401],
-    [{ 'x-aily-jwt': token(employee, { tenant: '7283059256756502548' }) }, 401],
-    [{ 'x-aily-jwt': token(employee, { agent: 'unbound' }) }, 401],
-    [{ 'x-aily-jwt': token(), origin: 'https://untrusted.invalid' }, 403],
+    [{ authorization: 'Bearer wrong-token' }, 401],
+    [{ ...auth, origin: 'https://untrusted.invalid' }, 403],
   ]) {
     assert.equal((await fetch(endpoint, { method: 'POST', headers })).status, status);
   }

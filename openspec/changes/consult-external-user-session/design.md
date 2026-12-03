@@ -25,8 +25,8 @@ L3：涉及外部用户身份隔离、持久上下文和跨模块执行合同。
 ITCS 负责保存当前 externalUserId，手动开启时更换标识，下轮提交创建新原生线程。此前已生成的会话映射继续可读，原任务仍按任务 ID 查询和恢复。
 # Aily MCP 接入
 
-独立 Node 进程复用现有 SDK，提供 Streamable HTTP 的提交和查询。MCP 连接采用无状态传输，Forge 会话由应用凭据、租户和验签后的员工身份决定。每个通道单独配置应用凭据、Aily 租户、智能体和签名密钥。使用 Node 的原始 JSON 数字表示读取飞书员工 ID，保持相邻大整数可区分。请求键从员工和原消息 ID 派生，查询走同一派生逻辑。没有新增咨询存储、执行路径或 Forge 核心权限体系。
+独立 Node 进程复用现有 SDK，提供 Streamable HTTP 的提交和查询。每通道用 Forge 分配的固定 Bearer Token 和独立 SDK 应用凭据，租户由服务端绑定。可信接入方从登录态取得稳定员工 ID，通过 X-Consult-User-Id 传入。工具发现只验证 Token，业务调用必须同时取得员工身份。服务按员工和原消息 ID 派生请求键，继续由 Forge 保存原会话。
 
 交互原则采用 OBJ-01、CTX-01 和 FEED-01。对象持续绑定同一用户，任务受理与最终答复分开。
 
-对照 [飞书 MCP 身份验签说明](https://aily.feishu.cn/hc/1u7kleqg_73ahi33a) 和 [MCP HTTP 传输规范](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)。参考配置及运行边界见 [MCP 接入说明](../../../sdk/forge-consult-client/mcp/README.md)。
+对照 [飞书自定义 MCP 说明](https://aily.feishu.cn/hc/1u7kleqg_73ahi33a) 和 [MCP HTTP 传输规范](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)。参考配置及运行边界见 [MCP 接入说明](../../../sdk/forge-consult-client/mcp/README.md)。
