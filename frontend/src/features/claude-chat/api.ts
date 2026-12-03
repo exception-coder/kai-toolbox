@@ -1048,7 +1048,7 @@ function codexDictationPath(target: CodexDictationTarget, suffix = '') {
 }
 
 /** Native dictation uses a server-selected account; no credentials are returned to the browser. */
-export async function codexDictationAvailable(target: CodexDictationTarget, signal?: AbortSignal): Promise<{ available: boolean; message?: string; streaming?: boolean }> {
+export async function codexDictationAvailable(target: CodexDictationTarget, signal?: AbortSignal): Promise<{ available: boolean; message?: string }> {
   const response = await authFetch(codexDictationPath(target, '/available'), { signal })
   if (response.status === 404) return { available: false, message: 'Codex 听写尚未加载，请更新后端服务后重试' }
   if (!response.ok) throw new Error(await errMessage(response))

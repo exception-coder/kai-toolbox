@@ -438,7 +438,7 @@ flowchart LR
 
 ### Codex 普通听写与双向通话
 
-Vibe Coding 普通麦克风输入按引擎选择转写。Codex 由已授权会话的服务端 codexHome 决定账号，App Server 只提供认证读取，Sidecar 适配桌面客户端独立的官方听写流；不调用线程、轮次或 realtime API，不改变原会话任务/工具权限。业务咨询复用同一听写能力并按咨询策略解析账号，通过独立录音连接获取分段预览并在结束时进行整段转写。其他开发引擎及工作助理继续使用已有语音服务。浏览器将录音转换成有界 PCM，咨询在输入区显示阶段性文本，录音结束后回填原草稿，必须人工发送；切换对象释放媒体并阻止迟到结果回填。凭据不进入浏览器，音频不持久化，失败不自动换账号、改用 Whisper 或重放。桌面听写是内部协议，握手成功与真实音频验收、制品激活分别记录于[语音任务](../openspec/changes/add-code-native-voice/tasks.md)。
+Vibe Coding 普通麦克风输入按引擎选择转写。Codex 由已授权会话的服务端 codexHome 决定账号，App Server 只提供认证读取，Sidecar 适配桌面客户端独立的官方听写流；不调用线程、轮次或 realtime API，不改变原会话任务/工具权限。业务咨询复用同一听写能力并按咨询策略解析账号，网页在结束录音后通过单次请求提交整段音频。其他开发引擎及工作助理继续使用已有语音服务。浏览器将录音转换成有界 PCM，咨询等待整段转写成功后回填原草稿，必须人工发送；切换对象释放媒体并阻止迟到结果回填。凭据不进入浏览器，音频不持久化，失败不自动换账号、改用 Whisper 或重放。桌面听写是内部协议，握手成功与真实音频验收、制品激活分别记录于[语音任务](../openspec/changes/add-code-native-voice/tasks.md)。
 
 ```mermaid
 flowchart LR
@@ -446,7 +446,6 @@ flowchart LR
     PCM --> ACCESS["Java 会话访问校验 · 服务端账号选择"]
     ACCESS --> AUTH["Sidecar · App Server 认证读取"]
     AUTH --> DICTATION["官方独立听写流 · 不创建任务"]
-    DICTATION --> PREVIEW["咨询录音中显示分段文字"]
     DICTATION --> DRAFT["最终文本回填原草稿 · 人工发送"]
     CALL["双向通话"] --> REALTIME["原 thread/realtime 生命周期"]
 ```
@@ -944,7 +943,7 @@ flowchart LR
     Connections --> Scope
 ```
 
-咨询麦克风通过登录级 `/api/fore-consult/dictation/ws` 分段传送 PCM。Sidecar 复用 Codex 听写，录音时回传已识别片段，结束后转写完整录音。首问采用业务默认账号，追问先检查原会话访问权和咨询关联，再由当前咨询策略解析账号。音频仅在内存转发，识别文字只回填草稿。官方 Codex 实时语音经原 consult WebSocket、SessionVoiceService 及同一只读工具装配处理，不切换开发权限或数据库目标。音频连接的 callId、所有者、心跳与恢复沿用原协议，挂断仅关闭音频，媒体离开页面必须释放。实际账号语音能力与部署验收见[咨询语音任务](../openspec/changes/consult-voice/tasks.md)。
+咨询麦克风通过登录级 `/api/fore-consult/dictation` 一次提交完整 PCM，复用 Sidecar 的 Codex 听写。首问采用业务默认账号，追问先检查原会话访问权和咨询关联，再由当前咨询策略解析账号。音频仅在内存转发，识别文字只回填草稿。官方 Codex 实时语音经原 consult WebSocket、SessionVoiceService 及同一只读工具装配处理，不切换开发权限或数据库目标。音频连接的 callId、所有者、心跳与恢复沿用原协议，挂断仅关闭音频，媒体离开页面必须释放。实际账号语音能力与部署验收见[咨询语音任务](../openspec/changes/consult-voice/tasks.md)。
 
 业务咨询管理员配置是附件策略与数据库现状的聚合视图，不是第二份连接事实源。附件大小复用动态配置中心持久覆盖，全体用户共用；存储模块通过`SessionAttachmentPolicy`读取当前咨询上传上限，普通开发会话保持原限制。`read_consult_attachment`经会话签名和附件存储拥有方的`SessionAttachmentReader`读取已登记附件，每次校验动态读取上限与真实路径归属，不放宽`source_read`源码边界。文本沿用字符分页，不执行HTML脚本；XLSX使用POI SAX列出工作表，按表名与独立行游标有界读取，保留坐标、显示格式与原值，公式只返回表达式及保存缓存。解压规模、表格行列、返回量、时间和并发由解析器限制；任何拒绝均不能改走宿主终端绕过。旧XLS、Word/PDF仍需转存受支持格式，图片继续走既有视觉输入，模型容量不因此扩大。Excel受控导出支持每表5000数据行、全表100000单元格（含表头）、1000000字符；目录、下载鉴权与幂等不变。附件配置见[管理员配置任务](../openspec/changes/archive/2026-11-10-consult-admin-attachment-policy/tasks.md)，XLSX实现及待部署验收见[附件读取任务](../openspec/changes/archive/2026-11-10-consult-xlsx-attachment/tasks.md)。数据库地址编辑仍更新原资源ID，流程选择仍先保存候选再显式发布，业务咨询评测可选，旧咨询保留原选择快照。
 
@@ -981,7 +980,7 @@ flowchart LR
     CLAIM --> WRITE_DB["非生产库单条 DDL/DML<br/>更新原执行记录"]
     POLICY --> TARGET["已授权测试应用调用"]
     CONSULT["业务咨询<br/>只读 Agent"] --> DOC_TOOL["generate_consult_document<br/>结构化内容 + 服务端会话签名"]
-    CONSULT_UI["咨询语音输入"] --> CONSULT_DICTATION["分段预览与整段听写<br/>登录 · 业务账号 · 追问校验会话"]
+    CONSULT_UI["咨询语音输入"] --> CONSULT_DICTATION["整段听写<br/>登录 · 业务账号 · 追问校验会话"]
     CONSULT_DICTATION --> CONSULT_DRAFT["识别文字回填草稿<br/>用户确认发送"]
     CONSULT_LIVE["咨询实时语音"] --> CONSULT_CHANNEL["原consult WS / SessionVoiceService<br/>官方账号 · 原会话 · 同一只读装配"]
     CONSULT_CHANNEL --> CONSULT

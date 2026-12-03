@@ -94,12 +94,12 @@ it('edits and sends directly from the phone conversation row', () => {
   expect(send).toHaveBeenCalledOnce()
 })
 
-it('shows live dictation in the phone input and leaves the settled draft editable', () => {
+it('preserves the phone draft while recording and leaves the result editable', () => {
   const props = { inline: true, onChange: vi.fn(), attachments: [], onFiles: vi.fn(),
     onRemove: vi.fn(), onPaste: vi.fn(), onSend: vi.fn() }
-  const page = render(<MobileConsultComposer {...props} value={'原草稿\n临时识别'} dictating canSend={false} />)
+  const page = render(<MobileConsultComposer {...props} value="原草稿" dictating canSend={false} />)
   const input = screen.getByRole('textbox', { name: '咨询问题描述' })
-  expect(input).toHaveValue('原草稿\n临时识别')
+  expect(input).toHaveValue('原草稿')
   expect(input).toHaveAttribute('readonly')
   expect(screen.getByRole('button', { name: '发送咨询' })).toBeDisabled()
   page.rerender(<MobileConsultComposer {...props} value={'原草稿\n最终听写。'} canSend />)

@@ -10,8 +10,8 @@ export interface ConsultUpgradeNote {
 /** 业务人员可在「更多」中查看咨询的重要更新。保留历史，日期使用 YYYY-MM-DD。 */
 export const CONSULT_UPGRADE_NOTES: readonly ConsultUpgradeNote[] = [
   {
-    id: '2026-12-03-consult-live-dictation', date: '2026-12-03', title: '语音输入边录边看文字',
-    summary: '待部署验收。点麦克风后可看到分段识别的文字。结束录音后，整理结果自动填入草稿，可修改再发送。',
+    id: '2026-12-03-consult-live-dictation', date: '2026-12-03', title: '语音录完后统一转写',
+    summary: '点麦克风开始录音，再点「停止并转写」。整段识别成功后，文字会追加到草稿，可编辑后发送。',
   },
   {
     id: '2026-12-03-consult-paste-text', date: '2026-12-03', title: '粘贴长文可折叠为文本卡片',

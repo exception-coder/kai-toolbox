@@ -120,8 +120,6 @@ export function ConsultConversation({
   const registeredRef = useRef<Set<string>>(new Set())
   const sendingRef = useRef(false)
   const [dictating, setDictating] = useState(false)
-  const [voicePreview, setVoicePreview] = useState('')
-  const composerText = [text, voicePreview].filter(Boolean).join('\n')
   const dispatchAbortRef = useRef<AbortController | null>(null)
   const [dispatching, setDispatching] = useState(false)
   const pendingAccountDraft = useRef<{ message: string; attachments: Att[] } | null>(null)
@@ -672,13 +670,13 @@ export function ConsultConversation({
         </div>
 
         {/* 组合器 */}
-        {readOnly ? <div className="shrink-0 border-t border-slate-200 px-4 py-3 text-xs leading-5 text-slate-500">已归档 · 仅供阅读。如需继续讨论，请新建咨询。</div> : compactComposer ? <MobileConsultComposer inline={phoneLayout} inputRef={textRef} value={composerText} dictating={dictating} onChange={setText} attachments={atts}
+        {readOnly ? <div className="shrink-0 border-t border-slate-200 px-4 py-3 text-xs leading-5 text-slate-500">已归档 · 仅供阅读。如需继续讨论，请新建咨询。</div> : compactComposer ? <MobileConsultComposer inline={phoneLayout} inputRef={textRef} value={text} dictating={dictating} onChange={setText} attachments={atts}
           suggestion={suggestion} onAcceptSuggestion={acceptSuggestion} onDismissSuggestion={chat.dismissFollowUpPrediction}
           onFiles={handleFiles} onRemove={removeAtt} onPaste={onPaste} onSend={() => void send()} canSend={canSend}
           disabled={draftLocked} attachmentsDisabled={!sessionReady || atts.length + uploading >= MAX_ATT}
           busy={sendLocked} notice={attachmentError || (uploading ? '附件上传中…' : !sessionReady ? '连接恢复中，可先编辑追问' : sendLocked ? '正在回答，可先准备下一条问题' : null)}
           modelLabel={chat.currentModel ?? '当前咨询模型'}
-          voice={voiceVisible && <ConsultVoiceActions key={consultId} iconOnly={phoneLayout} chat={chat} disabled={!sessionReady || archiving || startupPending || dispatching || uploading > 0} draftPending={Boolean(text.trim() || atts.length)} onDictatingChange={setDictating} onPreview={setVoicePreview} onText={value => setText(previous => previous ? `${previous}\n${value}` : value)} />}
+          voice={voiceVisible && <ConsultVoiceActions key={consultId} iconOnly={phoneLayout} chat={chat} disabled={!sessionReady || archiving || startupPending || dispatching || uploading > 0} draftPending={Boolean(text.trim() || atts.length)} onDictatingChange={setDictating} onText={value => setText(previous => previous ? `${previous}\n${value}` : value)} />}
           interrupt={sessionReady && running ? <button type="button" aria-label="中断当前回答" onClick={interruptGeneration}><Square className="size-4" /></button> : undefined}
         /> : <div className="fc-desktop-composer shrink-0 border-t border-slate-200/80 p-3">
           <div className="rounded-2xl border border-slate-200 bg-white/65 p-2 shadow-[0_10px_28px_-24px_rgba(15,23,42,0.3)] transition-colors focus-within:border-sky-300 focus-within:bg-white/85 focus-within:shadow-[0_0_0_3px_rgba(56,189,248,0.1)]">
@@ -722,7 +720,7 @@ export function ConsultConversation({
                 onAcceptSuggestion={value => { acceptSuggestion(value); textRef.current?.focus() }}
                 onDismissSuggestion={chat.dismissFollowUpPrediction}
                 rows={1}
-                value={composerText}
+                value={text}
                 readOnly={dictating}
                 onValueChange={setText}
                 draftScope={consultId}
@@ -741,7 +739,7 @@ export function ConsultConversation({
               />
               <div className="fc-compose-actions flex min-w-0 max-w-full flex-wrap items-center gap-1">
                 {voiceVisible && <ConsultVoiceActions key={consultId} chat={chat} iconOnly
-                  onDictatingChange={setDictating} onPreview={setVoicePreview}
+                  onDictatingChange={setDictating}
                   disabled={!sessionReady || archiving || startupPending || dispatching || uploading > 0}
                   draftPending={Boolean(text.trim() || atts.length)}
                   onText={value => setText(previous => previous ? `${previous}\n${value}` : value)} />}
