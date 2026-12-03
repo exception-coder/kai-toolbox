@@ -28,6 +28,14 @@ class ConsultRuntimeRepositoryTest {
         repository.saveForkAnchor("s", "turn:assistant:1", "native-turn");
         assertThat(repository.messages("s", null, 10).items())
                 .extracting(ChatMessageView::forkAnchor).containsExactly(null, "native-turn");
+        repository.append("s", "later:user", "user", "后续问题", true);
+        repository.copyForkHistory("s", "branch", "native-turn");
+        assertThat(repository.imported("branch")).isTrue();
+        assertThat(repository.messages("branch", null, 10).items())
+                .extracting(ChatMessageView::text).containsExactly("前置说明", "正式回复");
+        assertThat(repository.messages("s", null, 10).items()).hasSize(3);
+        assertThatThrownBy(() -> repository.copyForkHistory("s", "missing", "unknown-turn"))
+                .isInstanceOf(IllegalStateException.class);
     }
 
     @Test

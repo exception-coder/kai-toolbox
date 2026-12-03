@@ -70,6 +70,19 @@ public class ConsultRuntimeRepository implements ConsultationHistoryReader {
                 """, anchor, session, key);
     }
 
+    public void copyForkHistory(String source, String target, String anchor) {
+        int copied = jdbc.update("""
+                INSERT INTO claude_consult_history(session_id, entry_key, kind, text, payload, created_at)
+                SELECT ?, entry_key, kind, text, payload, created_at FROM claude_consult_history
+                WHERE session_id = ? AND seq <= (
+                  SELECT max(seq) FROM claude_consult_history
+                  WHERE session_id = ? AND kind = 'assistant' AND json_extract(payload, '$.forkAnchor') = ?
+                ) ORDER BY seq
+                """, target, source, source, anchor);
+        if (copied == 0) throw new IllegalStateException("未找到对应的咨询回复");
+        imported(target, null);
+    }
+
     /** Recent journal evidence only. Ordinary tool output and assistant text never leave this query. */
     public List<BrowserEvent> browserEvents(String session, String segment) {
         return jdbc.query("""

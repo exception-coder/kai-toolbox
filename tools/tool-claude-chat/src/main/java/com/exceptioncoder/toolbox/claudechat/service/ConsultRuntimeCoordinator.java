@@ -58,8 +58,14 @@ public class ConsultRuntimeCoordinator {
                 .anyMatch(selection -> selection.codexHome().equalsIgnoreCase(codexHome));
     }
 
-    public boolean registerFork(String sourceRuntimeId, Long ownerId, String newRuntimeId, String codexHome) {
-        return policies.stream().anyMatch(policy -> policy.registerFork(sourceRuntimeId, ownerId, newRuntimeId, codexHome));
+    @org.springframework.transaction.annotation.Transactional
+    public void registerFork(String sourceRuntimeId, Long ownerId, String newRuntimeId, String codexHome,
+                             String nativeId, String forkAnchor) {
+        if (!policies.stream().anyMatch(policy -> policy.registerFork(sourceRuntimeId, ownerId, newRuntimeId, codexHome))) {
+            throw new IllegalStateException("源咨询不可用");
+        }
+        repository.copyForkHistory(sourceRuntimeId, newRuntimeId, forkAnchor);
+        repository.segment(UUID.randomUUID().toString(), newRuntimeId, codexHome, nativeId, 0);
     }
 
     public void confirm(ClaudeChatSession session, Plan expected) {

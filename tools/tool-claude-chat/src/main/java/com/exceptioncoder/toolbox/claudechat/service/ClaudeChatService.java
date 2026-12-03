@@ -3289,10 +3289,9 @@ public class ClaudeChatService {
         }
         if (isConsultReadonly(ctx)) {
             try {
-                if (source == null || consultRuntime == null
-                        || !consultRuntime.registerFork(ctx.sessionId, source.getUserId(), newId, ctx.codexHome)) {
-                    throw new IllegalStateException("源咨询不可用");
-                }
+                if (source == null || consultRuntime == null) throw new IllegalStateException("源咨询不可用");
+                consultRuntime.registerFork(ctx.sessionId, source.getUserId(), newId, ctx.codexHome,
+                        newSdk, node.path("forkAnchor").asText(null));
             } catch (RuntimeException error) {
                 repo.deleteById(newId);
                 log.warn("Consult fork registration failed source={} newSession={}", ctx.sessionId, newId, error);

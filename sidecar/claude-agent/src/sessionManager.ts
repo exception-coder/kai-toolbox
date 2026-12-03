@@ -1996,7 +1996,7 @@ export class SessionManager {
         })
         return
       }
-      this.emit(id, { type: 'forked', sdkSessionId: forkedSessionId, cwd: s.cwd, engine: s.engine })
+      this.emit(id, { type: 'forked', sdkSessionId: forkedSessionId, forkAnchor: upToMessageId, cwd: s.cwd, engine: s.engine })
     } catch (e) {
       this.emit(id, { type: 'error', code: 'FORK_FAILED', message: e instanceof Error ? e.message : String(e) })
     }
