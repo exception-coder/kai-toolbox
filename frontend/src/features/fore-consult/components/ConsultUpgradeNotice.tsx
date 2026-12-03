@@ -42,7 +42,7 @@ export function ConsultUpgradeNotice({ notices = CONSULT_UPGRADE_NOTES, userId, 
   if (!latest) return null
   return <>
     {showPaper && !isDismissed && (
-      <aside aria-label="近期升级纸签" className="fc-release-note group pointer-events-auto absolute right-5 top-[74px] z-[38] hidden w-[224px] text-[#343434] xl:block">
+      <aside aria-label="近期升级纸签" className="fc-release-note group pointer-events-auto text-[#343434]">
         <span className="fc-release-note__paper" aria-hidden="true" />
         <span className="fc-release-note__pin" aria-hidden="true" />
         <button type="button" onClick={showDetails} aria-label="查看近期升级详情" className="relative block w-full px-4 pb-4 pt-5 text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-stone-500">
@@ -77,7 +77,8 @@ export function ConsultUpgradeNotice({ notices = CONSULT_UPGRADE_NOTES, userId, 
           onCloseAutoFocus={event => {
             event.preventDefault()
             const target = returnFocus.current
-            ;(target?.isConnected ? target : fallbackFocusRef?.current)?.focus()
+            if (target?.isConnected) target.focus()
+            if (!target || document.activeElement !== target) fallbackFocusRef?.current?.focus()
             returnFocus.current = null
           }}
           onInteractOutside={event => event.preventDefault()}

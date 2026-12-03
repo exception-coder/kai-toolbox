@@ -42,6 +42,11 @@ The desktop workspace SHALL default to a focused conversation and remember the u
 - **AND** the user can open available evidence for that answer while retaining their place in the conversation
 - **AND** the composer starts at one line and grows with the draft
 
+#### Scenario: Resize the workspace and collapse recent conversations
+- **WHEN** the desktop workspace has space for the recent-session list and the user toggles it
+- **THEN** the same header button keeps focus, the expanded list adjoins the conversation, and the collapsed list gives its width back to the conversation
+- **AND** the full history remains independently available. The conversation, draft, and reading position remain mounted
+
 ### Requirement: Long text paste keeps the consultation draft compact
 The system SHALL reuse the shared composer for long clipboard text and Markdown in new consultations and follow-ups. Clipboard text beyond the question limit SHALL use the existing text attachment path.
 

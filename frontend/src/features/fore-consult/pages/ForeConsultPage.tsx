@@ -1602,15 +1602,12 @@ export function ForeConsultPage() {
         ''
       }`}
     >
-      {!compact && <ConsultDesktopHeader disabled={desktopActionDisabled} graphOpen={desktopGraphOpen} historyOpen={historyOpen || (!desktopGraphOpen && !timelineCollapsed)} toolsOpen={desktopToolsOpen}
+      {!compact && <ConsultDesktopHeader disabled={desktopActionDisabled} graphOpen={desktopGraphOpen} historyOpen={historyOpen} toolsOpen={desktopToolsOpen}
+        timelineOpen={!timelineCollapsed} onTimelineToggle={desktopGraphOpen ? undefined : () => setTimelineCollapsed(value => !value)}
         toolsRef={mobileToolsTrigger}
         onNew={() => openDesktopDraft()} onHistory={(event?: MouseEvent<HTMLButtonElement>) => {
           historyTrigger.current = event?.currentTarget ?? null
           setDesktopToolsOpen(false)
-          if (!desktopGraphOpen && window.innerWidth >= 1280) {
-            setTimelineCollapsed(value => !value)
-            return
-          }
           setHistoryOpen(open => !open)
         }}
         onGraph={() => { setDesktopToolsOpen(false); desktopLayout.changeLayout({ mode: desktopGraphOpen ? 'focus' : 'split' }) }}
@@ -1628,7 +1625,6 @@ export function ForeConsultPage() {
           copiedSessionId={copiedSessionId}
           onDateFilterChange={setHistoryDate}
           onUserFilterChange={setHistoryUser}
-          onToggleCollapsed={() => setTimelineCollapsed(value => !value)}
           onSelect={(s) => {
             if (s.devSessionId) {
               resumeConsult(s)

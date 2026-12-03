@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { Check, Clock, Copy, PanelLeftClose, PanelLeftOpen, Pencil, Trash2, X } from 'lucide-react'
+import { Check, Clock, Copy, Pencil, Trash2, X } from 'lucide-react'
 import type { ConsultSessionView } from '../api'
 
 interface ConsultTimelineRailProps {
@@ -12,7 +12,6 @@ interface ConsultTimelineRailProps {
   copiedSessionId: string | null
   onDateFilterChange: (value: string) => void
   onUserFilterChange: (value: string) => void
-  onToggleCollapsed: () => void
   onSelect: (session: ConsultSessionView) => void
   onCopyId: (sessionId: string) => void
   onRename: (session: ConsultSessionView) => void
@@ -62,7 +61,6 @@ export function ConsultTimelineRail({
   copiedSessionId,
   onDateFilterChange,
   onUserFilterChange,
-  onToggleCollapsed,
   onSelect,
   onCopyId,
   onRename,
@@ -85,26 +83,11 @@ export function ConsultTimelineRail({
     return [...map.entries()]
   }, [sessions])
 
-  if (collapsed) {
-    return (
-      <button
-        type="button"
-        onClick={onToggleCollapsed}
-        className="fc-timeline-reopen"
-        aria-label="展开历史会话时间线"
-        title="展开历史会话时间线"
-      >
-        <PanelLeftOpen className="size-4" />
-        <span>会话</span>
-      </button>
-    )
-  }
-
   const todayKey = dayKey(Date.now())
   const hasFilter = Boolean(dateFilter || userFilter.trim())
 
   return (
-    <nav className="fc-timeline-rail" aria-label="历史会话时间线">
+    <nav id="fc-consult-timeline" className="fc-timeline-rail" aria-label="最近会话" hidden={collapsed}>
       <div className="fc-timeline-header">
         <span className="fc-timeline-heading">
           <Clock className="size-3.5" aria-hidden="true" />
@@ -115,15 +98,6 @@ export function ConsultTimelineRail({
             </span>
           )}
         </span>
-        <button
-          type="button"
-          onClick={onToggleCollapsed}
-          className="fc-timeline-icon-btn"
-          aria-label="收起历史会话时间线"
-          title="收起侧栏"
-        >
-          <PanelLeftClose className="size-3.5" />
-        </button>
       </div>
 
       <form

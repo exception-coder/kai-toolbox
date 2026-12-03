@@ -1,5 +1,5 @@
-import { type ReactNode, type RefObject } from 'react'
-import { History, MessagesSquare, MoreHorizontal, Plus, Route } from 'lucide-react'
+import { type MouseEventHandler, type ReactNode, type RefObject } from 'react'
+import { History, MessagesSquare, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Plus, Route } from 'lucide-react'
 import './consult-desktop-workspace.css'
 
 export interface ConsultContinuationReference {
@@ -17,13 +17,19 @@ export function readContinuationReference(snapshot: string | null | undefined): 
   } catch { return null }
 }
 
-export function ConsultDesktopHeader({ disabled, graphOpen, historyOpen = false, toolsOpen, toolsRef, suggestionEntry, onNew, onHistory, onGraph, onTools }: {
+export function ConsultDesktopHeader({ disabled, graphOpen, historyOpen = false, timelineOpen, toolsOpen, toolsRef, suggestionEntry, onNew, onHistory, onTimelineToggle, onGraph, onTools }: {
   disabled: boolean; graphOpen: boolean; historyOpen?: boolean; toolsOpen: boolean; toolsRef?: RefObject<HTMLButtonElement | null>
+  timelineOpen?: boolean; onTimelineToggle?: () => void
   suggestionEntry?: ReactNode
-  onNew: () => void; onHistory: () => void; onGraph: () => void; onTools: () => void
+  onNew: () => void; onHistory: MouseEventHandler<HTMLButtonElement>; onGraph: () => void; onTools: () => void
 }) {
   return <header className="fc-desktop-header">
     <div className="fc-desktop-heading">
+      {onTimelineToggle && <button type="button" className="fc-timeline-toggle"
+        aria-label="最近会话侧栏" aria-expanded={timelineOpen} aria-controls="fc-consult-timeline"
+        title={timelineOpen ? '收起最近会话' : '展开最近会话'} onClick={onTimelineToggle}>
+        {timelineOpen ? <PanelLeftClose className="size-4" /> : <PanelLeftOpen className="size-4" />}
+      </button>}
       <span className="fc-desktop-brand-icon" aria-hidden="true"><MessagesSquare className="size-4" /></span>
       <div className="fc-desktop-brand-text">
         <h1>业务咨询</h1>

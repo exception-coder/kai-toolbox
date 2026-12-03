@@ -2,6 +2,9 @@
 .fc-desktop-workspace {
   --fc-header-height: 56px;
   --fc-gutter: 14px;
+  --fc-timeline-width: 254px;
+  --fc-note-width: 224px;
+  container: consult-workspace / inline-size;
   --fc-canvas-bg: color-mix(in oklab, var(--color-muted) 38%, var(--color-background));
   --fc-surface: var(--color-card);
   --fc-surface-subtle: color-mix(in oklab, var(--color-muted) 22%, var(--color-card));
@@ -172,85 +175,63 @@
   translate: none;
 }
 
-/* 专注模式：对话卡片优雅居中；宽屏下支持左侧历史时间线 + 右侧「近期升级」纸签三栏协同 */
+/* 对话占用可用空间，阅读宽度由卡片内的消息和输入区控制。 */
 .fc-desktop-workspace[data-desktop-view=focus] :is(.fc-desktop-conversation, .fc-desktop-archive, .fc-prompt-dock) {
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(calc(100% - 32px), 62rem);
+  inset-inline: var(--fc-gutter);
+  width: auto;
 }
 
-@media (min-width: 1280px) {
-  .fc-desktop-workspace[data-desktop-view=focus][data-rail-open=true] :is(.fc-desktop-conversation, .fc-desktop-archive, .fc-prompt-dock) {
-    left: 282px;
-    right: 16px;
-    transform: none;
-    width: auto;
-    max-width: 64rem;
-  }
-}
-
-@media (min-width: 1440px) {
-  .fc-desktop-workspace[data-desktop-view=focus]:not([data-rail-open=true]) :is(.fc-desktop-conversation, .fc-desktop-archive, .fc-prompt-dock) {
-    left: calc(50% - 88px);
-    width: min(calc(100% - 280px), 64rem);
-  }
-  .fc-desktop-workspace[data-desktop-view=focus][data-rail-open=true] :is(.fc-desktop-conversation, .fc-desktop-archive, .fc-prompt-dock) {
-    left: 282px;
-    right: 256px;
-    transform: none;
-    width: auto;
-    max-width: none;
-  }
-}
-
-/* 桌面左侧历史会话时间线侧栏 */
-.fc-timeline-rail {
+.fc-desktop-header .fc-timeline-toggle,
+.fc-timeline-rail,
+.fc-desktop-workspace > .fc-release-note {
   display: none;
 }
 
-.fc-timeline-reopen {
-  display: none;
-}
+@container consult-workspace (min-width: 1120px) {
+  .fc-desktop-header .fc-timeline-toggle {
+    display: inline-flex;
+    width: 36px;
+    padding: 0;
+    color: var(--color-muted-foreground);
+  }
 
-@media (min-width: 1280px) {
+  .fc-desktop-header .fc-timeline-toggle:hover {
+    color: var(--color-foreground);
+    background: var(--fc-surface-subtle);
+  }
+
   .fc-timeline-rail {
     position: absolute;
-    inset: calc(var(--fc-header-height) + var(--fc-gutter)) auto var(--fc-gutter) var(--fc-gutter);
+    inset: calc(var(--fc-header-height) + var(--fc-gutter)) auto var(--fc-gutter) 0;
     z-index: 36;
-    width: 254px;
+    width: var(--fc-timeline-width);
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    border: 1px solid color-mix(in oklab, var(--color-border) 84%, transparent);
-    border-radius: 16px;
-    background: var(--fc-surface);
-    box-shadow: var(--fc-surface-shadow);
+    border-block: 1px solid color-mix(in oklab, var(--color-border) 84%, transparent);
+    background: var(--fc-surface-subtle);
   }
 
-  .fc-timeline-reopen {
+  .fc-desktop-workspace[data-desktop-view=focus][data-rail-open=true] :is(.fc-desktop-conversation, .fc-desktop-archive, .fc-prompt-dock) {
+    inset-inline-start: var(--fc-timeline-width);
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
+  }
+}
+
+/* 使用工作区自身的宽度，让升级纸签和正文共享同一个布局分界。 */
+@container consult-workspace (min-width: 1440px) {
+  .fc-desktop-workspace[data-desktop-view=focus]:has(> .fc-release-note) :is(.fc-desktop-conversation, .fc-desktop-archive, .fc-prompt-dock) {
+    inset-inline-end: calc(var(--fc-note-width) + 2 * var(--fc-gutter));
+  }
+
+  .fc-desktop-workspace > .fc-release-note {
     position: absolute;
-    left: var(--fc-gutter);
-    top: calc(var(--fc-header-height) + var(--fc-gutter));
-    z-index: 36;
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    height: 34px;
-    padding: 0 11px;
-    border-radius: 10px;
-    border: 1px solid color-mix(in oklab, var(--color-border) 86%, transparent);
-    background: var(--fc-surface);
-    color: var(--color-muted-foreground);
-    font-size: 12px;
-    font-weight: 500;
-    box-shadow: var(--fc-surface-shadow);
-    transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease;
-  }
-
-  .fc-timeline-reopen:hover {
-    color: var(--color-primary);
-    border-color: color-mix(in oklab, var(--color-primary) 35%, var(--color-border));
-    background: color-mix(in oklab, var(--color-primary) 6%, var(--fc-surface));
+    inset-block-start: calc(var(--fc-header-height) + var(--fc-gutter));
+    inset-inline-end: var(--fc-gutter);
+    z-index: 38;
+    display: block;
+    width: var(--fc-note-width);
   }
 }
 
@@ -281,22 +262,6 @@
   font-weight: 600;
   background: color-mix(in oklab, var(--color-muted) 75%, transparent);
   color: var(--color-muted-foreground);
-}
-
-.fc-timeline-icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 7px;
-  color: var(--color-muted-foreground);
-  transition: background-color 120ms ease, color 120ms ease;
-}
-
-.fc-timeline-icon-btn:hover {
-  background: color-mix(in oklab, var(--color-muted) 75%, transparent);
-  color: var(--color-foreground);
 }
 
 .fc-timeline-filters {
