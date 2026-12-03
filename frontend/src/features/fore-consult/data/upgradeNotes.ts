@@ -10,6 +10,10 @@ export interface ConsultUpgradeNote {
 /** 业务人员可在「更多」中查看咨询的重要更新。保留历史，日期使用 YYYY-MM-DD。 */
 export const CONSULT_UPGRADE_NOTES: readonly ConsultUpgradeNote[] = [
   {
+    id: '2026-12-03-consult-read-answer', date: '2026-12-03', title: '咨询答复可以朗读',
+    summary: '待部署和设备验收。浏览器支持朗读时，在已完成的回复下点「朗读」，再点「停止朗读」即可结束。',
+  },
+  {
     id: '2026-12-03-consult-live-dictation', date: '2026-12-03', title: '语音录完后统一转写',
     summary: '点麦克风开始录音，再点「停止并转写」。整段识别成功后，文字会追加到草稿，可编辑后发送。',
   },

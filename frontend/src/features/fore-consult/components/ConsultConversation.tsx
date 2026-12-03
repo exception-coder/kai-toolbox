@@ -229,6 +229,48 @@ export function ConsultConversation({
     : { ...runtime.state, phase: responseRecovery.phase, waiting: responseRecovery.phase === 'checking' }
   const displayingActiveTurn = !readOnly && conversationState.phase === 'running'
   const displayedItems = useMemo(() => consultAnswerItems(items, displayingActiveTurn), [items, displayingActiveTurn])
+  const speech = typeof SpeechSynthesisUtterance === 'function' ? window.speechSynthesis : undefined
+  const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null)
+  const [readingId, setReadingId] = useState<string | null>(null)
+  const [readErrorId, setReadErrorId] = useState<string | null>(null)
+  useEffect(() => {
+    setReadingId(null)
+    setReadErrorId(null)
+    return () => {
+      if (!utteranceRef.current) return
+      utteranceRef.current = null
+      speech?.cancel()
+    }
+  }, [consultId, speech])
+  function readPublishedAnswer(id: string, body: string) {
+    if (!speech) return
+    setReadErrorId(null)
+    if (utteranceRef.current) {
+      utteranceRef.current = null
+      speech.cancel()
+    }
+    if (readingId === id) {
+      setReadingId(null)
+      return
+    }
+    const utterance = new SpeechSynthesisUtterance(body)
+    utterance.lang = 'zh-CN'
+    utteranceRef.current = utterance
+    function finish(failed: boolean) {
+      if (utteranceRef.current !== utterance) return
+      utteranceRef.current = null
+      setReadingId(null)
+      if (failed) setReadErrorId(id)
+    }
+    utterance.onend = () => finish(false)
+    utterance.onerror = () => finish(true)
+    setReadingId(id)
+    try {
+      speech.speak(utterance)
+    } catch {
+      finish(true)
+    }
+  }
   const sendLocked = !sessionReady
     || conversationState.phase === 'dispatching'
     || conversationState.phase === 'running'
@@ -609,6 +651,9 @@ export function ConsultConversation({
                         copied={copiedMessageId === it.id}
                         onQuote={readOnly ? undefined : () => quoteMessage(quotable)}
                         onCopy={() => void copyMessage(it.id, quotable)}
+                        onRead={speech && showRating && it.kind === 'assistant'
+                          ? () => readPublishedAnswer(it.id, quotable) : undefined}
+                        reading={readingId === it.id}
                       />
                       {showRating && it.kind === 'assistant' && it.forkAnchor && !readOnly && chat.currentEngine === 'codex' && (
                         <button type="button" className="min-h-9 rounded px-2 text-xs text-muted-foreground hover:text-foreground focus-visible:outline focus-visible:outline-2"
@@ -628,6 +673,7 @@ export function ConsultConversation({
                       </>}
                     </div>
                   )}
+                  {readErrorId === it.id && <p role="status" className="text-xs text-muted-foreground">暂时无法朗读，可以重试或直接阅读这条回复。</p>}
                   {bugTurns.has(it.id) && (
                     <div className="flex items-center gap-1.5 pl-1 text-[11px] text-amber-700">
                       <Bug className="size-3" /> 已识别为缺陷并自动登记到 Bug 库

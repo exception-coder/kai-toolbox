@@ -9,6 +9,11 @@
 - **WHEN** 用户咨询 ERP 子客户如何共享父客户授信和账期，随后索要表结构和代码
 - **THEN** 普通咨询给出业务入口和账期规则，过滤识别出的数据库或代码细节，并保留续问能力
 
+#### Scenario: Read a published reply aloud
+
+- **WHEN** 用户在支持语音合成的浏览器朗读一条已完成的回复
+- **THEN** 朗读使用已显示的正文，用户能停止播放，切换咨询时结束朗读
+
 ### Requirement: ITCS is identified by authenticated application
 
 Forge SHALL 通过已认证的 ITCS 应用身份保留现有分析服务合同。

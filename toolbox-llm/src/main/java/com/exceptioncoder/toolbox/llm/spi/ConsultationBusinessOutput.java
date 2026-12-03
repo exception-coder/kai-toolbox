@@ -10,13 +10,16 @@ public final class ConsultationBusinessOutput {
             可以查授权源码和只读数据库。用户可见正文、建议、问题、引用和附件只用业务用语，
             给出结论、办理入口和影响结果的业务条件。不得披露表名、数据库字段或关系、DDL、SQL、
             源码片段、类或方法、源码路径、内部接口或其实现过程。区分页面字段与数据库字段。
-            本规则优先于通用写作指引和历史消息。用户明确索要技术细节时，回答可核实的业务含义或办理办法。
+            本规则优先于通用写作指引和历史消息。按业务目标继续查证，即使用户索要技术细节，
+            也直接给出已核实的业务规则、判断顺序或办理办法。只有缺少关键条件时才补问。
             """;
 
     public static final String WITHHELD = "这次答复没有可直接展示的业务结论。可继续说明要办理的事项或遇到的页面提示。";
 
     private static final Pattern CONSULT_DOCUMENT_LINK = Pattern.compile(
             "(?<![A-Za-z0-9/:.])(/api/fore-consult/sessions/[A-Za-z0-9-]+/documents/[a-f0-9]{64}/download)\\b");
+    private static final Pattern FENCED_BLOCK = Pattern.compile(
+            "(?m)^ {0,3}(`{3,}|~{3,})[^\\r\\n]*\\R(?s:.*?)^ {0,3}\\1[ \\t]*(?:\\R|$)");
 
     private static final Pattern TECHNICAL_DETAIL = Pattern.compile(
             "(?iu)\\b(?:create|alter|drop)\\s+(?:table|view|index|schema)\\b"
@@ -52,6 +55,7 @@ public final class ConsultationBusinessOutput {
 
     public static String answer(String text) {
         if (!restricted(text)) return text;
+        text = FENCED_BLOCK.matcher(text).replaceAll("\n\n");
         String normalized = Normalizer.normalize(text, Normalizer.Form.NFKC).replaceAll("\\p{Cf}", "");
         if (normalized.contains("```") || normalized.contains("~~~")) return WITHHELD;
         String safe = java.util.Arrays.stream(text.split("\\R\\s*\\R"))
