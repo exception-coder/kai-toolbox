@@ -5,7 +5,7 @@ import { ForeConsultPage } from './ForeConsultPage'
 import type { ConsultSessionView } from '../api'
 
 const calls = vi.hoisted(() => ({
-  history: vi.fn(), own: vi.fn(), runtime: vi.fn(), switchTo: vi.fn(), start: vi.fn(), continuation: vi.fn(), archive: vi.fn(), detail: vi.fn(),
+  history: vi.fn(), own: vi.fn(), runtime: vi.fn(), switchTo: vi.fn(), start: vi.fn(), continuation: vi.fn(), archive: vi.fn(), detail: vi.fn(), forked: undefined as ((sessionId: string) => void) | undefined,
 }))
 const viewport = vi.hoisted(() => ({ phone: false, userId: undefined as number | undefined }))
 vi.mock('../consultContinuation', () => ({ requestConsultContinuation: calls.continuation }))
@@ -15,7 +15,10 @@ vi.mock('@/components/ui/confirm-dialog', () => ({ useConfirm: () => vi.fn() }))
 vi.mock('@/components/ui/prompt-dialog', () => ({ usePrompt: () => vi.fn() }))
 vi.mock('@/features/claude-chat/public-api', async importOriginal => ({
   ...await importOriginal<typeof import('@/features/claude-chat/public-api')>(),
-  useClaudeChatSocket: () => ({ items: [], sessionId: null, switchTo: calls.switchTo }),
+  useClaudeChatSocket: (options: { onForked?: (sessionId: string) => void }) => {
+    calls.forked = options.onForked
+    return { items: [], sessionId: null, switchTo: calls.switchTo }
+  },
   listSessions: calls.runtime, fetchCodexModels: async () => [], CodexSessionOptions: () => null,
   renameSession: vi.fn(async () => {}),
 }))
@@ -412,7 +415,7 @@ it('keeps the conversation mounted while switching and remembers the selected de
   expect(screen.queryByRole('region', { name: '业务系统关系图' })).not.toBeInTheDocument()
 })
 
-it('replaces the previous-day reminder instead of accumulating siblings during repeated history switches', async () => {
+it('keeps one conversation and no cross-day actions during repeated history switches', async () => {
   const rows = [pending, ...['second', 'third'].map(id => ({ ...pending, sessionId: id,
     devSessionId: `${id}-runtime`, questionTitle: `${id}咨询` }))]
   calls.history.mockResolvedValue(rows)
@@ -421,16 +424,28 @@ it('replaces the previous-day reminder instead of accumulating siblings during r
   try {
     mount()
     await screen.findByText('原咨询对话')
-    expect(screen.getAllByRole('complementary', { name: '跨天咨询提醒' })).toHaveLength(1)
+    expect(screen.queryByRole('complementary', { name: '跨天咨询提醒' })).not.toBeInTheDocument()
     for (const row of [rows[1], rows[2], rows[0], rows[1], rows[2], rows[0]]) {
       fireEvent.click(screen.getByRole('button', { name: '历史咨询' }))
       fireEvent.click(await screen.findByRole('button', { name: row.questionTitle! }))
       await waitFor(() => expect(calls.switchTo).toHaveBeenLastCalledWith(row.devSessionId, false))
-      expect(screen.getAllByRole('complementary', { name: '跨天咨询提醒' })).toHaveLength(1)
+      expect(screen.queryByRole('complementary', { name: '跨天咨询提醒' })).not.toBeInTheDocument()
       expect(screen.getAllByText('原咨询对话')).toHaveLength(1)
     }
     expect(errors.mock.calls.some(args => args.some(value => String(value).includes('same key')))).toBe(false)
   } finally { errors.mockRestore() }
+})
+
+it('opens the registered fork without archiving or sending a question', async () => {
+  calls.history.mockResolvedValue([pending])
+  calls.detail.mockResolvedValue({ ...pending, sessionId: 'fork', devSessionId: 'fork', questionTitle: '分支咨询' })
+  mount()
+  await screen.findByText('原咨询对话')
+  act(() => calls.forked?.('fork'))
+  await waitFor(() => expect(calls.switchTo).toHaveBeenLastCalledWith('fork', false))
+  expect(calls.detail).toHaveBeenCalledWith('fork')
+  expect(calls.start).not.toHaveBeenCalled()
+  expect(calls.archive).not.toHaveBeenCalled()
 })
 
 it('omits deprecated archive action in the phone consultation menu', async () => {

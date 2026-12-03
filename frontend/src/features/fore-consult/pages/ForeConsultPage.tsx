@@ -80,7 +80,7 @@ import { Sheet, SheetContent, SheetTitle, SheetDescription } from '@/components/
 import { BugDrawer } from '../components/BugDrawer'
 import { ConsultHistoryDetail } from '../components/ConsultHistoryDetail'
 import { ConsultWorkspaceSplit, useConsultDesktopLayout } from '../components/ConsultWorkspaceSplit'
-import { ConsultDesktopHeader, ConsultDayReminder, readContinuationReference } from '../components/ConsultDesktopWorkspace'
+import { ConsultDesktopHeader, readContinuationReference } from '../components/ConsultDesktopWorkspace'
 import { ConsultTimelineRail } from '../components/ConsultTimelineRail'
 import { requestConsultContinuation } from '../consultContinuation'
 import { EvidenceRouteManager } from '../components/EvidenceRouteManager'
@@ -94,6 +94,7 @@ import {
   listConsults,
   listCodexHomes,
   getBusinessConsultModelPolicy,
+  getConsult,
   saveBusinessConsultModelPolicy,
   getTopology,
   listBugs,
@@ -491,7 +492,8 @@ export function ForeConsultPage() {
   const mobileToolsTrigger = useRef<HTMLButtonElement>(null)
   const [upgradeNotesOpen, setUpgradeNotesOpen] = useState(false)
   const isAdmin = !!user?.roles?.includes('ADMIN')
-  const chat = useClaudeChatSocket({ channel: 'consult' })
+  const onConsultForked = useRef<(sessionId: string) => void>(() => {})
+  const chat = useClaudeChatSocket({ channel: 'consult', onForked: sessionId => onConsultForked.current(sessionId) })
 
   const [system, setSystem] = useState('')
   const [hasSourcePreference, setHasSourcePreference] = useState(false)
@@ -1230,6 +1232,14 @@ export function ForeConsultPage() {
     setConversationOpen(true)
     setPanelOpen(false)
   }, [chat.sessionId, chat.switchTo, devSessionsQuery.data, displayName, setActiveDevSessionBinding])
+
+  const [forkOpenError, setForkOpenError] = useState(false)
+  onConsultForked.current = sessionId => {
+    setForkOpenError(false)
+    void historyQuery.refetch()
+    void ownRecentQuery.refetch()
+    void getConsult(sessionId).then(resumeConsult, () => setForkOpenError(true))
+  }
 
   // 咨询历史决定是否恢复原会话；运行列表只提供提示，最终发送权限由原会话ready和实时状态校正。
   useEffect(() => {
@@ -2161,10 +2171,9 @@ export function ForeConsultPage() {
       {/* 独立业务咨询会话面板（不用 Vibe Coding 悬浮窗，复用同一 WS 同步渲染） */}
       {(conversationOpen || compact) && activeConsultId && (
         <div id={compact && !newConsultDraftOpen && !viewSession ? 'fc-consult-view' : undefined} role={compact ? 'tabpanel' : undefined} aria-labelledby={compact ? 'fc-consult-tab' : undefined} className={compact ? 'fc-mobile-consult-view' : 'fc-desktop-conversation'} hidden={newConsultDraftOpen || Boolean(viewSession) || (phone && mobileView !== 'consult')}>
-        {!compact && currentConsult && <ConsultDayReminder key={`day-reminder:${currentConsult.sessionId}`} session={currentConsult} disabled={desktopActionDisabled}
-          onNew={() => openDesktopDraft()} onExtend={() => openDesktopDraft(currentConsult)} />}
         {!compact && sourceReference && <aside className="fc-desktop-notice"><span>延续自：{sourceReference.sourceTitle} · 已带入 {sourceReference.excerptTurnCount} 轮以内的摘录</span>
           <button type="button" onClick={() => setViewSession({ id: sourceReference.sourceSessionId, title: sourceReference.sourceTitle, reference: true })}>查看旧咨询</button></aside>}
+        {forkOpenError && <p role="alert" className="px-4 text-sm">分叉已创建，暂时无法打开。请从历史咨询打开新分支。</p>}
         <ConsultConversation
           key={`conversation:${activeConsultId}`}
           draftCache={conversationDrafts.current}
@@ -2301,8 +2310,6 @@ export function ForeConsultPage() {
       {/* 历史咨询详情（只读查看归档问答） */}
       {viewSession && (
         <div id={compact ? 'fc-consult-view' : undefined} role={compact ? 'tabpanel' : undefined} aria-labelledby={compact ? 'fc-consult-tab' : undefined} className={compact ? 'fc-mobile-consult-view' : 'fc-desktop-archive'} hidden={phone && mobileView !== 'consult'}>
-          {!compact && currentConsult && <ConsultDayReminder key={`day-reminder:${currentConsult.sessionId}`} session={currentConsult} disabled={desktopActionDisabled}
-            onNew={() => openDesktopDraft()} onExtend={() => openDesktopDraft(currentConsult)} />}
           <ConsultHistoryDetail key={`history:${viewSession.id}`} embedded sessionId={viewSession.id} title={viewSession.title} onResume={viewSession.reference ? undefined : resumeConsult} onClose={() => { if (viewSession.reference) returnToDesktopConsult(); else { setViewSession(null); setHistoryOpen(true) } }} />
         </div>
       )}

@@ -608,6 +608,12 @@ export function ConsultConversation({
                         onQuote={readOnly ? undefined : () => quoteMessage(quotable)}
                         onCopy={() => void copyMessage(it.id, quotable)}
                       />
+                      {showRating && it.kind === 'assistant' && it.forkAnchor && !readOnly && chat.currentEngine === 'codex' && (
+                        <button type="button" className="min-h-9 rounded px-2 text-xs text-muted-foreground hover:text-foreground focus-visible:outline focus-visible:outline-2"
+                          disabled={running || chat.state !== 'ready'} onClick={() => chat.forkSession(it.forkAnchor!)}>
+                          从此处分叉
+                        </button>
+                      )}
                       {showRating && <>
                         {turnAudits.get(it.id) && <ConsultAuditRow audit={turnAudits.get(it.id)!} />}
                         {!readOnly && (phoneLayout ? (

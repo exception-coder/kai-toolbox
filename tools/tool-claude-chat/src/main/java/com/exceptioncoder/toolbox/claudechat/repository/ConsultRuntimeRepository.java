@@ -62,6 +62,14 @@ public class ConsultRuntimeRepository implements ConsultationHistoryReader {
                 """, session, key, kind, text == null ? "" : text, System.currentTimeMillis(), replace);
     }
 
+    public void saveForkAnchor(String session, String key, String anchor) {
+        jdbc.update("""
+                UPDATE claude_consult_history SET payload = json_object(
+                    'id', 'consult:' || seq, 'kind', 'assistant', 'text', text, 'forkAnchor', ?, 'ts', created_at)
+                WHERE session_id = ? AND entry_key = ? AND kind = 'assistant'
+                """, anchor, session, key);
+    }
+
     /** Recent journal evidence only. Ordinary tool output and assistant text never leave this query. */
     public List<BrowserEvent> browserEvents(String session, String segment) {
         return jdbc.query("""

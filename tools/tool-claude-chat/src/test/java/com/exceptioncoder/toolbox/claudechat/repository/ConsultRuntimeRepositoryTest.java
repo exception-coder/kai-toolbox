@@ -22,6 +22,15 @@ class ConsultRuntimeRepositoryTest {
     }
 
     @Test
+    void preservesNativeForkAnchorOnTheSelectedAnswer() {
+        repository.append("s", "turn:assistant:0", "assistant", "前置说明", true);
+        repository.append("s", "turn:assistant:1", "assistant", "正式回复", true);
+        repository.saveForkAnchor("s", "turn:assistant:1", "native-turn");
+        assertThat(repository.messages("s", null, 10).items())
+                .extracting(ChatMessageView::forkAnchor).containsExactly(null, "native-turn");
+    }
+
+    @Test
     void restoresImagesOnTheirOwnQuestionsEvenWhenReferencesAreOnAnotherPage() {
         repository.append("other", "t:user", "user", "other", true);
         repository.append("other", "t:attachments", "reference", "[{\"name\":\"private.png\",\"path\":\"private\"}]", true);

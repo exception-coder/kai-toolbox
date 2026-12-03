@@ -38,6 +38,21 @@ function setup() {
   return { chat, props }
 }
 
+it('forks the selected completed Codex reply by native turn anchor', () => {
+  const { chat, props } = setup()
+  mocks.phase = 'idle'
+  chat.running = false
+  chat.forkSession = vi.fn()
+  chat.items = [
+    { kind: 'assistant', id: 'answer', text: '可以查看调拨单。', forkAnchor: 'native-turn' },
+  ]
+  const view = render(<ConsultConversation {...props} />)
+  fireEvent.click(screen.getByRole('button', { name: '从此处分叉' }))
+  expect(chat.forkSession).toHaveBeenCalledWith('native-turn')
+  view.rerender(<ConsultConversation {...props} readOnly />)
+  expect(screen.queryByRole('button', { name: '从此处分叉' })).not.toBeInTheDocument()
+})
+
 it('opens the authorized original image in a restored consultation', () => {
   const { chat, props } = setup()
   const url = '/api/claude-chat/attachments/file?path=one.png'

@@ -295,7 +295,7 @@ export interface UseClaudeChatSocket {
 
 export type ClaudeChatChannel = 'admin' | 'consult' | 'prd-dev' | 'review' | 'collaboration'
 
-export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeChatChannel; prdSessionId?: string | null; reviewToken?: string | null; collaborationSessionId?: string | null; autoConnect?: boolean }): UseClaudeChatSocket {
+export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeChatChannel; prdSessionId?: string | null; reviewToken?: string | null; collaborationSessionId?: string | null; autoConnect?: boolean; onForked?: (sessionId: string) => void }): UseClaudeChatSocket {
   // demo（受约束免登录演示）：连 /api/claude-chat/demo/ws，不带 token、不自动 attach 重连。
   const demo = opts?.demo ?? false
   const channel = opts?.channel ?? 'admin'
@@ -309,6 +309,8 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
   const reviewOnlyRef = useRef(channel === 'review')
   const [sessionId, setSessionId] = useState<string | null>(null)
   const [items, setItems] = useState<ChatItem[]>([])
+  const onForkedRef = useRef(opts?.onForked)
+  onForkedRef.current = opts?.onForked
   const [followUpPrediction, setFollowUpPrediction] = useState<FollowUpPrediction | null>(null)
   const predictionAnchorRef = useRef<string | null>(null)
   const [pending, setPending] = useState<PendingRequest | null>(null)
@@ -931,6 +933,10 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
         })
         break
       case 'forked':
+        if (onForkedRef.current) {
+          onForkedRef.current(msg.sessionId)
+          break
+        }
         // 分叉完成：切到新会话续跑（旧会话保留）
         switchToRef.current(msg.sessionId)
         // 「清理异常并继续」：分叉后待新会话 ready 时自动补发出错前的用户文本（复用 pendingResend 机制）。

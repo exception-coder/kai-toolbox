@@ -14,20 +14,17 @@ The system SHALL preserve the original consultation and its follow-up draft whil
 - **WHEN** a user opens a new draft and returns to the current consultation
 - **THEN** no original consultation is archived or cancelled and its draft is retained
 
-### Requirement: Previous-day sessions offer nonblocking continuation
-The system SHALL use Asia/Shanghai calendar dates to recommend new sessions for previous-day consultations, allowing the user to continue unchanged or create a new session with a source reference.
+### Requirement: Reply actions offer native consultation forks
+The system SHALL keep the current consultation available across calendar days, with the existing new-consultation action for an empty draft. An owned, writable Codex consultation with a completed reply and a native turn anchor SHALL provide a fork action on that reply.
 
-#### Scenario: Continuation starts with bounded context
-- **WHEN** the owner explicitly sends a new question using continuation
-- **THEN** the service creates a separate consultation with at most six bounded visible question-answer excerpts, a durable source reference, and freshly selected workflow permissions
+#### Scenario: Fork an answer into a separate consultation
+- **WHEN** the owner chooses 从此处分叉 for a completed anchored reply
+- **THEN** the engine forks the native history through the selected turn, the platform registers a separate consultation with the applicable business scope, and the UI opens it after registration
+- **AND** the source consultation remains available with its original history and draft.
 
-#### Scenario: Retry does not duplicate the new session
-- **WHEN** the same source and request fingerprint are retried with the same target UUID
-- **THEN** the existing new consultation is returned and its workflow or runtime binding is not replaced
-
-#### Scenario: Source is unavailable or belongs to another user
-- **WHEN** a user attempts continuation without accessible owned source content
-- **THEN** the service rejects the request without creating a new consultation and the UI preserves the draft for recovery
+#### Scenario: Source thread is unavailable
+- **WHEN** the reply has no native anchor, the consultation is read-only, or a native fork cannot be completed
+- **THEN** the UI does not offer an unavailable action or keeps the original consultation open with error feedback.
 
 ### Requirement: Conversation-first desktop views
 The desktop workspace SHALL default to a focused conversation and remember the user's subsequent choice of focus, split, or graph exploration. The conversation and its editable draft SHALL stay mounted across layout changes. Graph exploration SHALL retain a compact conversation pane.

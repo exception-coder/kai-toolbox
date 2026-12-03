@@ -10,6 +10,9 @@ public interface ConsultationRuntimePolicy {
     /** Saved history is readable independently of archive state and AI login. */
     default Optional<String> savedHistory(String runtimeSessionId, Long ownerId) { return Optional.empty(); }
 
+    /** Registers the chat engine’s successful native fork as a new consultation. */
+    default boolean registerFork(String sourceRuntimeId, Long ownerId, String newRuntimeId, String codexHome) { return false; }
+
     record Selection(String consultationId, String codexHome, String model, long version,
                      String businessContext) { }
 }

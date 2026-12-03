@@ -2096,10 +2096,27 @@ public class ClaudeChatService {
             return;
         }
         if (ctx.status == SessionStatus.RUNNING) {
-            events.sendError(ws, 0, "FORK_BUSY", "当前回复尚未结束，请先等待完成或中断后再分叉");
+            events.sendError(ws, 0, "FORK_BUSY", "当前回复尚未结束，请先等待完成或中断后再分叉", false);
             return;
         }
         if (!ensureSessionResumable(ctx)) return;
+        if (isConsultReadonly(ctx)) {
+            var source = repo.findById(ctx.sessionId).orElse(null);
+            Long owner = sessionAccessPolicy.ownerId(ws);
+            if (source == null || owner == null || !owner.equals(source.getUserId()) || !"codex".equals(ctx.engine)) {
+                events.sendError(ws, 0, "FORK_UNSUPPORTED", "仅咨询发起人可以从 Codex 回复分叉", false);
+                return;
+            }
+            try {
+                if (consultRuntime == null || !consultRuntime.canFork(ctx.sessionId, owner, ctx.codexHome)) {
+                    events.sendError(ws, 0, "FORK_ACCOUNT_CHANGED", "请先用当前咨询账号继续对话，再从新的回复分叉", false);
+                    return;
+                }
+            } catch (RuntimeException error) {
+                events.sendError(ws, 0, "FORK_FAILED", "当前咨询无法分叉，请刷新后重试", false);
+                return;
+            }
+        }
         sidecar.forkSession(ctx.sessionId, msg.upToMessageId());
         log.info("[claude-chat] 会话 {} 请求分叉 engine={} upTo={}",
                 ctx.sessionId, ctx.engine, blankToNull(msg.upToMessageId()));
@@ -2341,6 +2358,9 @@ public class ClaudeChatService {
                 if ("codex".equals(ctx.engine) || "claude".equals(ctx.engine)) {
                     ctx.predictionSourceTurnId = anchor;
                     ctx.latestPrediction = null;
+                }
+                if (!anchor.isBlank() && eventTurnId != null && ctx.consultAccountPlan != null) {
+                    consultRuntime.saveForkAnchor(sessionId, eventTurnId, ctx.consultAssistantBlock, anchor);
                 }
                 events.sendToBrowser(ctx, seq -> new ServerMessage.ForkAnchor(seq, anchor));
             }
@@ -3266,6 +3286,19 @@ public class ClaudeChatService {
                 writeEngineSessions(Map.of(forkEngine, newSdk)));
         if (source != null && source.getGroupName() != null) {
             repo.updateGroup(newId, source.getGroupName(), source.getSubgroupName());
+        }
+        if (isConsultReadonly(ctx)) {
+            try {
+                if (source == null || consultRuntime == null
+                        || !consultRuntime.registerFork(ctx.sessionId, source.getUserId(), newId, ctx.codexHome)) {
+                    throw new IllegalStateException("源咨询不可用");
+                }
+            } catch (RuntimeException error) {
+                repo.deleteById(newId);
+                log.warn("Consult fork registration failed source={} newSession={}", ctx.sessionId, newId, error);
+                events.sendToBrowser(ctx, seq -> new ServerMessage.Error(seq, "FORK_FAILED", "新咨询登记失败，请从原回复重试", false));
+                return;
+            }
         }
         log.info("[claude-chat] 会话 {} 分叉出新会话 {} engine={} sdk={}",
                 ctx.sessionId, newId, forkEngine, newSdk);

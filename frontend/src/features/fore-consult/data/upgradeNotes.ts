@@ -10,6 +10,10 @@ export interface ConsultUpgradeNote {
 /** 业务人员可在「更多」中查看咨询的重要更新。保留历史，日期使用 YYYY-MM-DD。 */
 export const CONSULT_UPGRADE_NOTES: readonly ConsultUpgradeNote[] = [
   {
+    id: '2026-12-03-consult-reply-fork', date: '2026-12-03', title: '可从业务回复开启分支咨询',
+    summary: '待部署验收。在支持分叉的已完成回复下点「从此处分叉」，即可带上截至该回复的上下文继续聊。原咨询仍可查看。',
+  },
+  {
     id: '2026-12-02-focus-consultation', date: '2026-12-02', title: '桌面咨询可专注阅读，按需并排看图',
     summary: '待部署验收。打开业务咨询即可专注读答复。点击「系统图谱」可边聊边看系统关系，再点可收起；历史咨询可从顶栏打开，需求清单和近期升级在「更多」里。',
   },

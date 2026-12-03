@@ -42,6 +42,32 @@ class ConsultServiceAccessTest {
     }
 
     @Test
+    void registersNativeForkForItsOwnerAndCurrentAccount() {
+        var source = session("original", "7");
+        source.setArchiveStatus("PENDING");
+        source.setQuestionTitle("调拨");
+        source.setSystemName("ERP");
+        source.setEvidenceSystems("[\"erp\"]");
+        when(sessionRepo.findByDevSessionId("source-chat")).thenReturn(Optional.of(source));
+        when(modelPolicyService.get()).thenReturn(new com.exceptioncoder.toolbox.foreconsult.api.dto.BusinessConsultModelPolicyView(
+                "model", "Model", "account", 1L, 4, "OK", 1L));
+        var runtime = new ConsultRuntimePolicyProvider(sessionRepo, turnRepo, modelPolicyService, new com.fasterxml.jackson.databind.ObjectMapper());
+        assertThatThrownBy(() -> runtime.registerFork("source-chat", 8L, "other", "account"))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> runtime.registerFork("source-chat", 7L, "other", "old-account"))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThat(runtime.registerFork("source-chat", 7L, "fork-chat", "account")).isTrue();
+        var saved = ArgumentCaptor.forClass(ConsultSession.class);
+        verify(sessionRepo).insert(saved.capture());
+        var fork = saved.getValue();
+        assertThat(fork.getSessionId()).isEqualTo("fork-chat");
+        assertThat(fork.getDevSessionId()).isEqualTo("fork-chat");
+        assertThat(fork.getUserId()).isEqualTo("7");
+        assertThat(fork.getEvidenceSystems()).isEqualTo(source.getEvidenceSystems());
+        assertThat(fork.getQuestionTitle()).isEqualTo("调拨（分支）");
+    }
+
+    @Test
     void ownRecentAlwaysFiltersAdminIdentity() {
         authenticate(7L, "admin", "ADMIN");
         when(sessionRepo.findRecentByUserId("7", 1)).thenReturn(List.of(session("own", "7")));

@@ -836,20 +836,6 @@
   color: var(--color-muted-foreground);
 }
 
-.fc-desktop-notice-text {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--color-muted-foreground);
-  font-weight: 450;
-}
-
-.fc-desktop-notice-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
 .fc-desktop-notice button {
   display: inline-flex;
   align-items: center;

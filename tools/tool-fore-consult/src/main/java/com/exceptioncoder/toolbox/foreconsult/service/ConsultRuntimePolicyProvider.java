@@ -43,6 +43,27 @@ public class ConsultRuntimePolicyProvider implements ConsultationRuntimePolicy {
     }
 
     @Override
+    public boolean registerFork(String sourceRuntimeId, Long ownerId, String newRuntimeId, String codexHome) {
+        var source = sessions.findByDevSessionId(sourceRuntimeId).orElse(null);
+        if (source == null) return false;
+        var selection = resolve(sourceRuntimeId, ownerId).orElseThrow();
+        if (!selection.codexHome().equalsIgnoreCase(codexHome)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "咨询账号已变化，请在原咨询恢复后再分叉");
+        }
+        sessions.insert(com.exceptioncoder.toolbox.foreconsult.domain.ConsultSession.builder()
+                .sessionId(newRuntimeId).devSessionId(newRuntimeId).userId(source.getUserId())
+                .questionTitle(source.getQuestionTitle() + "（分支）")
+                .systemName(source.getSystemName()).systemSourcePath(source.getSystemSourcePath())
+                .moduleNames(source.getModuleNames()).promptSnapshot(source.getPromptSnapshot())
+                .role(source.getRole()).engine("codex").model(source.getModel()).codexHome(codexHome)
+                .codexReasoningEffort(source.getCodexReasoningEffort()).codexSpeed(source.getCodexSpeed())
+                .orchestrationVersion(source.getOrchestrationVersion()).evidenceSystems(source.getEvidenceSystems())
+                .evidenceRouteSnapshot(source.getEvidenceRouteSnapshot())
+                .parseStatus("NONE").archiveStatus("PENDING").createdAt(System.currentTimeMillis()).build());
+        return true;
+    }
+
+    @Override
     public Optional<Selection> resolve(String runtimeSessionId, Long ownerId) {
         return sessions.findByDevSessionId(runtimeSessionId).map(session -> {
             if (ownerId == null || !String.valueOf(ownerId).equals(session.getUserId())) {

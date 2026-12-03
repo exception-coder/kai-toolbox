@@ -52,6 +52,16 @@ public class ConsultRuntimeCoordinator {
                 .flatMap(java.util.Optional::stream).findFirst().ifPresent(saved -> bootstrap(session, saved));
     }
 
+    public boolean canFork(String runtimeId, Long ownerId, String codexHome) {
+        return policies.stream().map(policy -> policy.resolve(runtimeId, ownerId))
+                .flatMap(java.util.Optional::stream)
+                .anyMatch(selection -> selection.codexHome().equalsIgnoreCase(codexHome));
+    }
+
+    public boolean registerFork(String sourceRuntimeId, Long ownerId, String newRuntimeId, String codexHome) {
+        return policies.stream().anyMatch(policy -> policy.registerFork(sourceRuntimeId, ownerId, newRuntimeId, codexHome));
+    }
+
     public void confirm(ClaudeChatSession session, Plan expected) {
         var current = policies.stream().map(policy -> policy.resolve(session.getId(), session.getUserId()))
                 .flatMap(java.util.Optional::stream).findFirst().orElseThrow(() -> new IllegalStateException("咨询关联已变化，未发送问题"));
@@ -180,6 +190,10 @@ public class ConsultRuntimeCoordinator {
     public void delta(String session, String turn, int block, String text, boolean replace) {
         repository.append(session, turn + ":assistant:" + block, "assistant", text, replace);
     }
+    public void saveForkAnchor(String session, String turn, int block, String anchor) {
+        repository.saveForkAnchor(session, turn + ":assistant:" + block, anchor);
+    }
+
     public void tool(String session, ChatMessageView tool) { repository.importMessage(session, tool); }
     public void settled(String session, String turn, String state) { repository.settled(session, turn, state); }
 
