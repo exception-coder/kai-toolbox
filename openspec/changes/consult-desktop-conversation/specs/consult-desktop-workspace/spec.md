@@ -41,3 +41,11 @@ The desktop workspace SHALL default to a focused conversation and remember the u
 - **THEN** history, the requirements list and upgrade notes remain accessible on demand
 - **AND** the user can open available evidence for that answer while retaining their place in the conversation
 - **AND** the composer starts at one line and grows with the draft
+
+### Requirement: Long text paste keeps the consultation draft compact
+The system SHALL reuse the shared composer for long clipboard text and Markdown in new consultations and follow-ups. Clipboard text beyond the question limit SHALL use the existing text attachment path.
+
+#### Scenario: Paste a document into the composer
+- **WHEN** a user pastes long text or clipboard Markdown
+- **THEN** the composer shows a text card that can expand in place or be removed and retains the full draft text until submission
+- **AND** content exceeding the consultation question limit is offered through the usual attachment affordance, subject to attachment limits.

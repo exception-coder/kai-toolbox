@@ -10,6 +10,10 @@ export interface ConsultUpgradeNote {
 /** 业务人员可在「更多」中查看咨询的重要更新。保留历史，日期使用 YYYY-MM-DD。 */
 export const CONSULT_UPGRADE_NOTES: readonly ConsultUpgradeNote[] = [
   {
+    id: '2026-12-03-consult-paste-text', date: '2026-12-03', title: '粘贴长文可折叠为文本卡片',
+    summary: '待部署验收。粘贴长文本或 Markdown 后可点卡片展开编辑，发送时保留原文。超出咨询正文上限的粘贴内容作为文本附件添加。',
+  },
+  {
     id: '2026-12-03-consult-reply-fork', date: '2026-12-03', title: '可从业务回复开启分支咨询',
     summary: '待部署验收。在支持分叉的已完成回复下点「从此处分叉」，即可带上截至该回复的上下文继续聊。原咨询仍可查看。',
   },

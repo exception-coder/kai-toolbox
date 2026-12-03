@@ -22,7 +22,7 @@ function mountPaste(initial = '', onPaste?: React.ClipboardEventHandler<HTMLText
   return screen.getByRole('textbox') as HTMLTextAreaElement
 }
 function paste(input: HTMLTextAreaElement, text = longMarkdown, files: File[] = []) {
-  fireEvent.paste(input, { clipboardData: { getData: () => text, files } })
+  fireEvent.paste(input, { clipboardData: { getData: (type: string) => type === 'text/plain' ? text : '', files } })
 }
 
 it('persists the original text through the shared draft store and restores it after remount', () => {

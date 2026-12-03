@@ -85,7 +85,7 @@ export function MobileConsultComposer(props: Props) {
           <ComposerTextarea ref={inlineText} rows={1} compact aria-label="咨询问题描述" value={props.value} disabled={props.disabled}
             suggestion={editing ? null : props.suggestion} onAcceptSuggestion={value => { props.onAcceptSuggestion?.(value); inlineText.current?.focus() }}
             onDismissSuggestion={() => props.onDismissSuggestion?.()}
-            onChange={event => props.onChange(event.target.value)} onPaste={props.onPaste}
+            onValueChange={props.onChange} onPaste={props.onPaste}
             placeholder="输入问题或粘贴截图…" />
           {props.voice}
           {props.interrupt ?? sendButton}
@@ -128,7 +128,7 @@ export function MobileConsultComposer(props: Props) {
           <ComposerTextarea ref={text} compact aria-label="咨询问题描述" value={props.value} disabled={props.disabled}
             suggestion={props.suggestion} onAcceptSuggestion={value => { props.onAcceptSuggestion?.(value); text.current?.focus() }}
             onDismissSuggestion={() => props.onDismissSuggestion?.()}
-            onChange={event => props.onChange(event.target.value)} onPaste={props.onPaste} placeholder="描述问题或粘贴截图…" />
+            onValueChange={props.onChange} onPaste={props.onPaste} placeholder="描述问题或粘贴截图…" />
           {canConfigureModel && showOptions && <section aria-label="咨询模型配置" className="fc-mobile-options">{props.options}</section>}
           <footer className="fc-mobile-actions"><button type="button" aria-label="添加咨询附件" disabled={props.attachmentsDisabled} onClick={() => file.current?.click()}><Plus className="size-5" /></button>{!props.inline && modelControl}{props.interrupt}{sendButton}</footer>
         </Dialog.Content>

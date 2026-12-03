@@ -22,6 +22,14 @@ export async function checkConsultFiles(files: File[]) {
     : null }
 }
 
+/** Keep oversized pastes within the 4000-character consultation question contract. */
+export function oversizedConsultPaste(clipboard: DataTransfer, draft: string): File | null {
+  const markdown = clipboard.getData('text/markdown')
+  const text = markdown || clipboard.getData('text/plain')
+  if (!text.trim() || draft.length + text.length <= 4000) return null
+  return new File([text], '粘贴的文本.md', { type: 'text/markdown' })
+}
+
 export interface ConsultDatabaseConfiguration {
   workflowVersion: number | null
   selectedBindingIds: string[]

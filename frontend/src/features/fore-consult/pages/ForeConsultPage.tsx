@@ -57,6 +57,7 @@ import {
   fetchCodexModels,
   listSessions as listDevSessions,
   renameSession,
+  ComposerTextarea,
   setSessionGroupApi,
   useClaudeChatSocket,
   type ChatItem,
@@ -75,7 +76,7 @@ import { ConsultVoiceActions } from '../components/ConsultVoiceActions'
 import { ConsultFileDropZone } from '../components/ConsultFileDropZone'
 import { ConsultSourceSync } from '../components/ConsultSourceSync'
 import { ConsultAdminSettings } from '../components/ConsultAdminSettings'
-import { checkConsultFiles } from '../consultAttachmentPolicy'
+import { checkConsultFiles, oversizedConsultPaste } from '../consultAttachmentPolicy'
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from '@/components/ui/sheet'
 import { BugDrawer } from '../components/BugDrawer'
 import { ConsultHistoryDetail } from '../components/ConsultHistoryDetail'
@@ -1316,7 +1317,7 @@ export function ForeConsultPage() {
 
   // 首问附件先保留在浏览器；Agent 会话 ready 后再上传到该会话专属目录。
   const MAX_ATT = 10
-  const handleFiles = async (files: FileList | null) => {
+  const handleFiles = async (files: FileList | readonly File[] | null) => {
     if (!files || files.length === 0) return
     if (attachmentCheck.current) { setAttachmentNotice('正在检查上一批附件，请稍后再添加。'); return }
     attachmentCheck.current = true
@@ -1348,6 +1349,12 @@ export function ForeConsultPage() {
     if (files && files.length > 0) {
       e.preventDefault()
       void handleFiles(files)
+      return
+    }
+    const attachment = oversizedConsultPaste(e.clipboardData, ask)
+    if (attachment) {
+      e.preventDefault()
+      void handleFiles([attachment])
     }
   }
   const removeAttachment = (path: string) => {
@@ -2112,12 +2119,15 @@ export function ForeConsultPage() {
                 ))}
               </div>
             )}
-            <textarea
+            <ComposerTextarea
               autoFocus
               aria-label="业务问题"
               rows={1}
               value={ask}
-              onChange={(e) => setAsk(e.target.value)}
+              onValueChange={setAsk}
+              onAcceptSuggestion={() => {}}
+              onDismissSuggestion={() => {}}
+              draftScope={activeConsultId ?? "new-consult"}
               disabled={!initialSessionStateResolved}
               onPaste={handlePaste}
               onKeyDown={(e) => {

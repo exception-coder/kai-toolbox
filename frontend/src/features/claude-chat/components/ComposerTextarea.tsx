@@ -90,8 +90,9 @@ export const ComposerTextarea = forwardRef<HTMLTextAreaElement, Props>(function 
         onPaste={event => {
           onPaste?.(event)
           if (event.defaultPrevented || !onValueChange || composing || props.disabled || props.readOnly || event.clipboardData.files?.length) return
-          const text = event.clipboardData.getData('text/plain')
-          if (!shouldFoldPaste(text)) return
+          const markdown = event.clipboardData.getData('text/markdown')
+          const text = markdown || event.clipboardData.getData('text/plain')
+          if (!markdown.trim() && !shouldFoldPaste(text)) return
           event.preventDefault()
           const next = editVisibleDraft(raw, fold, event.currentTarget.selectionStart, event.currentTarget.selectionEnd, text)
           // Keep the old block as normal text when a new long paste is collapsed.

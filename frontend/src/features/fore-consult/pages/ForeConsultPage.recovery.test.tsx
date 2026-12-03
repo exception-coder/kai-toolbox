@@ -436,6 +436,18 @@ it('keeps one conversation and no cross-day actions during repeated history swit
   } finally { errors.mockRestore() }
 })
 
+it('folds long text pasted into a new desktop consultation and preserves its contents', async () => {
+  mount()
+  const input = await screen.findByRole('textbox', { name: '业务问题' })
+  await waitFor(() => expect(input).toBeEnabled())
+  const text = '调拨说明\n' + '甲'.repeat(2200)
+  fireEvent.paste(input, { clipboardData: { files: [], getData: (type: string) => type === 'text/plain' ? text : '' } })
+  expect(input).toHaveValue('')
+  fireEvent.click(screen.getByRole('button', { name: '在文本框中显示粘贴的长文本' }))
+  expect(input).toHaveValue(text)
+  expect(calls.start).not.toHaveBeenCalled()
+})
+
 it('opens the registered fork without archiving or sending a question', async () => {
   calls.history.mockResolvedValue([pending])
   calls.detail.mockResolvedValue({ ...pending, sessionId: 'fork', devSessionId: 'fork', questionTitle: '分支咨询' })

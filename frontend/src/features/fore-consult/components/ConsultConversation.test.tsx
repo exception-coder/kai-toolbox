@@ -31,12 +31,27 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); mocks.phase = 'running' })
 function setup() {
   const chat = {
     state: 'ready', sessionId: 'dev-1', running: true, items: [], send: vi.fn(),
-    interrupt: vi.fn(), clearQueued: vi.fn(), currentEngine: 'codex',
+    interrupt: vi.fn(), clearQueued: vi.fn(), dismissFollowUpPrediction: vi.fn(), currentEngine: 'codex',
   } as unknown as UseClaudeChatSocket
   const props = { chat, consultId: 'consult-1', systemLabel: 'ERP', roleLabel: '业务员',
     onClose: vi.fn(), onArchive: vi.fn(), onStartNew: vi.fn(), archiving: false }
   return { chat, props }
 }
+
+it.each([false, true])('folds pasted markdown without sending it (phone=%s)', phone => {
+  const { chat, props } = setup()
+  mocks.phase = 'idle'
+  chat.running = false
+  const markdown = '# 调拨规则\n\n核对库存与明细。'
+  render(<ConsultConversation {...props} compactComposer={phone} phoneLayout={phone} />)
+  const input = screen.getByRole('textbox', { name: phone ? '咨询问题描述' : '追问草稿' })
+  fireEvent.paste(input, { clipboardData: { files: [], getData: (type: string) => type === 'text/markdown' ? markdown : '' } })
+  expect(input).toHaveValue('')
+  expect(screen.getByText('调拨规则')).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: '在文本框中显示粘贴的长文本' }))
+  expect(input).toHaveValue(markdown)
+  expect(chat.send).not.toHaveBeenCalled()
+})
 
 it('forks the selected completed Codex reply by native turn anchor', () => {
   const { chat, props } = setup()

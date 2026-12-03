@@ -22,7 +22,7 @@ import { ConsultAnswerContent, ConsultPanel } from './ConsultPanel'
 import { ConsultDocuments } from './ConsultDocuments'
 import { ConsultRoutingStatus } from './ConsultRoutingStatus'
 import { ConsultVoiceActions } from './ConsultVoiceActions'
-import { checkConsultFiles } from '../consultAttachmentPolicy'
+import { checkConsultFiles, oversizedConsultPaste } from '../consultAttachmentPolicy'
 import { MobileConsultComposer } from './MobileConsultComposer'
 import { ConsultPersonalLogin } from './ConsultPersonalLogin'
 
@@ -331,7 +331,7 @@ export function ConsultConversation({
   // C 端咨询界面不再自动登记 BUG；历史会话由独立后台模块统一整理。
 
   const MAX_ATT = 10
-  const handleFiles = async (files: FileList | null) => {
+  const handleFiles = async (files: FileList | readonly File[] | null) => {
     if (readOnly) return
     if (!files || files.length === 0) return
     const candidates = Array.from(files)
@@ -380,6 +380,12 @@ export function ConsultConversation({
     if (files && files.length > 0) {
       e.preventDefault()
       void handleFiles(files)
+      return
+    }
+    const attachment = oversizedConsultPaste(e.clipboardData, text)
+    if (attachment) {
+      e.preventDefault()
+      void handleFiles([attachment])
     }
   }
   const removeAtt = (path: string) => {
@@ -720,7 +726,8 @@ export function ConsultConversation({
                 onDismissSuggestion={chat.dismissFollowUpPrediction}
                 rows={1}
                 value={text}
-                onChange={(e) => setText(e.target.value)}
+                onValueChange={setText}
+                draftScope={consultId}
                 aria-label="追问草稿"
                 onPaste={onPaste}
                 onKeyDown={(e) => {
