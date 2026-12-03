@@ -57,6 +57,15 @@ public class ClaudeChatSessionAccessPolicy {
         return repository.findById(sessionId).map(session -> canAccess(session, principal(socket))).orElse(false);
     }
 
+    /** 管理员可以查阅咨询，但实时麦克风只能由咨询所有者绑定。 */
+    public boolean canStartConsultVoice(WebSocketSession socket, String boundSessionId, String requestedSessionId) {
+        if (!java.util.Objects.equals(boundSessionId, requestedSessionId) || boundSessionId == null) return false;
+        Long userId = ownerId(socket);
+        return userId != null && repository.findById(boundSessionId)
+                .filter(session -> userId.equals(session.getUserId()))
+                .filter(this::projectAllowed).isPresent();
+    }
+
     public boolean canCollaborate(WebSocketSession socket, String sessionId) {
         return sessionId != null && repository.findById(sessionId)
                 .map(session -> canCollaborate(session, principal(socket))).orElse(false);

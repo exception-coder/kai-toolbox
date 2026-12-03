@@ -91,6 +91,7 @@ interface Props {
   draftCache?: Map<string, ConsultConversationDraft>
   readOnly?: boolean
   voiceVisible?: boolean
+  nativeVoiceEnabled?: boolean
   onViewArchive?: () => void
 }
 
@@ -101,7 +102,7 @@ interface Props {
  */
 export function ConsultConversation({
   chat, consultId, questionTitle, systemLabel, roleLabel, onBugRegistered, onClose,
-  onArchive, onStartNew, archiving, startupPending = false, startupError, onRetryStartup, sourceRoutingEnabled = false, embedded = false, compactComposer = embedded, phoneLayout = false, draftCache, readOnly = false, voiceVisible = true, onViewArchive,
+  onArchive, onStartNew, archiving, startupPending = false, startupError, onRetryStartup, sourceRoutingEnabled = false, embedded = false, compactComposer = embedded, phoneLayout = false, draftCache, readOnly = false, voiceVisible = true, nativeVoiceEnabled = true, onViewArchive,
 }: Props) {
   const [text, setText] = useState(() => draftCache?.get(consultId)?.text ?? '')
   const [readingHistory, setReadingHistory] = useState(false)
@@ -676,7 +677,7 @@ export function ConsultConversation({
           disabled={draftLocked} attachmentsDisabled={!sessionReady || atts.length + uploading >= MAX_ATT}
           busy={sendLocked} notice={attachmentError || (uploading ? '附件上传中…' : !sessionReady ? '连接恢复中，可先编辑追问' : sendLocked ? '正在回答，可先准备下一条问题' : null)}
           modelLabel={chat.currentModel ?? '当前咨询模型'}
-          voice={voiceVisible && <ConsultVoiceActions key={consultId} iconOnly={phoneLayout} chat={chat} disabled={!sessionReady || archiving || startupPending || dispatching || uploading > 0} draftPending={Boolean(text.trim() || atts.length)} onDictatingChange={setDictating} onText={value => setText(previous => previous ? `${previous}\n${value}` : value)} />}
+          voice={voiceVisible && <ConsultVoiceActions key={consultId} iconOnly={phoneLayout} chat={chat} nativeVoiceEnabled={nativeVoiceEnabled} disabled={!sessionReady || archiving || startupPending || dispatching || uploading > 0} draftPending={Boolean(text.trim() || atts.length)} onDictatingChange={setDictating} onText={value => setText(previous => previous ? `${previous}\n${value}` : value)} />}
           interrupt={sessionReady && running ? <button type="button" aria-label="中断当前回答" onClick={interruptGeneration}><Square className="size-4" /></button> : undefined}
         /> : <div className="fc-desktop-composer shrink-0 border-t border-slate-200/80 p-3">
           <div className="rounded-2xl border border-slate-200 bg-white/65 p-2 shadow-[0_10px_28px_-24px_rgba(15,23,42,0.3)] transition-colors focus-within:border-sky-300 focus-within:bg-white/85 focus-within:shadow-[0_0_0_3px_rgba(56,189,248,0.1)]">
@@ -739,6 +740,7 @@ export function ConsultConversation({
               />
               <div className="fc-compose-actions flex min-w-0 max-w-full flex-wrap items-center gap-1">
                 {voiceVisible && <ConsultVoiceActions key={consultId} chat={chat} iconOnly
+                  nativeVoiceEnabled={nativeVoiceEnabled}
                   onDictatingChange={setDictating}
                   disabled={!sessionReady || archiving || startupPending || dispatching || uploading > 0}
                   draftPending={Boolean(text.trim() || atts.length)}

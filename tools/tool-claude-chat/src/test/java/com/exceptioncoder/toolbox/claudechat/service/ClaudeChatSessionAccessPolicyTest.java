@@ -115,6 +115,24 @@ class ClaudeChatSessionAccessPolicyTest {
     }
 
     @Test
+    void consultVoiceRequiresTheOwnerAndExactBoundSessionEvenForAdmins() {
+        when(repository.findById("speakers-session")).thenReturn(Optional.of(
+                ClaudeChatSession.builder().id("speakers-session").userId(7L).build()));
+        when(repository.findById("admin-session")).thenReturn(Optional.of(
+                ClaudeChatSession.builder().id("admin-session").userId(2L).build()));
+        var speaker = socketFor(7L);
+        var admin = socketFor(2L, List.of("ADMIN"));
+
+        assertThat(policy.canAccess(admin, "speakers-session")).isTrue();
+        assertThat(policy.canStartConsultVoice(admin, "speakers-session", "speakers-session")).isFalse();
+        assertThat(policy.canStartConsultVoice(speaker, "admin-session", "admin-session")).isFalse();
+        assertThat(policy.canStartConsultVoice(speaker, "speakers-session", "admin-session")).isFalse();
+        assertThat(policy.canStartConsultVoice(speaker, "speakers-session", null)).isFalse();
+        assertThat(policy.canStartConsultVoice(speaker, "speakers-session", "speakers-session")).isTrue();
+        assertThat(policy.canStartConsultVoice(admin, "admin-session", "admin-session")).isTrue();
+    }
+
+    @Test
     void allowsAdminToAccessAnotherUsersSessionOverHttp() {
         AuthContext.set(new AuthPrincipal(2L, "admin", List.of("ADMIN"), List.of(), "jti", 1L));
         when(repository.findById("foreign"))

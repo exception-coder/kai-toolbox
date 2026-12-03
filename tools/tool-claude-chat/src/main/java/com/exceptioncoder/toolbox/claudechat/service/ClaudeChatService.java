@@ -842,6 +842,20 @@ public class ClaudeChatService {
     }
 
     private void sendUserMessage(SessionCtx ctx, WebSocketSession ws, ClientMessage.Send msg, String turnPolicy) {
+        if (msg.voice() != null && ws != null && ws.getUri() != null
+                && SessionExecutionPolicy.CONSULT_WS_PATH.equals(ws.getUri().getPath())) {
+            var actor = sessionAccessPolicy.ownerId(ws);
+            if (!sessionAccessPolicy.canStartConsultVoice(ws, ctx.sessionId, msg.voice().sessionId())) {
+                log.warn("[claude-chat] 咨询通话未准入 userId={} boundSession={}", actor, ctx.sessionId);
+                events.writeTo(ws, new ServerMessage.Error(0, "CONSULT_VOICE_SCOPE_MISMATCH",
+                        "请在本人当前咨询中开启语音。若刚切换会话，请等连接就绪后重试。", false));
+                return;
+            }
+            String callId = msg.voice().callId();
+            if (callId != null && callId.matches("[a-zA-Z0-9_-]{1,100}")) {
+                log.info("[claude-chat] 咨询通话请求 userId={} session={} callId={}", actor, ctx.sessionId, callId);
+            }
+        }
         if (admissionGate.isDraining()) {
             rejectSubmission(ctx, ws, msg, "SYSTEM_UPDATING", "系统正在准备自动更新，暂不接受新的消息，请稍后重试");
             return;

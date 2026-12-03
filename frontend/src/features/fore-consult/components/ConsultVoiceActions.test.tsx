@@ -25,6 +25,12 @@ it('passes the original consultation transport and locks dictation while talking
   expect(screen.getByRole('button', { name: '语音输入' })).toBeDisabled()
 })
 
+it('keeps dictation available when the viewed consultation cannot start a live call', () => {
+  render(<ConsultVoiceActions chat={chat} disabled={false} nativeVoiceEnabled={false} onText={vi.fn()} />)
+  expect(screen.queryByRole('button', { name: '语音对话' })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '语音输入' })).toBeEnabled()
+})
+
 it('preserves unsent drafts and binds Codex dictation to the consultation runtime', () => {
   const onText = vi.fn()
   const page = render(<ConsultVoiceActions chat={chat} disabled={false} draftPending onText={onText} />)
