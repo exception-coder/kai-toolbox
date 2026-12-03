@@ -633,7 +633,7 @@
 .fc-desktop-workspace .fc-desktop-session-meta {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 6px 16px;
   padding: 6px 20px 8px;
@@ -655,6 +655,8 @@
   align-items: center;
   gap: 10px;
   flex-shrink: 0;
+  max-width: 100%;
+  margin-inline-start: auto;
 }
 
 .fc-desktop-workspace .fc-desktop-session-meta-extras > details,
@@ -664,31 +666,27 @@
   background: transparent !important;
 }
 
-.fc-desktop-workspace .fc-desktop-session-meta-extras summary {
-  padding: 2px 6px;
+.fc-desktop-workspace .fc-desktop-session-meta-extras > details[open] {
+  width: 22rem;
+  max-width: 100%;
+}
+
+.fc-desktop-workspace .fc-desktop-session-meta-extras summary,
+.fc-desktop-workspace .fc-desktop-session-meta .fc-routing-correction {
+  box-sizing: border-box;
+  min-height: 32px;
+  padding: 8px;
   border-radius: 6px;
   background: transparent;
   font-size: 12px;
+  line-height: 16px;
   color: var(--color-muted-foreground);
 }
 
-.fc-desktop-workspace .fc-desktop-session-meta-extras summary:hover {
+.fc-desktop-workspace .fc-desktop-session-meta-extras summary:hover,
+.fc-desktop-workspace .fc-desktop-session-meta .fc-routing-correction:hover {
   background: color-mix(in oklab, var(--color-muted) 65%, transparent);
   color: var(--color-foreground);
-}
-
-.fc-desktop-workspace .fc-desktop-meta-link {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--color-primary);
-  text-decoration: none;
-  padding: 2px 6px;
-  border-radius: 6px;
-  transition: background-color 120ms ease;
-}
-
-.fc-desktop-workspace .fc-desktop-meta-link:hover {
-  background: color-mix(in oklab, var(--color-primary) 10%, transparent);
 }
 
 /* 紧凑会话信息栏（桌面端覆盖手机端样式） */

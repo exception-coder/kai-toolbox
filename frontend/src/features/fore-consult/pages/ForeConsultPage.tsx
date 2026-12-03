@@ -2192,7 +2192,6 @@ export function ForeConsultPage() {
           voiceVisible={!newConsultDraftOpen && !viewSession && (!phone || mobileView === 'consult')}
           onViewArchive={() => setViewSession({ id: activeConsultId, title: activeQuestionTitle || '历史咨询' })}
           embedded compactComposer={compact} phoneLayout={phone}
-          onViewGraph={() => { setMobileView('graph'); if (!compact && !desktopGraphOpen) desktopLayout.changeLayout({ mode: 'split' }); setCategoryFilter(null); requestAnimationFrame(() => { const node = Array.from(containerRef.current?.querySelectorAll<HTMLButtonElement>('[data-system-name]') ?? []).find(element => element.dataset.systemName === system); node?.focus({ preventScroll: true }) }) }}
           chat={chat}
           consultId={activeConsultId}
           sourceRoutingEnabled={Boolean(readConsultSourceRouting((history ?? []).find((session) => session.sessionId === activeConsultId)?.evidenceRouteSnapshot))}

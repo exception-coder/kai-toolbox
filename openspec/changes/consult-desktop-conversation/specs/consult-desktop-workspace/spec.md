@@ -41,6 +41,7 @@ The desktop workspace SHALL default to a focused conversation and remember the u
 - **THEN** history, the requirements list and upgrade notes remain accessible on demand
 - **AND** the user can open available evidence for that answer while retaining their place in the conversation
 - **AND** the composer starts at one line and grows with the draft
+- **AND** system graph navigation stays in the workspace header or mobile view tabs. The desktop session summary aligns system correction and personal account controls
 
 #### Scenario: Resize the workspace and collapse recent conversations
 - **WHEN** the desktop workspace has space for the recent-session list and the user toggles it

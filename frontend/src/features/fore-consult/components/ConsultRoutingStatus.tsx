@@ -31,7 +31,7 @@ export function ConsultRoutingStatus({ consultId, render }: {
         {current && <span className="ml-2 text-slate-500">{scope.data.selectedBy === 'USER' ? '用户指定' : '依据源码定位'}</span>}
       </span>
       <button type="button" onClick={() => setCorrecting(value => !value)}
-        className="rounded px-2 py-1 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-sky-500"
+        className="fc-routing-correction rounded px-2 py-1 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-sky-500"
         aria-expanded={correcting}>纠正系统</button>
     </div>
     <p className="mt-1 break-words text-[11px] text-slate-500">候选：{scope.data.projects.map(project => project.label).join('、') || '当前项目已不可用，请检查项目库设置'}</p>

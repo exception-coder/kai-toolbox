@@ -88,7 +88,6 @@ interface Props {
   embedded?: boolean
   compactComposer?: boolean
   phoneLayout?: boolean
-  onViewGraph?: () => void
   draftCache?: Map<string, ConsultConversationDraft>
   readOnly?: boolean
   voiceVisible?: boolean
@@ -102,7 +101,7 @@ interface Props {
  */
 export function ConsultConversation({
   chat, consultId, questionTitle, systemLabel, roleLabel, onBugRegistered, onClose,
-  onArchive, onStartNew, archiving, startupPending = false, startupError, onRetryStartup, sourceRoutingEnabled = false, embedded = false, compactComposer = embedded, phoneLayout = false, onViewGraph, draftCache, readOnly = false, voiceVisible = true, onViewArchive,
+  onArchive, onStartNew, archiving, startupPending = false, startupError, onRetryStartup, sourceRoutingEnabled = false, embedded = false, compactComposer = embedded, phoneLayout = false, draftCache, readOnly = false, voiceVisible = true, onViewArchive,
 }: Props) {
   const [text, setText] = useState(() => draftCache?.get(consultId)?.text ?? '')
   const [readingHistory, setReadingHistory] = useState(false)
@@ -493,17 +492,12 @@ export function ConsultConversation({
             </span>
             {systemStatus !== title && <span className="fc-phone-context-status">{systemStatus}</span>}
           </div>
-          {(routing || onViewGraph || (!readOnly && !startupPending)) && (
+          {(routing || (!readOnly && !startupPending)) && (
             <div className="fc-desktop-session-meta">
               {routing ?? <span className="text-xs text-muted-foreground">当前系统 · {systemStatus}</span>}
-              <div className="fc-desktop-session-meta-extras">
-                {!readOnly && !startupPending && <ConsultPersonalLogin key={consultId} consultId={consultId} />}
-                {onViewGraph && (
-                  <button type="button" onClick={onViewGraph} className="fc-desktop-meta-link">
-                    查看系统图谱
-                  </button>
-                )}
-              </div>
+              {!readOnly && !startupPending && <div className="fc-desktop-session-meta-extras">
+                <ConsultPersonalLogin key={consultId} consultId={consultId} />
+              </div>}
             </div>
           )}
         </div>
@@ -519,7 +513,6 @@ export function ConsultConversation({
         </summary>
         <div className="fc-phone-context-details">
           {routing ?? <p className="px-3 pb-2 text-xs text-muted-foreground">当前系统 · {systemStatus}</p>}
-          {onViewGraph && <button type="button" onClick={onViewGraph} className="px-3 py-2 text-xs text-primary underline underline-offset-4 hover:opacity-80">查看系统图谱</button>}
           {!readOnly && !startupPending && <ConsultPersonalLogin key={consultId} consultId={consultId} />}
         </div>
       </details>
