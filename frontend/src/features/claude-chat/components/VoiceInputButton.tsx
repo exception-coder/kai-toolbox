@@ -15,8 +15,9 @@ import { codexDictationAvailable, sttAvailable, transcribe, transcribeCodexDicta
  * 「✕ 取消 · 跳动绿点 + 秒数 · ■ 停止并转写」的胶囊条；识别中显示「识别中…」胶囊；
  * 业务咨询在录音期间显示听写预览。Codex 开发会话保留结束后转写。
  */
-export function VoiceInputButton({ onText, disabled, className, idleTarget, onIdleActivate, onActiveChange, scope = 'coding', codexSessionId }: {
+export function VoiceInputButton({ onText, onPreview, disabled, className, idleTarget, onIdleActivate, onActiveChange, scope = 'coding', codexSessionId }: {
   onText: (t: string) => void; disabled?: boolean; className?: string
+  onPreview?: (text: string) => void
   idleTarget?: HTMLElement | null; onIdleActivate?: () => void
   onActiveChange?: (active: boolean) => void
   scope?: 'coding' | 'consultation' | 'work-assistants'
@@ -43,6 +44,11 @@ export function VoiceInputButton({ onText, disabled, className, idleTarget, onId
   const recording = rec.recording || live.phase === 'recording'
   const transcribing = busy || live.phase === 'finalizing'
   const active = checkingMic || recording || transcribing
+  useEffect(() => {
+    if (!onPreview) return
+    onPreview(live.preview)
+    return () => onPreview('')
+  }, [live.preview, onPreview])
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; operation.current?.abort() } }, [])
   useEffect(() => {
     onActiveChange?.(active)
@@ -133,11 +139,6 @@ export function VoiceInputButton({ onText, disabled, className, idleTarget, onId
   if (recording || live.phase === 'starting') {
     return (
       <div className="min-w-0 max-w-full space-y-1">
-      {consultation && live.preview && (
-        <p role="status" className="max-h-20 w-[min(20rem,50vw)] overflow-y-auto wrap-anywhere whitespace-pre-wrap text-xs text-[var(--color-foreground)]">
-          {live.preview}
-        </p>
-      )}
       <div className="flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-[var(--color-primary)] bg-[var(--color-background)] px-1.5">
         <button
           type="button"

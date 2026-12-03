@@ -502,6 +502,8 @@ export function ForeConsultPage() {
   const [questionTitle, setQuestionTitle] = useState('')
   const [ask, setAsk] = useState('')
   const [dictating, setDictating] = useState(false)
+  const [voicePreview, setVoicePreview] = useState('')
+  const composerText = [ask, voicePreview].filter(Boolean).join('\n')
   const [consultModel, setConsultModel] = useState<string | null>(null)
   const [consultReasoningEffort, setConsultReasoningEffort] = useState<CodexReasoningEffort>('low')
   const [consultSpeed, setConsultSpeed] = useState<CodexSpeed>('default')
@@ -1963,12 +1965,12 @@ export function ForeConsultPage() {
       {compact && !viewSession && (!activeConsultId || newConsultDraftOpen) && <section id="fc-consult-view" role="tabpanel" aria-labelledby="fc-consult-tab" className="fc-mobile-consult-view" hidden={phone && mobileView !== 'consult'}>
         <div className="fc-mobile-empty">
           <div className="fc-mobile-welcome"><h2>从一个问题开始</h2><p>描述遇到的问题，或添加业务截图。Forge 会自动定位相关系统。</p>{hasSourcePreference && <p>优先探索：{displayName(system)}</p>}{activeConsultId && <><p>原咨询已保留，可从历史咨询继续。</p><button type="button" disabled={startMutation.isPending} className="mt-3 min-h-11 text-sm underline underline-offset-4 disabled:opacity-40" onClick={() => { setNewConsultDraftOpen(false); requestAnimationFrame(() => newConsultTrigger.current?.focus()) }}>返回当前咨询</button></>}</div>
-          <MobileConsultComposer value={ask} onChange={setAsk} title={questionTitle} onTitleChange={setQuestionTitle}
+          <MobileConsultComposer value={composerText} dictating={dictating} onChange={setAsk} title={questionTitle} onTitleChange={setQuestionTitle}
             attachments={attachments} onFiles={handleFiles} onRemove={removeAttachment} onPaste={handlePaste}
             onSend={() => startMutation.mutate()} canSend={canStart} disabled={!initialSessionStateResolved}
             attachmentsDisabled={!initialSessionStateResolved || attachments.length >= MAX_ATT || attachmentChecking}
             notice={attachmentNotice || (startMutation.isError ? (startMutation.error instanceof Error ? startMutation.error.message : '创建咨询失败，请重试') : startMutation.isPending ? '正在创建咨询…' : null)} modelLabel={consultModel ?? modelPolicy?.model ?? '业务默认模型'}
-            voice={(!phone || mobileView === 'consult') && <ConsultVoiceActions disabled={!initialSessionStateResolved || startMutation.isPending} onDictatingChange={setDictating} onText={value => setAsk(previous => previous ? `${previous}\n${value}` : value)} />}
+            voice={(!phone || mobileView === 'consult') && <ConsultVoiceActions disabled={!initialSessionStateResolved || startMutation.isPending} onDictatingChange={setDictating} onPreview={setVoicePreview} onText={value => setAsk(previous => previous ? `${previous}\n${value}` : value)} />}
             canConfigureModel={isAdmin} options={isAdmin ? modelOptions : undefined}
           />
         </div>
@@ -2120,7 +2122,8 @@ export function ForeConsultPage() {
               autoFocus
               aria-label="业务问题"
               rows={1}
-              value={ask}
+              value={composerText}
+              readOnly={dictating}
               onValueChange={setAsk}
               onAcceptSuggestion={() => {}}
               onDismissSuggestion={() => {}}
@@ -2158,7 +2161,7 @@ export function ForeConsultPage() {
                   </span>
                 )}
                 <ConsultVoiceActions key={system} disabled={!initialSessionStateResolved || startMutation.isPending}
-                  onDictatingChange={setDictating}
+                  onDictatingChange={setDictating} onPreview={setVoicePreview}
                   onText={value => setAsk(previous => previous ? `${previous}\n${value}` : value)} />
                 <span className="hidden text-[10px] text-slate-500 sm:inline">Enter 发送 · Shift+Enter 换行</span>
               </div>

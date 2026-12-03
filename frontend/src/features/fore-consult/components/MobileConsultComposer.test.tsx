@@ -86,12 +86,26 @@ it('edits and sends directly from the phone conversation row', () => {
   const input = screen.getByRole('textbox', { name: '咨询问题描述' })
   expect(input).toHaveAttribute('rows', '1')
   expect(screen.queryByText('隐藏的模型标签')).not.toBeInTheDocument()
-  fireEvent.paste(input)
+  fireEvent.paste(input, { clipboardData: { files: [], getData: () => '' } })
   expect(paste).toHaveBeenCalledOnce()
   fireEvent.change(input, { target: { value: '订单数量\n请核对' } })
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: '发送咨询' }))
   expect(send).toHaveBeenCalledOnce()
+})
+
+it('shows live dictation in the phone input and leaves the settled draft editable', () => {
+  const props = { inline: true, onChange: vi.fn(), attachments: [], onFiles: vi.fn(),
+    onRemove: vi.fn(), onPaste: vi.fn(), onSend: vi.fn() }
+  const page = render(<MobileConsultComposer {...props} value={'原草稿\n临时识别'} dictating canSend={false} />)
+  const input = screen.getByRole('textbox', { name: '咨询问题描述' })
+  expect(input).toHaveValue('原草稿\n临时识别')
+  expect(input).toHaveAttribute('readonly')
+  expect(screen.getByRole('button', { name: '发送咨询' })).toBeDisabled()
+  page.rerender(<MobileConsultComposer {...props} value={'原草稿\n最终听写。'} canSend />)
+  expect(input).toHaveValue('原草稿\n最终听写。')
+  expect(input).not.toHaveAttribute('readonly')
+  expect(props.onSend).not.toHaveBeenCalled()
 })
 
 it('offers the suggestion before opening the compact editor and focuses the accepted draft', async () => {

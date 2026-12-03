@@ -32,20 +32,25 @@ it('moves only the idle entry into the menu and keeps recording controls after t
 
 it('shows live consultation text before stop and keeps it out of the draft until finalization', async () => {
   const onText = vi.fn()
-  const page = render(<VoiceInputButton scope="consultation" codexSessionId="consult-runtime" onText={onText} />)
+  const onPreview = vi.fn()
+  const button = <VoiceInputButton scope="consultation" codexSessionId="consult-runtime" onText={onText} onPreview={onPreview} />
+  const page = render(button)
   await waitFor(() => expect(screen.getByRole('button', { name: '语音输入' })).toBeEnabled())
   expect(codexDictationAvailable).toHaveBeenCalledWith({ consultationSessionId: 'consult-runtime' }, expect.any(AbortSignal))
   fireEvent.click(screen.getByRole('button', { name: '语音输入' }))
   expect(live.start).toHaveBeenCalledOnce()
   live.phase = 'recording'
   live.preview = '正在识别的句子'
-  page.rerender(<VoiceInputButton scope="consultation" codexSessionId="consult-runtime" onText={onText} />)
-  expect(screen.getByRole('status')).toHaveTextContent('正在识别的句子')
+  page.rerender(<VoiceInputButton scope="consultation" codexSessionId="consult-runtime" onText={onText} onPreview={onPreview} />)
+  expect(onPreview).toHaveBeenLastCalledWith('正在识别的句子')
+  expect(screen.queryByText('正在识别的句子')).not.toBeInTheDocument()
   expect(onText).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: '结束并整理到输入框' }))
   expect(live.stop).toHaveBeenCalledOnce()
   expect(transcribeCodexDictation).not.toHaveBeenCalled()
   expect(sttAvailable).not.toHaveBeenCalled()
+  page.unmount()
+  expect(onPreview).toHaveBeenLastCalledWith('')
 })
 
 it('starts a consultation draft without creating a model session or using Whisper', async () => {

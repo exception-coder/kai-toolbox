@@ -7,6 +7,7 @@ import type { ConsultDraftAttachment } from '../consultAttachmentDispatch'
 import './mobile-consult.css'
 
 interface Props {
+  dictating?: boolean
   inline?: boolean
   inputRef?: RefObject<HTMLTextAreaElement | null>
   value: string
@@ -82,7 +83,7 @@ export function MobileConsultComposer(props: Props) {
         <div className="fc-phone-composer-row">
           <button type="button" aria-label="添加咨询附件" disabled={props.attachmentsDisabled}
             onClick={() => file.current?.click()}><Plus className="size-5" /></button>
-          <ComposerTextarea ref={inlineText} rows={1} compact aria-label="咨询问题描述" value={props.value} disabled={props.disabled}
+          <ComposerTextarea ref={inlineText} rows={1} compact aria-label="咨询问题描述" value={props.value} disabled={props.disabled} readOnly={props.dictating}
             suggestion={editing ? null : props.suggestion} onAcceptSuggestion={value => { props.onAcceptSuggestion?.(value); inlineText.current?.focus() }}
             onDismissSuggestion={() => props.onDismissSuggestion?.()}
             onValueChange={props.onChange} onPaste={props.onPaste}
@@ -99,7 +100,7 @@ export function MobileConsultComposer(props: Props) {
           <span className="shrink-0 text-[var(--color-primary)]">采纳建议</span>
         </button>
       )}
-      <button ref={trigger} type="button" className="fc-mobile-draft" disabled={props.disabled} onClick={() => setEditing(true)} aria-label="编辑咨询">
+      <button ref={trigger} type="button" className="fc-mobile-draft" disabled={props.disabled || props.dictating} onClick={() => setEditing(true)} aria-label="编辑咨询">
         <span className="line-clamp-1">{props.value || '输入问题或粘贴截图…'}</span>
         {props.attachments.length > 0 && <span className="fc-mobile-attachment-count"><Paperclip className="size-3" />附件 {props.attachments.length} · 查看</span>}
       </button>
@@ -125,7 +126,7 @@ export function MobileConsultComposer(props: Props) {
             </ul></details>}
             {props.notice && <p role="status" className="fc-mobile-notice">{props.notice}</p>}
           </div>
-          <ComposerTextarea ref={text} compact aria-label="咨询问题描述" value={props.value} disabled={props.disabled}
+          <ComposerTextarea ref={text} compact aria-label="咨询问题描述" value={props.value} disabled={props.disabled} readOnly={props.dictating}
             suggestion={props.suggestion} onAcceptSuggestion={value => { props.onAcceptSuggestion?.(value); text.current?.focus() }}
             onDismissSuggestion={() => props.onDismissSuggestion?.()}
             onValueChange={props.onChange} onPaste={props.onPaste} placeholder="描述问题或粘贴截图…" />

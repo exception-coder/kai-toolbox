@@ -3,12 +3,13 @@ import { NativeVoiceControl, VoiceInputButton } from '@/features/claude-chat/pub
 import type { UseClaudeChatSocket } from '@/features/claude-chat/public-api'
 
 /** 语音继承当前咨询，不另建会话或选择模型、数据库。 */
-export function ConsultVoiceActions({ chat, disabled, draftPending, iconOnly, onText, onDictatingChange }: {
+export function ConsultVoiceActions({ chat, disabled, draftPending, iconOnly, onText, onPreview, onDictatingChange }: {
   chat?: UseClaudeChatSocket
   disabled: boolean
   draftPending?: boolean
   iconOnly?: boolean
   onText: (text: string) => void
+  onPreview?: (text: string) => void
   onDictatingChange?: (active: boolean) => void
 }) {
   const [dictating, setDictating] = useState(false)
@@ -22,7 +23,7 @@ export function ConsultVoiceActions({ chat, disabled, draftPending, iconOnly, on
   const sessionId = chat ? chat.sessionId ?? '' : undefined
   return <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1" aria-label="咨询语音">
     <VoiceInputButton key={sessionId} scope="consultation" codexSessionId={sessionId}
-      onText={onText} disabled={disabled || talking || sessionId === ''} onActiveChange={handleDictating}
+      onText={onText} onPreview={onPreview} disabled={disabled || talking || sessionId === ''} onActiveChange={handleDictating}
       className="size-11 shrink-0" />
     {native && <NativeVoiceControl sessionId={chat.sessionId} transport={chat.voiceTransport}
       connected={chat.state === 'ready'} busy={chat.running} context="consultation" compact iconOnly={iconOnly}
