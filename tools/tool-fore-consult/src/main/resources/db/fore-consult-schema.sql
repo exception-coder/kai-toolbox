@@ -389,6 +389,8 @@ CREATE TABLE IF NOT EXISTS consult_model_policy (
 
 -- 功能：业务咨询默认 Auth；变更：为既有模型策略补充 Codex Auth 目录；目的：由服务端统一新咨询的执行身份
 ALTER TABLE consult_model_policy ADD COLUMN codex_home TEXT;
+ALTER TABLE consult_model_policy ADD COLUMN reasoning_effort TEXT NOT NULL DEFAULT 'low';
+ALTER TABLE consult_model_policy ADD COLUMN speed TEXT NOT NULL DEFAULT 'default';
 
 -- 教学 Agent 使用既有 Registry 和候选版本，不创建新的菜单或网关配置
 INSERT OR IGNORE INTO consult_agent_definition (

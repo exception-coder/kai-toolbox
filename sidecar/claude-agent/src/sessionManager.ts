@@ -1784,7 +1784,7 @@ export class SessionManager {
 
   /** 切换会话权限模式，下一轮 runTurn 生效。 */
   configureConsultAccount(id: string, value: unknown): void {
-    const config = value as { codexHome?: unknown; model?: unknown; segmentId?: unknown; resetThread?: unknown }
+    const config = value as { codexHome?: unknown; model?: unknown; segmentId?: unknown; resetThread?: unknown; reasoningEffort?: unknown; speed?: unknown }
     const original = this.sessions.get(id)
     if (!original || original.toolPolicy !== 'consult-readonly') {
       throw new Error('统一账号只适用于原业务咨询会话')
@@ -1800,8 +1800,9 @@ export class SessionManager {
         false, undefined, false, undefined, 'default', 'consult-readonly', original.consultEvidenceSystems)
     }
     const selected = this.sessions.get(id)!
-    if (selected.model !== config.model) this.setCodexOptions(id, '', 'default')
     selected.model = config.model
+    this.setCodexOptions(id, typeof config.reasoningEffort === 'string' ? config.reasoningEffort : '',
+      typeof config.speed === 'string' ? config.speed : 'default')
     selected.consultSegmentId = config.segmentId
   }
 

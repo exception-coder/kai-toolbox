@@ -23,9 +23,13 @@ class ConsultRuntimePolicyProviderTest {
         when(sessions.findByDevSessionId("s")).thenReturn(Optional.of(consultation));
         when(policy.get()).thenReturn(new BusinessConsultModelPolicyView("model", "模型", "B", 2L, 2, "VALID", 2L));
         assertThat(provider.resolve("s", 7L).orElseThrow().codexHome()).isEqualTo("B");
-        assertThat(provider.resolve("s", 7L).orElseThrow().model()).isEqualTo("original-model");
-        when(policy.get()).thenReturn(new BusinessConsultModelPolicyView("model", "模型", "C", 3L, 3, "VALID", 3L));
-        assertThat(provider.resolve("s", 7L).orElseThrow().codexHome()).isEqualTo("C");
+        assertThat(provider.resolve("s", 7L).orElseThrow().model()).isEqualTo("model");
+        when(policy.get()).thenReturn(new BusinessConsultModelPolicyView("new-model", "模型", "C", 3L, 3, "VALID", 3L, "high", "fast"));
+        var updated = provider.resolve("s", 7L).orElseThrow();
+        assertThat(updated.codexHome()).isEqualTo("C");
+        assertThat(updated.model()).isEqualTo("new-model");
+        assertThat(updated.reasoningEffort()).isEqualTo("high");
+        assertThat(updated.speed()).isEqualTo("fast");
         assertThat(consultation.getCodexHome()).isEqualTo("old");
     }
 

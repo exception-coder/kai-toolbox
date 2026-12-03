@@ -61,7 +61,7 @@ class ConsultQuestionClassifierTest {
         when(runnerProvider.getIfAvailable()).thenReturn(runner);
         when(sessionRepo.findById("session-1")).thenReturn(Optional.of(
                 ConsultSession.builder().sessionId("session-1").userId("7").engine("codex")
-                        .model("gpt-5.6-codex").codexReasoningEffort("high").codexSpeed("fast")
+                        .model("old-model").codexReasoningEffort("low").codexSpeed("default")
                         .codexHome("C:\\Users\\zhang\\.codex").build()));
         when(turnRepo.findBySession("session-1")).thenReturn(List.of(
                 ConsultTurn.builder().question("首个问题").build()));
@@ -88,7 +88,7 @@ class ConsultQuestionClassifierTest {
     private static BusinessConsultModelPolicyService policy() {
         var policy = mock(BusinessConsultModelPolicyService.class);
         when(policy.get()).thenReturn(new com.exceptioncoder.toolbox.foreconsult.api.dto.BusinessConsultModelPolicyView(
-                "model", "模型", "platform-new-account", 1L));
+                "gpt-5.6-codex", "模型", "platform-new-account", 1L, 2, "VALID", 1L, "high", "fast"));
         return policy;
     }
 }

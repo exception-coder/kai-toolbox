@@ -7,6 +7,14 @@ The server SHALL validate and version the existing administrator-owned default a
 - **WHEN** the administrator changes account A to validated B and an existing consultation sends another question without refreshing
 - **THEN** its next execution uses B and the current policy version, while an already running A turn finishes with A
 
+#### Scenario: An administrator updates the global model configuration
+- **WHEN** the administrator saves the model, reasoning effort and speed in consultation settings
+- **THEN** the server freezes those settings on the next web consultation turn for every user, including existing consultations, and an active turn keeps its original settings
+
+#### Scenario: The owner opens the personal account drawer
+- **WHEN** the owner opens 「我的系统账号」
+- **THEN** the drawer manages the existing personal binding without changing the message layout, and closing the drawer returns focus to its trigger
+
 ### Requirement: Durable and authorized context continuation
 The platform SHALL preserve consultation identity, ownership, saved history and file authorization independently of AI login. A new account SHALL use a new native thread and authorized persisted context, with paged access to long raw evidence and explicit gaps.
 

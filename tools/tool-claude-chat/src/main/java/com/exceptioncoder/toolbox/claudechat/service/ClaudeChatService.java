@@ -2256,12 +2256,9 @@ public class ClaudeChatService {
                         if (!ctx.consultAccountPlan.segment().equals(segment)) return;
                         consultRuntime.initialized(ctx.consultAccountPlan, sdkSessionId);
                         ctx.codexHome = ctx.consultAccountPlan.selection().codexHome();
-                        boolean modelChanged = !java.util.Objects.equals(ctx.currentModel, ctx.consultAccountPlan.selection().model());
                         ctx.currentModel = ctx.consultAccountPlan.selection().model();
-                        if (ctx.consultAccountPlan.switched() || modelChanged) {
-                            ctx.codexReasoningEffort = null;
-                            ctx.codexSpeed = "default";
-                        }
+                        ctx.codexReasoningEffort = normalizeCodexReasoningEffort(ctx.consultAccountPlan.selection().reasoningEffort());
+                        ctx.codexSpeed = normalizeCodexSpeed(ctx.consultAccountPlan.selection().speed());
                         ctx.engine = "codex";
                         ctx.apiBaseUrl = null;
                         ctx.authToken = null;

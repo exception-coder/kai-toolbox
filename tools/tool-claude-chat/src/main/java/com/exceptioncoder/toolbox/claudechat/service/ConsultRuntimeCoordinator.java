@@ -214,7 +214,8 @@ public class ConsultRuntimeCoordinator {
                        BrowserInput browserInput) {
         public Map<String, Object> configuration() {
             return Map.of("codexHome", selection.codexHome(), "model", selection.model(), "segmentId", segment,
-                    "resetThread", switched, "policyVersion", selection.version());
+                    "resetThread", switched, "policyVersion", selection.version(),
+                    "reasoningEffort", selection.reasoningEffort(), "speed", selection.speed());
         }
     }
 

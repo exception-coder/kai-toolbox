@@ -10,7 +10,9 @@ it('restores only metadata and checks saved credentials without sending a passwo
   const saved = { configured: true, siteUrl: 'https://test.example', environment: 'TEST', username: 'me', loginPage: '/login', loginStatus: 'CHECK_REQUIRED', checkedAt: 1000 }
   http.mockResolvedValue(saved)
   const view = render(<ConsultPersonalLogin consultId="next-consult" />)
-  await act(async () => { view.container.querySelector('details')!.open = true; fireEvent(view.container.querySelector('details')!, new Event('toggle')) })
+  fireEvent.click(screen.getByRole('button', { name: '我的系统账号' }))
+  expect(screen.getByRole('dialog', { name: '我的系统账号' })).toBeVisible()
+  expect(view.container.querySelector('form')).toBeNull()
   await waitFor(() => expect(screen.getByLabelText('个人账号')).toHaveValue('me'))
   expect(screen.getByLabelText('密码')).toHaveValue('')
   expect(screen.queryByText(/已登录并保存/)).not.toBeInTheDocument()
@@ -23,15 +25,14 @@ it('restores only metadata and checks saved credentials without sending a passwo
 
 async function open() {
   http.mockResolvedValueOnce({ configured: false, expiresAt: 0 })
-  const view = render(<ConsultPersonalLogin consultId="mine" />)
-  const details = view.container.querySelector('details')!
-  await act(async () => { details.open = true; fireEvent(details, new Event('toggle')) })
+  render(<ConsultPersonalLogin consultId="mine" />)
+  fireEvent.click(screen.getByRole('button', { name: '我的系统账号' }))
   await waitFor(() => expect(screen.getByRole('button', { name: '保存账号并登录' })).not.toBeDisabled())
   fireEvent.change(screen.getByLabelText('应用地址'), { target: { value: 'https://test.example' } })
   fireEvent.change(screen.getByLabelText('站点环境'), { target: { value: 'TEST' } })
   fireEvent.change(screen.getByLabelText('个人账号'), { target: { value: 'me' } })
   fireEvent.change(screen.getByLabelText('密码'), { target: { value: 'private-secret' } })
-  return view
+  return { container: screen.getByRole('dialog') }
 }
 
 it('submits only to the owner endpoint and clears password after login and logout', async () => {

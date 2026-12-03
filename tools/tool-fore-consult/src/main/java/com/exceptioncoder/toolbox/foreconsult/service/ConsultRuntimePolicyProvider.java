@@ -77,11 +77,10 @@ public class ConsultRuntimePolicyProvider implements ConsultationRuntimePolicy {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "业务咨询默认账号或模型尚未配置，请联系管理员");
             }
             try {
-                String model = session.getModel() == null || session.getModel().isBlank() ? selected.model() : session.getModel();
-                return new Selection(session.getSessionId(), selected.codexHome(), model, selected.version(),
+                return new Selection(session.getSessionId(), selected.codexHome(), selected.model(), selected.version(),
                         mapper.writeValueAsString(java.util.Map.of("title", session.getQuestionTitle() == null ? "" : session.getQuestionTitle(),
                                 "system", session.getSystemName() == null ? "" : session.getSystemName(), "modules", session.getModuleNames() == null ? "[]" : session.getModuleNames(),
-                                "scope", session.getEvidenceRouteSnapshot() == null ? "" : session.getEvidenceRouteSnapshot())));
+                                "scope", session.getEvidenceRouteSnapshot() == null ? "" : session.getEvidenceRouteSnapshot())), selected.reasoningEffort(), selected.speed());
             } catch (com.fasterxml.jackson.core.JsonProcessingException error) {
                 throw new IllegalStateException("无法读取已保存的咨询上下文，原咨询已保留", error);
             }
