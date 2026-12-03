@@ -656,9 +656,10 @@ export function ConsultConversation({
                         reading={readingId === it.id}
                       />
                       {showRating && it.kind === 'assistant' && it.forkAnchor && !readOnly && chat.currentEngine === 'codex' && (
-                        <button type="button" className="min-h-9 rounded px-2 text-xs text-muted-foreground hover:text-foreground focus-visible:outline focus-visible:outline-2"
+                        <button type="button" aria-label="从此处分叉" title="从此处分叉"
+                          className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline focus-visible:outline-2 disabled:opacity-50 sm:size-7"
                           disabled={running || chat.state !== 'ready'} onClick={() => chat.forkSession(it.forkAnchor!)}>
-                          从此处分叉
+                          <GitBranch className="size-4 sm:size-3.5" aria-hidden="true" />
                         </button>
                       )}
                       {showRating && <>
