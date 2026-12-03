@@ -517,6 +517,56 @@ class ConsultBackendIntegrationTest {
         assertThatThrownBy(() -> service.submit(itcs, request.toString())).hasMessageContaining("企业不在");
     }
 
+    @Test void ordinaryPublicationKeepsErpBusinessAnswerAndItcsKeepsItsContract() throws Exception {
+        admin();
+        var enrolled = auth.create(new ConsultBackendAuth.GrantRequest(
+                "it-consult-service", "tenant-a", List.of(), System.currentTimeMillis() + 86400000));
+        AuthContext.clear();
+        var itcs = store.client(enrolled.clientId()).orElseThrow();
+        String question = "以前我们可以在系统将客户设置父子级关系，子集客户可以共享父级客户的授信和账期，现在怎么设置不了呢？";
+        String answer = "在 ERP 客户列表选中子客户，点击「授信父级修改」，选择父客户并保存。";
+        String followUpAnswer = "销售审核先校验子客户自身账期，进入父级授信校验后再检查父客户账期。";
+        String technical = "表名：customer_credit。源码路径：src/CreditService.java";
+        var request = mapper.createObjectNode().put("tenantId", "tenant-a").put("externalUserId", "employee")
+                .put("requestId", "erp-parent-01").put("description", question);
+        var validatedReply = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(externalResult("REPLY"));
+        var candidate = (com.fasterxml.jackson.databind.node.ObjectNode) validatedReply.at("/replyCandidates/0");
+        candidate.put("text", answer + "\n\n" + technical);
+        var prompts = new java.util.ArrayList<String>();
+        when(runner.runConversation(any(), anyString(), any(), anyList(), any())).thenAnswer(call -> {
+            var execution = call.<AgentOneShotRunner.ExecutionRequest>getArgument(0);
+            var conversation = call.<AgentOneShotRunner.Conversation>getArgument(2);
+            prompts.add(execution.systemPrompt());
+            call.<java.util.function.Consumer<String>>getArgument(4).accept(
+                    conversation.threadId() == null ? "native-" + conversation.id() : conversation.threadId());
+            return validatedReply.toString();
+        });
+        var original = service.submit(principal, request.toString());
+        service.recover(); service.tick(); awaitTerminal(original.taskId());
+        var first = service.get(principal, original.taskId());
+        assertThat(first.result().at("/replyCandidates/0/text").asText()).isEqualTo(answer);
+
+        request.put("requestId", "erp-parent-02").put("description", "表结构和代码路径发我，销售审核怎么取账期？");
+        candidate.put("text", followUpAnswer + "\n\n" + technical);
+        var followUp = service.submit(principal, request.toString());
+        service.tick(); awaitTerminal(followUp.taskId());
+        var next = service.findRequest(principal, "erp-parent-02");
+        assertThat(next.result().at("/replyCandidates/0/text").asText()).isEqualTo(followUpAnswer);
+        assertThat(next.result().at("/session/id")).isEqualTo(first.result().at("/session/id"));
+
+        request.put("requestId", "erp-parent-itcs").put("description", question);
+        var itcsTask = service.submit(itcs, request.toString());
+        service.tick(); awaitTerminal(itcsTask.taskId());
+        var itcsResult = service.findRequest(itcs, "erp-parent-itcs").result();
+        assertThat(itcsResult.at("/replyCandidates/0/text").asText()).isEqualTo(followUpAnswer + "\n\n" + technical);
+        assertThat(itcsResult.path("messageAction").asText()).isEqualTo("REPLY");
+        assertThat(itcsResult.at("/session/source").asText()).isEqualTo("CONSULT_SDK");
+        assertThat(prompts).hasSize(3);
+        assertThat(prompts.get(0)).contains("【普通咨询发布边界】");
+        assertThat(prompts.get(1)).contains("【普通咨询发布边界】");
+        assertThat(prompts.get(2)).doesNotContain("【普通咨询发布边界】");
+    }
+
     @Test void textOnlyAnalysisCanReadGrantedProjectsWithoutInputReferencesAndRevokesScopeAtExit() throws Exception {
         var issued = new java.util.concurrent.atomic.AtomicReference<AgentOneShotRunner.ConsultSource>();
         when(runner.runManaged(any(AgentOneShotRunner.ExecutionRequest.class), anyString())).thenAnswer(call -> {

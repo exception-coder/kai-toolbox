@@ -1,9 +1,23 @@
 package com.exceptioncoder.toolbox.claudechat.service;
 
 /** Same known consultation marker semantics as the platform display, without exposing legacy instruction bundles. */
+import com.exceptioncoder.toolbox.claudechat.api.dto.ChatMessageView;
+import com.exceptioncoder.toolbox.claudechat.api.dto.MessagePage;
+import com.exceptioncoder.toolbox.llm.spi.ConsultationBusinessOutput;
+
 public final class ConsultClientMessageProjector {
 
     private ConsultClientMessageProjector() {}
+
+    public static MessagePage projectHistory(MessagePage page) {
+        var items = page.items().stream()
+                .filter(item -> !"tool".equals(item.kind()))
+                .map(item -> "assistant".equals(item.kind())
+                        ? ChatMessageView.assistant(item.id(), ConsultationBusinessOutput.answer(item.text()), item.forkAnchor(), item.ts())
+                        : item)
+                .toList();
+        return new MessagePage(items, page.nextBefore(), page.transcriptMissing(), page.nextCursor(), page.historyGap());
+    }
 
     public static String userText(String raw) {
         if (raw == null) return "";

@@ -2188,8 +2188,7 @@ export function ForeConsultPage() {
           draftCache={conversationDrafts.current}
           readOnly={activeConsultReadOnly}
           voiceVisible={!newConsultDraftOpen && !viewSession && (!phone || mobileView === 'consult')}
-          nativeVoiceEnabled={user?.userId != null && currentConsult?.userId === String(user.userId)
-            && currentConsult.devSessionId === chat.sessionId}
+          nativeVoiceEnabled={false}
           onViewArchive={() => setViewSession({ id: activeConsultId, title: activeQuestionTitle || '历史咨询' })}
           embedded compactComposer={compact} phoneLayout={phone}
           chat={chat}

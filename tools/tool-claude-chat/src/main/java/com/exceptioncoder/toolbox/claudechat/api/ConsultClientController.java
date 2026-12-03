@@ -64,12 +64,12 @@ public class ConsultClientController {
         coordinator.ensureHistory(
             sessions.findById(bound.runtimeId()).orElseThrow()
         );
-        var page = history.messages(
+        var page = history.publicMessages(
             bound.runtimeId(),
             before,
             Math.max(1, Math.min(limit, 100))
         );
-        var items = page
+        var items = com.exceptioncoder.toolbox.claudechat.service.ConsultClientMessageProjector.projectHistory(page)
             .items()
             .stream()
             .filter(

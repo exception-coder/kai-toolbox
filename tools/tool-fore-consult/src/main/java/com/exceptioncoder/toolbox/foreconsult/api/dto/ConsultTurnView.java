@@ -49,11 +49,11 @@ public record ConsultTurnView(
 
     public static ConsultTurnView from(ConsultTurn t) {
         return new ConsultTurnView(
-                t.getTurnId(), t.getTurnIndex(), t.getQuestion(), t.getAnswer(),
-                t.getRefMenuPaths(), t.getRefGraphifyNodes(), t.getRefDomainKnowledge(),
+                t.getTurnId(), t.getTurnIndex(), t.getQuestion(), com.exceptioncoder.toolbox.llm.spi.ConsultationBusinessOutput.answer(t.getAnswer()),
+                com.exceptioncoder.toolbox.llm.spi.ConsultationBusinessOutput.answer(t.getRefMenuPaths()), null, null,
                 t.getRecognizedSystemName(), parseStringList(t.getRecognizedModuleNames()),
-                t.getProblemCategory(), t.getRecognitionStatus(), parseStringList(t.getRecognitionEvidence()),
-                t.getTraceId(), parseAttachments(t.getAttachments()), t.getCreatedAt());
+                t.getProblemCategory(), t.getRecognitionStatus(), List.of(),
+                null, parseAttachments(t.getAttachments()), t.getCreatedAt());
     }
 
     private static List<AttView> parseAttachments(String json) {

@@ -119,6 +119,22 @@ final class SessionEventChannel {
         ServerMessage visibleMessage = SessionExecutionPolicy.isReviewOnly(
                 SessionExecutionPolicy.forWebSocket(ws.getUri()))
                 ? ReviewPublicMessageProjector.projectRealtime(msg) : msg;
+        if (SessionExecutionPolicy.isConsultReadonly(SessionExecutionPolicy.forWebSocket(ws.getUri()))
+                && (visibleMessage instanceof ServerMessage.ToolUse || visibleMessage instanceof ServerMessage.ToolResult
+                || visibleMessage instanceof ServerMessage.PermissionRequest
+                || visibleMessage instanceof ServerMessage.ToolActivity
+                || visibleMessage instanceof ServerMessage.CodexActivity
+                || visibleMessage instanceof ServerMessage.EngineEvent
+                || visibleMessage instanceof ServerMessage.QuestionRequest request && request.questions().stream().anyMatch(question ->
+                    com.exceptioncoder.toolbox.llm.spi.ConsultationBusinessOutput.restricted(question.question())
+                    || com.exceptioncoder.toolbox.llm.spi.ConsultationBusinessOutput.restricted(question.header())
+                    || question.options() != null && question.options().stream().anyMatch(option ->
+                        com.exceptioncoder.toolbox.llm.spi.ConsultationBusinessOutput.restricted(option.label())
+                        || com.exceptioncoder.toolbox.llm.spi.ConsultationBusinessOutput.restricted(option.description())))
+                || visibleMessage instanceof ServerMessage.CodexPrediction prediction
+                    && com.exceptioncoder.toolbox.llm.spi.ConsultationBusinessOutput.restricted(prediction.text())
+                || visibleMessage instanceof ServerMessage.ClaudePrediction prediction
+                    && com.exceptioncoder.toolbox.llm.spi.ConsultationBusinessOutput.restricted(prediction.text()))) return;
         if (visibleMessage == null) return;
         try {
             synchronized (ws) {

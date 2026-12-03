@@ -114,7 +114,8 @@ public class ClaudeChatHistoryController {
             }
             if (SessionExecutionPolicy.isConsultReadonly(db.getExecutionPolicy()) && consultHistory != null) {
                 if (consultRuntime != null) consultRuntime.ensureHistory(db);
-                if (consultHistory.imported(db.getId())) return consultHistory.messages(db.getId(), before, limit);
+                if (consultHistory.imported(db.getId())) return com.exceptioncoder.toolbox.claudechat.service.ConsultClientMessageProjector.projectHistory(
+                        consultHistory.publicMessages(db.getId(), before, limit));
             }
             boolean matches = sdkSessionId.equals(db.getSdkSessionId());
             if (!matches && db.getEngineSessions() != null) {
@@ -139,6 +140,9 @@ public class ClaudeChatHistoryController {
         boolean trustedPage = db != null && (sessionId != null && !sessionId.isBlank() || "cursor".equals(pagination));
         if ("cursor".equals(pagination)) {
             MessagePage page = history.readCursorMessages(cwd, sdkSessionId, codexHome, before, cursor, limit);
+            if (db != null && SessionExecutionPolicy.isConsultReadonly(db.getExecutionPolicy())) {
+                return com.exceptioncoder.toolbox.claudechat.service.ConsultClientMessageProjector.projectHistory(page);
+            }
             return trustedPage && artifactReferences != null ? artifactReferences.remember(db, page) : page;
         }
         if (cursor != null) {
@@ -146,6 +150,9 @@ public class ClaudeChatHistoryController {
                     org.springframework.http.HttpStatus.BAD_REQUEST, "字节游标需要匹配的分页模式");
         }
         MessagePage page = history.readMessages(cwd, sdkSessionId, codexHome, before, limit);
+        if (db != null && SessionExecutionPolicy.isConsultReadonly(db.getExecutionPolicy())) {
+            return com.exceptioncoder.toolbox.claudechat.service.ConsultClientMessageProjector.projectHistory(page);
+        }
         return trustedPage && artifactReferences != null ? artifactReferences.remember(db, page) : page;
     }
 

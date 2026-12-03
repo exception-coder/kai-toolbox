@@ -105,7 +105,7 @@ public class ConsultAnalysisService {
                             execution, screenshotProjects(activeClient, input, imageInputs), () -> false, activeClient));
                     auth.active(client.id());
                     execution.complete(result.path("missingInformation").isEmpty() ? "SUCCEEDED" : "NEEDS_INFORMATION", null);
-                    return new DirectResult(input.requestId(), result);
+                    return new DirectResult(input.requestId(), ConsultAnalysisPublication.project(client, result));
                 } catch (Exception error) {
                     execution.complete("FAILED", error instanceof ConsultBackendException known ? known.code() : "ANALYSIS_FAILED");
                     throw error;
@@ -198,7 +198,7 @@ public class ConsultAnalysisService {
         var existing = store.request(client.id(), input.requestId());
         if (existing.isPresent()) {
             if (!existing.get().inputHash().equals(hash)) throw new ConsultBackendException(409, "IDEMPOTENCY_CONFLICT", "相同 requestId 已用于不同内容", false);
-            return view(existing.get());
+            return view(client, existing.get());
         }
         if (input.externalUserId() != null) {
             if (store.externalUserPending(client.id(), input)) {
@@ -223,13 +223,13 @@ public class ConsultAnalysisService {
         images.admit(client, input.attachmentIds(), () -> store.insertTask(task));
         LOG.info("Consult backend admitted client={} request={} task={} unfinishedBeforeAdmission={}",
                 client.id(), input.requestId(), task.id(), unfinishedBeforeAdmission);
-        return view(store.task(task.id()).orElseThrow());
+        return view(client, store.task(task.id()).orElseThrow());
     }
 
-    public TaskView get(ConsultBackendStore.Client client, String id) { return view(owned(client, id)); }
+    public TaskView get(ConsultBackendStore.Client client, String id) { return view(client, owned(client, id)); }
 
     public TaskView findRequest(ConsultBackendStore.Client client, String requestId) {
-        return view(store.request(client.id(), requestId).orElseThrow(ConsultAnalysisService::notFound));
+        return view(client, store.request(client.id(), requestId).orElseThrow(ConsultAnalysisService::notFound));
     }
 
     public TaskView cancel(ConsultBackendStore.Client client, String id) {
@@ -360,7 +360,7 @@ public class ConsultAnalysisService {
         }
     }
 
-    private TaskView view(ConsultBackendStore.Task t) {
+    private TaskView view(ConsultBackendStore.Client client, ConsultBackendStore.Task t) {
         try {
             var input = parse(t.input());
             var result = t.result() == null ? null : mapper.readTree(t.result());
@@ -379,7 +379,7 @@ public class ConsultAnalysisService {
                 }
             }
             return new TaskView(t.id(), t.requestId(), input.problemId(), input.conversationId(), t.status(),
-                    result, error, t.createdAt(), t.startedAt(), t.finishedAt(), t.policyVersion(), input.attachmentIds(), input.externalUserId());
+                    ConsultAnalysisPublication.project(client, result), error, t.createdAt(), t.startedAt(), t.finishedAt(), t.policyVersion(), input.attachmentIds(), input.externalUserId());
         } catch (ConsultBackendException e) { throw e; }
         catch (Exception e) { throw new IllegalStateException("分析任务记录不可读", e); }
     }
