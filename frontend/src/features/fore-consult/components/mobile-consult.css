@@ -62,10 +62,6 @@
 .fc-mobile-attachments button { display: grid; place-items: center; min-width: 44px; min-height: 44px; }
 .fc-mobile-options { flex-shrink: 0; max-height: min(300px, 40%); overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid #e5e7eb; padding: 8px 16px; background: #fff; color: #1e293b; font-size: 12px; }
 .fc-mobile-options button { white-space: normal; overflow-wrap: anywhere; }
-@media (min-width: 768px) and (max-width: 1023px) {
-  .fc-mobile-consult-view { left: auto; width: min(420px, 58%); border-left: 1px solid #e5e7eb; }
-  .fc-tablet-conversation { position: absolute; inset: 0 0 0 auto; width: min(420px, 58%); z-index: 35; }
-}
 .fc-embedded-panel .fc-conversation-header button { min-height: 44px; }
 .fc-embedded-panel .fc-conversation-header .uppercase { display: none; }
 @media (max-width: 1023px) {
@@ -73,9 +69,6 @@
   .fc-graph-surface { top: 96px; }
   .fc-embedded-panel .fc-console-scan { display: none; }
   .fc-mobile-header-row, .fc-mobile-actions { color: #334155; }
-}
-@media (min-width: 768px) and (max-width: 1023px) {
-  .fc-graph-surface { right: min(420px, 58%); }
 }
 
 /* Phone reading workspace. The shell owns the keyboard-adjusted viewport. */

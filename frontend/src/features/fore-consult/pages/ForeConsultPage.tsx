@@ -1768,7 +1768,7 @@ export function ForeConsultPage() {
         </div>
       )}
 
-      <div ref={graphRef} id="fc-graph-view" role={compact ? 'tabpanel' : undefined} aria-labelledby={compact ? 'fc-graph-tab' : undefined} className="fc-graph-surface absolute inset-0" hidden={(!compact && !desktopGraphOpen) || (phone && mobileView !== 'graph')}>
+      <div ref={graphRef} id="fc-graph-view" role={compact ? 'tabpanel' : undefined} aria-labelledby={compact ? 'fc-graph-tab' : undefined} className="fc-graph-surface absolute inset-0" hidden={compact ? mobileView !== 'graph' : !desktopGraphOpen}>
       {(phone || (!compact && desktopGraphOpen)) && <MobileSystemGraph
         desktop={!compact} exploring={desktopLayout.mode === 'explore'}
         onToggleExplore={() => desktopLayout.changeLayout({ mode: desktopLayout.mode === 'explore' ? 'split' : 'explore' })}
@@ -1960,7 +1960,7 @@ export function ForeConsultPage() {
 
       </>}
       </div>
-      {compact && !viewSession && (!activeConsultId || newConsultDraftOpen) && <section id="fc-consult-view" role="tabpanel" aria-labelledby="fc-consult-tab" className="fc-mobile-consult-view" hidden={phone && mobileView !== 'consult'}>
+      {compact && !viewSession && (!activeConsultId || newConsultDraftOpen) && <section id="fc-consult-view" role="tabpanel" aria-labelledby="fc-consult-tab" className="fc-mobile-consult-view" hidden={mobileView !== 'consult'}>
         <div className="fc-mobile-empty">
           <div className="fc-mobile-welcome"><h2>从一个问题开始</h2><p>描述遇到的问题，或添加业务截图。Forge 会自动定位相关系统。</p>{hasSourcePreference && <p>优先探索：{displayName(system)}</p>}{activeConsultId && <><p>原咨询已保留，可从历史咨询继续。</p><button type="button" disabled={startMutation.isPending} className="mt-3 min-h-11 text-sm underline underline-offset-4 disabled:opacity-40" onClick={() => { setNewConsultDraftOpen(false); requestAnimationFrame(() => newConsultTrigger.current?.focus()) }}>返回当前咨询</button></>}</div>
           <MobileConsultComposer value={ask} dictating={dictating} onChange={setAsk} title={questionTitle} onTitleChange={setQuestionTitle}
@@ -1968,7 +1968,7 @@ export function ForeConsultPage() {
             onSend={() => startMutation.mutate()} canSend={canStart} disabled={!initialSessionStateResolved}
             attachmentsDisabled={!initialSessionStateResolved || attachments.length >= MAX_ATT || attachmentChecking}
             notice={attachmentNotice || (startMutation.isError ? (startMutation.error instanceof Error ? startMutation.error.message : '创建咨询失败，请重试') : startMutation.isPending ? '正在创建咨询…' : null)} modelLabel={consultModel ?? modelPolicy?.model ?? '业务默认模型'}
-            voice={(!phone || mobileView === 'consult') && <ConsultVoiceActions disabled={!initialSessionStateResolved || startMutation.isPending} onDictatingChange={setDictating} onText={value => setAsk(previous => previous ? `${previous}\n${value}` : value)} />}
+            voice={mobileView === 'consult' && <ConsultVoiceActions disabled={!initialSessionStateResolved || startMutation.isPending} onDictatingChange={setDictating} onText={value => setAsk(previous => previous ? `${previous}\n${value}` : value)} />}
             canConfigureModel={isAdmin} options={isAdmin ? modelOptions : undefined}
           />
         </div>
@@ -2179,7 +2179,7 @@ export function ForeConsultPage() {
 
       {/* 独立业务咨询会话面板（不用 Vibe Coding 悬浮窗，复用同一 WS 同步渲染） */}
       {(conversationOpen || compact) && activeConsultId && (
-        <div id={compact && !newConsultDraftOpen && !viewSession ? 'fc-consult-view' : undefined} role={compact ? 'tabpanel' : undefined} aria-labelledby={compact ? 'fc-consult-tab' : undefined} className={compact ? 'fc-mobile-consult-view' : 'fc-desktop-conversation'} hidden={newConsultDraftOpen || Boolean(viewSession) || (phone && mobileView !== 'consult')}>
+        <div id={compact && !newConsultDraftOpen && !viewSession ? 'fc-consult-view' : undefined} role={compact ? 'tabpanel' : undefined} aria-labelledby={compact ? 'fc-consult-tab' : undefined} className={compact ? 'fc-mobile-consult-view' : 'fc-desktop-conversation'} hidden={newConsultDraftOpen || Boolean(viewSession) || (compact && mobileView !== 'consult')}>
         {!compact && sourceReference && <aside className="fc-desktop-notice"><span>延续自：{sourceReference.sourceTitle} · 已带入 {sourceReference.excerptTurnCount} 轮以内的摘录</span>
           <button type="button" onClick={() => setViewSession({ id: sourceReference.sourceSessionId, title: sourceReference.sourceTitle, reference: true })}>查看旧咨询</button></aside>}
         {forkOpenError && <p role="alert" className="px-4 text-sm">分叉已创建，暂时无法打开。请从历史咨询打开新分支。</p>}
@@ -2187,7 +2187,7 @@ export function ForeConsultPage() {
           key={`conversation:${activeConsultId}`}
           draftCache={conversationDrafts.current}
           readOnly={activeConsultReadOnly}
-          voiceVisible={!newConsultDraftOpen && !viewSession && (!phone || mobileView === 'consult')}
+          voiceVisible={!newConsultDraftOpen && !viewSession && (!compact || mobileView === 'consult')}
           nativeVoiceEnabled={false}
           onViewArchive={() => setViewSession({ id: activeConsultId, title: activeQuestionTitle || '历史咨询' })}
           embedded compactComposer={compact} phoneLayout={phone}
@@ -2319,7 +2319,7 @@ export function ForeConsultPage() {
 
       {/* 历史咨询详情（只读查看归档问答） */}
       {viewSession && (
-        <div id={compact ? 'fc-consult-view' : undefined} role={compact ? 'tabpanel' : undefined} aria-labelledby={compact ? 'fc-consult-tab' : undefined} className={compact ? 'fc-mobile-consult-view' : 'fc-desktop-archive'} hidden={phone && mobileView !== 'consult'}>
+        <div id={compact ? 'fc-consult-view' : undefined} role={compact ? 'tabpanel' : undefined} aria-labelledby={compact ? 'fc-consult-tab' : undefined} className={compact ? 'fc-mobile-consult-view' : 'fc-desktop-archive'} hidden={compact && mobileView !== 'consult'}>
           <ConsultHistoryDetail key={`history:${viewSession.id}`} embedded sessionId={viewSession.id} title={viewSession.title} onResume={viewSession.reference ? undefined : resumeConsult} onClose={() => { if (viewSession.reference) returnToDesktopConsult(); else { setViewSession(null); setHistoryOpen(true) } }} />
         </div>
       )}

@@ -7,9 +7,9 @@ import type { ConsultSessionView } from '../api'
 const calls = vi.hoisted(() => ({
   history: vi.fn(), own: vi.fn(), runtime: vi.fn(), switchTo: vi.fn(), start: vi.fn(), continuation: vi.fn(), archive: vi.fn(), detail: vi.fn(), forked: undefined as ((sessionId: string) => void) | undefined,
 }))
-const viewport = vi.hoisted(() => ({ phone: false, userId: undefined as number | undefined }))
+const viewport = vi.hoisted(() => ({ phone: false, tablet: false, userId: undefined as number | undefined }))
 vi.mock('../consultContinuation', () => ({ requestConsultContinuation: calls.continuation }))
-vi.mock('../useConsultLayout', () => ({ useConsultLayout: () => ({ phone: viewport.phone, compact: viewport.phone, layout: viewport.phone ? 'phone' : 'desktop' }) }))
+vi.mock('../useConsultLayout', () => ({ useConsultLayout: () => ({ phone: viewport.phone, compact: viewport.phone || viewport.tablet, layout: viewport.phone ? 'phone' : viewport.tablet ? 'tablet' : 'desktop' }) }))
 vi.mock('@/lib/auth', () => ({ useAuth: () => ({ user: { userId: viewport.userId, username: 'admin', roles: ['USER'] } }) }))
 vi.mock('@/components/ui/confirm-dialog', () => ({ useConfirm: () => vi.fn() }))
 vi.mock('@/components/ui/prompt-dialog', () => ({ usePrompt: () => vi.fn() }))
@@ -51,6 +51,7 @@ const pending: ConsultSessionView = {
 
 beforeEach(() => {
   viewport.phone = false
+  viewport.tablet = false
   viewport.userId = undefined
   localStorage.removeItem('forge:consult:layout:91')
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
@@ -346,9 +347,10 @@ it('reads a source reference without switching the active runtime and can return
   expect(calls.start).not.toHaveBeenCalled()
 })
 
-it('preserves the mobile first-question draft while switching between consultation and graph', async () => {
-  viewport.phone = true
+it.each(['phone', 'tablet'] as const)('preserves the first-question draft and shows one pane on %s', async layout => {
+  viewport[layout] = true
   mount()
+  expect(document.getElementById('fc-graph-view')).not.toBeVisible()
   const edit = await screen.findByRole('button', { name: '编辑咨询' })
   await waitFor(() => expect(edit).toBeEnabled())
   fireEvent.click(edit)
@@ -356,8 +358,10 @@ it('preserves the mobile first-question draft while switching between consultati
   fireEvent.click(screen.getByRole('button', { name: '完成' }))
   await waitFor(() => expect(screen.queryByRole('dialog', { name: '编辑咨询' })).not.toBeInTheDocument())
   fireEvent.click(screen.getByRole('tab', { name: '系统图谱' }))
+  expect(document.getElementById('fc-graph-view')).toBeVisible()
   expect(screen.queryByRole('button', { name: '编辑咨询' })).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('tab', { name: /^咨询$/ }))
+  expect(document.getElementById('fc-graph-view')).not.toBeVisible()
   expect(screen.getByRole('button', { name: '编辑咨询' })).toHaveTextContent('检查手机订单日期')
   expect(calls.start).not.toHaveBeenCalled()
 })
