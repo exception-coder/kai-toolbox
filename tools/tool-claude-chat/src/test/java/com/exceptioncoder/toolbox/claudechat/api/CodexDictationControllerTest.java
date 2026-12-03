@@ -108,6 +108,18 @@ class CodexDictationControllerTest {
     }
 
     @Test
+    void distinguishesNoSpeechFromAnUpstreamFailure() throws Exception {
+        allow("codex");
+        when(sidecar.codexDictation(eq("selected-home"), any(byte[].class)))
+                .thenReturn(Optional.of(mapper.readTree("{\"errorCode\":\"NO_SPEECH\"}")),
+                        Optional.of(mapper.readTree("{\"error\":\"上游不可用\"}")));
+        assertEquals(422, assertThrows(ResponseStatusException.class,
+                () -> controller.transcribe("session", new ByteArrayInputStream(new byte[2]))).getStatusCode().value());
+        assertEquals(502, assertThrows(ResponseStatusException.class,
+                () -> controller.transcribe("session", new ByteArrayInputStream(new byte[2]))).getStatusCode().value());
+    }
+
+    @Test
     void keepsFailureExplicitAndReturnsNoCredentialsFromAvailability() throws Exception {
         allow("codex");
         when(sidecar.codexDictation("selected-home", null)).thenReturn(Optional.of(

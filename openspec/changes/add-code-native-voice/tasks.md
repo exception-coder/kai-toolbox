@@ -95,3 +95,6 @@ Refresh correction evidence (2026-09-13): the supplied screenshot shows a discon
 真实上游验证使用 Windows 本机合成的 16kHz 单声道 PCM16 样本，未访问用户麦克风；经当前默认 Codex ChatGPT 登录和独立听写流返回完整 `Forge dictation verification. One two three.`。没有创建、续接或启动原生代码线程。协议兼容证据来自本机桌面 26.1027.3384.0 与 CLI 0.162.1，客户端内部协议不保证上游长期兼容。真实手机录音、浏览器解码/权限和端到端 HTTP/Sidecar 新运行版本仍未验证；既有浏览器访问限制未绕过。手机/桌面预览入口为 WAITING_VIEWER_AUTH，仅表示入口可打开。未重启、未推送、无数据库变更。
 
 功能提交 `c53f6d21` 后，既有前端守护器自动构建并发布 static 版本 `390c3db51ca2ed9770535373`，CLI 元数据指向该提交及 frontend tree `bf370ef53418e3ee39b83e0e4d4a6911f7d7d653`。实际页面、入口与 ChatControlWorkspace 资源均 HTTP 200，线上聊天 chunk 包含原生听写的会话绑定；日志保留既有构建提示，无本次构建失败。21:34:27–21:36:05 连续观察 98.6 秒，前端版本不变，页面和后端 `/api/tools` 均 HTTP 200，backend/frontend/studio PID 分别为 50144/157436/136208，ready 且重启次数始终为 0。此为前端发布与现有服务稳定证据，不能代表新 Java/Sidecar 已加载：运行 Sidecar dist 尚无听写模块，后端/Sidecar 仍待用户本次重启确认，完整手机听写验收未完成。当前听写 API 未加载时，前端明确提示更新后端，不回退到 Whisper。
+
+- [x] 区分原生听写无识别内容与上游故障。无语音结果返回 HTTP 422，录音期间显示每段 120 秒上限，上游故障仍保留诊断状态。
+- [ ] 部署后使用真实麦克风复验有声与无识别内容两条路径。

@@ -33,6 +33,8 @@ export function validateDictationAudio(audio: string): Buffer {
   return pcm
 }
 
+class NoRecognizedSpeech extends Error {}
+
 /** Credential-bearing sockets stay in Sidecar; only final text crosses the Java/browser boundary. */
 export function transcribeCodexPcm(pcm: Buffer, auth: { token: string; account: string },
   connect = () => new WebSocket(ENDPOINT, ['chatgpt-dictation', 'codex-desktop'], {
@@ -58,7 +60,7 @@ export function transcribeCodexPcm(pcm: Buffer, auth: { token: string; account: 
       socket.terminate()
       const text = [...utterances.values()].map(item => item.text).filter(Boolean).join(' ').trim()
       if (error) reject(error)
-      else if (!text) reject(new Error('没有识别到语音，请重新录音'))
+      else if (!text) reject(new NoRecognizedSpeech('没有识别到语音，请重新录音'))
       else resolve(text)
     }
     socket.on('open', () => socket.send(JSON.stringify({ type: 'session.start',
@@ -123,6 +125,7 @@ export async function handleCodexDictation(home: string | undefined, audio?: str
     return pcm ? { text: await transcribeCodexPcm(pcm, auth) } : { available: true }
   } catch (error) {
     // RPC diagnostics may contain local paths; never relay arbitrary upstream errors or credentials.
+    if (error instanceof NoRecognizedSpeech) return { errorCode: 'NO_SPEECH' }
     const message = error instanceof Error ? error.message : ''
     return { available: false, error: /^(Codex |当前 Codex |没有识别到语音|听写音频|无法连接 Codex )/.test(message)
       ? message : '无法读取当前会话的 Codex 登录状态，请检查账号后重试' }

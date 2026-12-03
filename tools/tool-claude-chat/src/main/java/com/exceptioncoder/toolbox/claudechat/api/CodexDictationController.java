@@ -73,10 +73,11 @@ public class CodexDictationController {
                         "听写服务未响应，请稍后重新录音"));
         String error = result.path("error").asText("");
         String text = result.path("text").asText("").trim();
-        if (!error.isBlank() || text.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
-                    error.isBlank() ? "没有识别到语音，请重新录音" : error);
+        if ("NO_SPEECH".equals(result.path("errorCode").asText()) || (error.isBlank() && text.isBlank())) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "没有识别到语音，请确认麦克风有声音后重新录音");
         }
+        if (!error.isBlank()) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, error);
         return Map.of("text", text);
     }
 

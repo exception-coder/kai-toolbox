@@ -4,6 +4,7 @@ import { Loader2, Mic, Square, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useVoiceRecorder } from '../hooks/useVoiceRecorder'
+import { MAX_DICTATION_SECONDS } from '../lib/dictationPcm'
 import { codexDictationAvailable, sttAvailable, transcribe, transcribeCodexDictation } from '../api'
 
 /**
@@ -130,7 +131,7 @@ export function VoiceInputButton({ onText, disabled, className, idleTarget, onId
             <span key={i} className="size-1 rounded-full bg-[var(--color-primary)] animate-pulse" style={{ animationDelay: `${i * 110}ms` }} />
           ))}
         </span>
-        <span className="min-w-[2.2ch] text-xs tabular-nums text-[var(--color-muted-foreground)]">{rec.seconds}s</span>
+        <span className="min-w-[2.2ch] text-xs tabular-nums text-[var(--color-muted-foreground)]">{rec.seconds}s{native ? ` / ${MAX_DICTATION_SECONDS}s` : ''}</span>
         <button
           type="button"
           onClick={stopAndTranscribe}
