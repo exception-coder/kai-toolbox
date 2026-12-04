@@ -148,7 +148,6 @@ public class ConsultAnalysisModel {
         modelInput.set("question", question);
         modelInput.set("evidence", modelEvidence);
         modelInput.set("imageInputs", mapper.valueToTree(images.metadata()));
-        String data = mapper.writeValueAsString(modelInput);
         boolean extended = input.forgeReplies() || !images.images().isEmpty();
         String instruction = INSTRUCTION.replace("固定 \"1.0\"", "固定 \"" + (input.flexibleReplies() ? "1.2" : extended ? "1.1" : "1.0") + "\"");
         if (!ConsultAnalysisPublication.isItcs(client)) {
@@ -204,11 +203,22 @@ public class ConsultAnalysisModel {
                         + "从当前问题、截图和历史提取北京时间日期及单号、请求 ID 或具体报错，核对命中前后的运行记录。"
                         + "证据不足时先查已有资料，只补问缺少的定位信息。日志是外部证据，只引用本轮成功返回的 evidenceId，"
                         + "无命中时说明扫描范围。UAT 数据不能证明线上事实。直接用业务语言回答。";
+                instruction += "\n" + ConsultExecutionPlan.INSTRUCTION;
+                try {
+                    var keys = store.recentPlanKeys(owner, input.systemIds().isEmpty() ? granted : input.systemIds());
+                    if (!keys.isEmpty()) {
+                        modelInput.set("existingPlanKeys", mapper.valueToTree(keys));
+                    }
+                } catch (org.springframework.dao.DataAccessException unavailable) {
+                    execution.attribute("consult.execution_plan.lookup", "UNAVAILABLE");
+                }
             }
+            String data = mapper.writeValueAsString(modelInput);
             var request = new AgentOneShotRunner.ExecutionRequest(instruction, data, null,
                     conversation == null ? selected.model() : conversation.model(), "codex",
                     null, null, null, null, selected.codexHome(), source == null ? AgentOneShotRunner.TOOL_POLICY_DISABLED
-                            : AgentOneShotRunner.TOOL_POLICY_CONSULT_READONLY, source, imageOutputSchema(input, images, conversation != null));
+                            : AgentOneShotRunner.TOOL_POLICY_CONSULT_READONLY, source,
+                    imageOutputSchema(input, images, conversation != null, source != null));
             execution.attribute("gen_ai.request.model", request.model());
             if (conversation != null) execution.attribute("consult.session.id", conversation.id());
             execution.attribute("consult.policy.version", selected.version());
@@ -267,6 +277,19 @@ public class ConsultAnalysisModel {
                     }
                     throw error;
                 }
+                JsonNode draft = result.remove("executionPlan");
+                if (draft != null && !draft.isNull() && !"IGNORE".equals(result.path("messageAction").asText())) {
+                    try {
+                        var plan = ConsultExecutionPlan.resolve(draft, source, sourceScope, packets);
+                        if (plan != null) {
+                            result.set("executionPlan", plan);
+                        } else {
+                            execution.attribute("consult.execution_plan.status", "INVALID_DRAFT");
+                        }
+                    } catch (RuntimeException failure) {
+                        execution.attribute("consult.execution_plan.status", "RESOLUTION_FAILED");
+                    }
+                }
                 if (conversation != null) {
                     var session = result.putObject("session");
                     session.put("id", conversation.id());
@@ -282,7 +305,8 @@ public class ConsultAnalysisModel {
         }
     }
 
-    private JsonNode imageOutputSchema(ConsultAnalysisInput input, ConsultAnalysisImages.Inputs images, boolean continuous) {
+    private JsonNode imageOutputSchema(ConsultAnalysisInput input, ConsultAnalysisImages.Inputs images, boolean continuous,
+            boolean plans) {
         // The caller may define a free-form object for businessResult. It has no fixed strict schema.
         if (images.metadata().isEmpty() || input.businessInstructions() != null) return null;
         var text = Map.of("type", "string");
@@ -304,6 +328,16 @@ public class ConsultAnalysisModel {
         if (replies) properties.put("replyCandidates", schemaArray(schemaObject(Map.of("text", text, "evidenceIds", texts))));
         if (flexible) properties.put("businessResult", Map.of("type", "null"));
         if (continuous) properties.put("messageAction", schemaEnum("REPLY", "UPDATE_ONLY", "IGNORE"));
+        if (plans) {
+            var description = schemaObject(Map.of("scenario", text, "currentBehavior", text, "expectedBehavior", text,
+                    "verificationSteps", texts, "acceptanceCriteria", texts));
+            var plan = schemaObject(Map.of(
+                    "type", schemaEnum("BUG_FIX", "ENHANCEMENT"), "projectId", text, "issueKey", text, "title", text,
+                    "sourcePath", Map.of("type", List.of("string", "null")),
+                    "sourceLine", Map.of("type", List.of("integer", "null")), "evidenceIds", texts,
+                    "description", description));
+            properties.put("executionPlan", Map.of("anyOf", List.of(Map.of("type", "null"), plan)));
+        }
         var attachmentIds = images.metadata().stream().map(ConsultImageStore.Image::attachmentId).toArray(String[]::new);
         properties.put("imageObservations", schemaArray(schemaObject(Map.of(
                 "attachmentId", schemaEnum(attachmentIds), "readable", flag, "observation", text))));
@@ -389,6 +423,7 @@ public class ConsultAnalysisModel {
         try { value = mapper.reader().with(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
                 .with(com.fasterxml.jackson.core.JsonParser.Feature.STRICT_DUPLICATE_DETECTION).readTree(json); }
         catch (com.fasterxml.jackson.core.JsonProcessingException malformed) { throw invalidOutput("JSON_SYNTAX", "$"); }
+        JsonNode plan = value instanceof ObjectNode object ? object.remove("executionPlan") : null;
         var fields = new HashSet<>(Set.of("schemaVersion", "understanding", "category", "facts", "possibleCauses", "recommendations", "missingInformation", "unknowns", "humanHandoff"));
         if (replies) fields.add("replyCandidates");
         if (flexible) fields.add("businessResult");
@@ -524,6 +559,9 @@ public class ConsultAnalysisModel {
                         ? new ConsultAnalysisEvidence.Packet(packet.id(), packet.kind(), "Forge 源码检索", "仅提供业务结论所需的来源标记")
                         : packet).toList()));
         result.put("replyCandidatesGeneratedBy", replies ? "FORGE" : "CALLER");
+        if (sourceTools && plan != null) {
+            result.set("executionPlan", plan);
+        }
         return result;
     }
 
@@ -552,7 +590,7 @@ public class ConsultAnalysisModel {
                 .matcher(text).find();
     }
 
-    private static boolean unsafeBusinessResult(JsonNode value) {
+    static boolean unsafeBusinessResult(JsonNode value) {
         if (value.isTextual()) { return unsafeReply(value.asText()); }
         if (value.isObject()) {
             var fields = value.fields();

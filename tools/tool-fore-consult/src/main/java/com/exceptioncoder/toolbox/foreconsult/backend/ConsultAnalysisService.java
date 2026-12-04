@@ -3,6 +3,7 @@ package com.exceptioncoder.toolbox.foreconsult.backend;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import jakarta.annotation.PreDestroy;
 import java.util.List;
 import java.util.Map;
@@ -101,9 +102,18 @@ public class ConsultAnalysisService {
                     if (Thread.currentThread().isInterrupted()) {
                         throw new InterruptedException();
                     }
-                    var result = mapper.readTree(model.analyze(executionId, input, packets, imageInputs, false,
+                    var result = (ObjectNode) mapper.readTree(model.analyze(executionId, input, packets, imageInputs, false,
                             execution, screenshotProjects(activeClient, input, imageInputs), () -> false, activeClient));
                     auth.active(client.id());
+                    var draft = result.remove("executionPlan");
+                    if (draft instanceof ObjectNode plan) {
+                        try {
+                            var registered = store.planTransaction(() -> registerPlan(activeClient, input, null, result, plan));
+                            result.set("executionPlan", registered);
+                        } catch (RuntimeException failure) {
+                            logPlanFailure(executionId, failure);
+                        }
+                    }
                     execution.complete(result.path("missingInformation").isEmpty() ? "SUCCEEDED" : "NEEDS_INFORMATION", null);
                     return new DirectResult(input.requestId(), ConsultAnalysisPublication.project(client, result));
                 } catch (Exception error) {
@@ -326,9 +336,10 @@ public class ConsultAnalysisService {
             if (current.startedAt() != null && System.currentTimeMillis() - current.startedAt() >= timeoutMs) store.cancel(id, "ANALYSIS_TIMEOUT");
             // Credential expiry/revocation while generating must not publish a fresh successful result.
             auth.active(client.id());
-            String status = mapper.readTree(result).path("missingInformation").isEmpty() ? "SUCCEEDED" : "NEEDS_INFORMATION";
+            var response = (ObjectNode) mapper.readTree(result);
+            String status = response.path("missingInformation").isEmpty() ? "SUCCEEDED" : "NEEDS_INFORMATION";
             try (var stage = execution.stage("persistence")) {
-                store.finish(id, status, result, null);
+                finishWithPlan(client, input, id, status, response);
                 stage.success();
             }
             var finished = store.task(id).orElseThrow();
@@ -358,6 +369,51 @@ public class ConsultAnalysisService {
                 slots.release();
             }
         }
+    }
+
+    private void finishWithPlan(ConsultBackendStore.Client client, ConsultAnalysisInput input, String taskId,
+            String status, ObjectNode response) {
+        var draft = response.remove("executionPlan");
+        String answer = response.toString();
+        if (draft instanceof ObjectNode plan) {
+            try {
+                store.planTransaction(() -> {
+                    if (store.finish(taskId, status, answer, null)) {
+                        var published = response.deepCopy();
+                        published.set("executionPlan", registerPlan(client, input, taskId, response, plan));
+                        store.updateFinishedResult(taskId, published.toString());
+                    }
+                    return null;
+                });
+                return;
+            } catch (RuntimeException failure) {
+                logPlanFailure(taskId, failure);
+            }
+        }
+        store.finish(taskId, status, answer, null);
+    }
+
+    private ObjectNode registerPlan(ConsultBackendStore.Client client, ConsultAnalysisInput input, String taskId,
+            ObjectNode response, ObjectNode draft) {
+        var canonical = draft.deepCopy();
+        String issueKey = canonical.remove("issueKey").asText();
+        String evidenceIds = canonical.remove("evidenceIds").toString();
+        String sessionId = response.path("session").path("id").asText(null);
+        var saved = store.registerExecutionPlan(client, input.requestId(), taskId, sessionId, canonical, issueKey, evidenceIds);
+        try {
+            var published = (ObjectNode) mapper.readTree(saved.json());
+            published.put("id", saved.id());
+            published.putObject("source").put("requestId", input.requestId()).put("taskId", saved.taskId())
+                    .put("sessionId", saved.sessionId()).set("evidenceIds", mapper.readTree(saved.evidenceIds()));
+            return published;
+        } catch (com.fasterxml.jackson.core.JsonProcessingException invalid) {
+            throw new IllegalStateException("咨询计划记录不可读", invalid);
+        }
+    }
+
+    private static void logPlanFailure(String executionId, RuntimeException failure) {
+        LOG.warn("Consult execution plan registration failed execution={} kind={}", executionId,
+                failure.getClass().getSimpleName());
     }
 
     private TaskView view(ConsultBackendStore.Client client, ConsultBackendStore.Task t) {

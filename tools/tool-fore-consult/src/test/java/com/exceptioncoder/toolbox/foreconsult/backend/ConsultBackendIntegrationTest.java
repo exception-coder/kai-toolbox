@@ -954,6 +954,65 @@ class ConsultBackendIntegrationTest {
                 .andExpect(jsonPath("$.storage.diskUsableBytes").isNumber());
     }
 
+    @Test void executionPlansDeduplicateReportsAndPreserveRepliesWhenDraftIsInvalid() throws Exception {
+        var result = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(VALID_RESULT);
+        result.putArray("missingInformation");
+        var plan = result.putObject("executionPlan").put("type", "BUG_FIX").put("projectId", "erp")
+                .put("issueKey", "print-button-no-response").put("title", "[ERP / 打印] 标签打印按钮无响应")
+                .put("sourcePath", "Print.java").put("sourceLine", 2);
+        plan.putArray("evidenceIds").add("input");
+        var desc = plan.putObject("description").put("scenario", "UAT 标签打印").put("currentBehavior", "按钮无响应")
+                .put("expectedBehavior", "打开打印预览");
+        desc.putArray("verificationSteps").add("点击打印按钮");
+        desc.putArray("acceptanceCriteria").add("预览正常打开");
+        var keysUsed = new java.util.ArrayList<String>();
+        when(runner.runManaged(any(AgentOneShotRunner.ExecutionRequest.class), anyString())).thenAnswer(invocation -> {
+            var request = invocation.<AgentOneShotRunner.ExecutionRequest>getArgument(0);
+            assertThat(request.systemPrompt()).contains("BUG_FIX", "ENHANCEMENT");
+            keysUsed.add(request.userPrompt());
+            return result.toString();
+        });
+
+        var first = service.analyzeOnce(principal, input("plan-first")).result().path("executionPlan");
+        assertThat(first.path("type").asText()).isEqualTo("BUG_FIX");
+        String id = first.path("id").asText();
+        assertThat(id).isNotBlank();
+        plan.put("issueKey", "PRINT_BUTTON_NO_RESPONSE");
+        var second = service.submit(principal, input("plan-second"));
+        service.recover();
+        service.tick();
+        awaitTerminal(second.taskId());
+        var saved = service.get(principal, second.taskId()).result().path("executionPlan");
+        assertThat(saved.path("id").asText()).isEqualTo(id);
+        assertThat(saved.path("source").path("taskId").asText()).isEqualTo(second.taskId());
+        assertThat(keysUsed.get(1)).contains("existingPlanKeys", "print-button-no-response");
+
+        plan.put("issueKey", "different-key-on-retry");
+        assertThat(service.analyzeOnce(principal, input("plan-first")).result().path("executionPlan").path("id").asText())
+                .isEqualTo(id);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM consult_execution_plan", Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM consult_execution_plan_report", Integer.class)).isEqualTo(2);
+
+        plan.putArray("evidenceIds").add("invented");
+        var invalid = service.analyzeOnce(principal, input("plan-invalid")).result();
+        assertThat(invalid.has("executionPlan")).isFalse();
+        assertThat(invalid.path("understanding").asText()).isNotBlank();
+
+        plan.putArray("evidenceIds").add("input");
+        plan.put("type", "ENHANCEMENT").put("issueKey", "print-preview-add-shortcut");
+        assertThat(service.analyzeOnce(principal, input("plan-enhancement")).result()
+                .path("executionPlan").path("type").asText()).isEqualTo("ENHANCEMENT");
+        jdbc.execute("DROP TABLE consult_execution_plan_report");
+        plan.put("issueKey", "unregistered-plan");
+        var unavailable = service.submit(principal, input("plan-store-down"));
+        service.tick();
+        awaitTerminal(unavailable.taskId());
+        var completed = service.get(principal, unavailable.taskId());
+        assertThat(completed.status()).isEqualTo("SUCCEEDED");
+        assertThat(completed.result().has("executionPlan")).isFalse();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM consult_execution_plan", Integer.class)).isEqualTo(2);
+    }
+
     @Test void directAnalysisReturnsResultsWithoutPersistingTasksOrImages() throws Exception {
         String raw = input("direct-test-01");
         mvc.perform(post("/api/fore-consult/v1/analyze-once").header("Authorization", "Bearer " + token())

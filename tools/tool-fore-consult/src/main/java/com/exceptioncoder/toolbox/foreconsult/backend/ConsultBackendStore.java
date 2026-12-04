@@ -212,11 +212,77 @@ public class ConsultBackendStore {
         jdbc.update("UPDATE consult_analysis_task SET status = 'CANCEL_REQUESTED', error_code = ? WHERE task_id = ? AND status = 'RUNNING'", reason, id);
     }
 
-    public void finish(String id, String status, String result, String code) {
-        jdbc.update("UPDATE consult_analysis_task SET status = ?, result_json = ?, error_code = ?, finished_at = ? WHERE task_id = ? AND status = 'RUNNING'",
+    public boolean finish(String id, String status, String result, String code) {
+        int updated = jdbc.update("UPDATE consult_analysis_task SET status = ?, result_json = ?, error_code = ?, finished_at = ? WHERE task_id = ? AND status = 'RUNNING'",
                 status, result, code, System.currentTimeMillis(), id);
         jdbc.update("UPDATE consult_analysis_task SET status = CASE WHEN error_code = 'ANALYSIS_TIMEOUT' THEN 'TIMED_OUT' WHEN error_code = 'EXECUTION_INTERRUPTED' THEN 'INTERRUPTED' ELSE 'CANCELLED' END, result_json = NULL, finished_at = ? WHERE task_id = ? AND status = 'CANCEL_REQUESTED'",
                 System.currentTimeMillis(), id);
+        return updated == 1;
+    }
+
+    void updateFinishedResult(String taskId, String result) {
+        jdbc.update("UPDATE consult_analysis_task SET result_json = ? WHERE task_id = ?", result, taskId);
+    }
+
+    <T> T planTransaction(java.util.function.Supplier<T> action) {
+        var manager = new org.springframework.jdbc.datasource.DataSourceTransactionManager(
+                java.util.Objects.requireNonNull(jdbc.getDataSource()));
+        return new org.springframework.transaction.support.TransactionTemplate(manager).execute(status -> action.get());
+    }
+
+    record RegisteredPlan(String id, String json, String taskId, String sessionId, String evidenceIds) {}
+
+    record ExistingPlanKey(String projectId, String type, String issueKey) {}
+
+    List<ExistingPlanKey> recentPlanKeys(Client client, List<String> projects) {
+        if (projects.isEmpty()) {
+            return List.of();
+        }
+        String placeholders = String.join(",", java.util.Collections.nCopies(projects.size(), "?"));
+        var args = new java.util.ArrayList<Object>(List.of(client.tenantId(), client.id()));
+        args.addAll(projects);
+        return jdbc.query("SELECT project_id, plan_type, issue_key FROM consult_execution_plan"
+                        + " WHERE tenant_id = ? AND client_id = ? AND project_id IN (" + placeholders + ")"
+                        + " ORDER BY last_reported_at DESC, plan_id LIMIT 30",
+                (rs, n) -> new ExistingPlanKey(rs.getString(1), rs.getString(2), rs.getString(3)), args.toArray());
+    }
+
+    RegisteredPlan registerExecutionPlan(Client client, String requestId, String taskId, String sessionId,
+            com.fasterxml.jackson.databind.node.ObjectNode plan, String issueKey, String evidenceIds) {
+        String planId = java.util.UUID.randomUUID().toString();
+        String project = plan.path("projectId").asText();
+        String type = plan.path("type").asText();
+        var owner = plan.path("owner");
+        long now = System.currentTimeMillis();
+        jdbc.update("""
+                INSERT INTO consult_execution_plan (plan_id, tenant_id, client_id, project_id, plan_type, issue_key,
+                    title, owner_user_id, owner_name, description_json, plan_json, created_at, last_reported_at)
+                SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+                WHERE NOT EXISTS (SELECT 1 FROM consult_execution_plan_report
+                    WHERE tenant_id = ? AND client_id = ? AND request_id = ?)
+                ON CONFLICT (tenant_id, client_id, project_id, plan_type, issue_key) DO NOTHING
+                """, planId, client.tenantId(), client.id(), project, type, issueKey, plan.path("title").asText(),
+                owner.isObject() ? owner.path("userId").asLong() : null, owner.path("displayName").asText(null),
+                plan.path("description").toString(), plan.toString(), now, now,
+                client.tenantId(), client.id(), requestId);
+        int added = jdbc.update("""
+                INSERT INTO consult_execution_plan_report (tenant_id, client_id, request_id, plan_id, task_id,
+                    session_id, evidence_ids_json, reported_at)
+                SELECT tenant_id, client_id, ?, plan_id, ?, ?, ?, ? FROM consult_execution_plan
+                WHERE tenant_id = ? AND client_id = ? AND project_id = ? AND plan_type = ? AND issue_key = ?
+                ON CONFLICT (tenant_id, client_id, request_id) DO NOTHING
+                """, requestId, taskId, sessionId, evidenceIds, now, client.tenantId(), client.id(), project, type, issueKey);
+        var registered = jdbc.queryForObject("""
+                SELECT plan.plan_id, plan.plan_json, report.task_id, report.session_id, report.evidence_ids_json
+                FROM consult_execution_plan_report report JOIN consult_execution_plan plan ON plan.plan_id = report.plan_id
+                WHERE report.tenant_id = ? AND report.client_id = ? AND report.request_id = ?
+                """, (rs, n) -> new RegisteredPlan(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
+                rs.getString(5)), client.tenantId(), client.id(), requestId);
+        if (added == 1) {
+            jdbc.update("UPDATE consult_execution_plan SET last_reported_at = max(last_reported_at, ?) WHERE plan_id = ?",
+                    now, registered.id());
+        }
+        return registered;
     }
 
     public void recover() {

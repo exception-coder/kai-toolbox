@@ -390,3 +390,24 @@ Forge 代码：`tools/tool-fore-consult/.../backend/`；SDK：`src/backend.ts`�
 咨询服务配置 ERP 日志资源后，SDK 可照常提交问题。排查生产页面报错、提交失败或状态异常时，Forge 会按需从原问题、截图和历史提取北京时间日期及单号、请求 ID 或报错关键词，主动查看日志。服务只读搜索对应日文件末尾最大 2 MiB，按关键词返回最多三处命中和前后三行，不按日志级别过滤。答复可引用 `SERVER_ERP_LOG`，并说明覆盖范围。无命中只表示已扫描范围内没有匹配。
 
 部署方通过服务端机密配置设置 Spring 属性 `forge.consult.erp-logs.password`、`forge.consult.erp-logs.known-hosts` 和 `forge.consult.erp-logs.project-id`。主机公钥文件使用已核验的 `[wftp.wyoooni.net]:2322` 条目，项目 ID 使用资源已绑定的 ERP 项目标识。只有 SDK 本轮的授权范围包含该项目时方可读日志。
+
+## 执行计划登记与只读交接
+
+Forge 在咨询查证后判断是否存在明确的开发事项。`result.executionPlan` 出现时，对应计划已登记到 Forge 自身的 SQLite。`BUG_FIX` 记录已核实的行为偏差，`ENHANCEMENT` 记录明确的业务改进目标。操作答疑、缺权限和证据不足等情况只处理咨询。无效计划或登记失败时仍可返回正常业务结果。ITCS 外发消息沿用 `replyCandidates`，执行计划用于内部交接。
+
+从运行实例实际使用的 Forge SQLite 以只读方式查询以下两张表。应用业务库和 Oracle UAT 不承载这份登记。默认 SQLite 路径为 `${user.home}/.kai-toolbox/toolbox.db`，以运行实例配置为准。只向有权限的开发人员提供查询结果，运行数据库文件包含其他应用配置。
+
+| 表 | 用途 |
+| --- | --- |
+| `consult_execution_plan` | 每项计划一条。`plan_type`、`title`、`owner_name` 可直接筛选，`description_json` 含场景、现状、预期、核验步骤和验收标准，`plan_json` 含内部定位资料。 |
+| `consult_execution_plan_report` | 每个请求一条关联记录。按 `plan_id` 关联，保留任务、会话和该次证据 ID。 |
+
+```sql
+SELECT plan_id, project_id, plan_type, title, owner_name, description_json,
+       datetime(last_reported_at / 1000, 'unixepoch') AS last_reported_at_utc
+FROM consult_execution_plan
+ORDER BY last_reported_at DESC
+LIMIT 100;
+```
+
+同一应用及租户下的 `requestId` 重试只登记一次。不同请求命中同一项目、类型和问题标识时共享计划 ID。Forge 提供近期问题标识给模型用于归并同义表述，唯一约束处理同键并发。表达差异很大的报告仍可能生成不同标识。负责人取代码归属且须唯一匹配启用的 Forge 用户，空值表示待分派。标准 SDK 调用保留现有源码可见范围，内部数据库存储完整的定位资料和负责人。已有任务不会自动回填计划。

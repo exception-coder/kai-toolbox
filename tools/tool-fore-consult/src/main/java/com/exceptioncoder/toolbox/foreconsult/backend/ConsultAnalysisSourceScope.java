@@ -2,6 +2,8 @@ package com.exceptioncoder.toolbox.foreconsult.backend;
 
 import com.exceptioncoder.toolbox.common.project.ProjectAccess;
 import com.exceptioncoder.toolbox.common.project.ProjectCatalog;
+import com.exceptioncoder.toolbox.common.auth.repository.AuthUserRepository;
+import com.exceptioncoder.toolbox.common.git.GitLogService;
 import com.exceptioncoder.toolbox.foreconsult.domain.ConsultSourceRouting;
 import com.exceptioncoder.toolbox.foreconsult.service.ConsultResourceAccess;
 import com.exceptioncoder.toolbox.foreconsult.service.ConsultSourceRoutingService;
@@ -12,6 +14,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import com.exceptioncoder.toolbox.foreconsult.service.ConsultResourceService.DatabaseQuery;
 import org.springframework.http.HttpStatus;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -22,14 +26,47 @@ public class ConsultAnalysisSourceScope {
     private final ProjectCatalog catalog;
     private final ProjectAccess projectAccess;
     private final ConsultResourceAccess signatures;
+    private final ObjectProvider<GitLogService> git;
+    private final ObjectProvider<AuthUserRepository> users;
     private final ConcurrentHashMap<String, Grant> active = new ConcurrentHashMap<>();
 
     public ConsultAnalysisSourceScope(ConsultBackendAuth auth, ProjectCatalog catalog,
             ProjectAccess projectAccess, ConsultResourceAccess signatures) {
+        this(auth, catalog, projectAccess, signatures, null, null);
+    }
+
+    @Autowired
+    public ConsultAnalysisSourceScope(ConsultBackendAuth auth, ProjectCatalog catalog, ProjectAccess projectAccess,
+            ConsultResourceAccess signatures, ObjectProvider<GitLogService> git, ObjectProvider<AuthUserRepository> users) {
         this.auth = auth;
         this.catalog = catalog;
         this.projectAccess = projectAccess;
         this.signatures = signatures;
+        this.git = git;
+        this.users = users;
+    }
+
+    record PlanOwner(long userId, String displayName, String commit, String source) {}
+
+    PlanOwner planOwner(ConsultSourceRouting.Project project, String relativePath, Integer line) {
+        var directory = users == null ? null : users.getIfAvailable();
+        var history = git == null ? null : git.getIfAvailable();
+        if (history == null || directory == null || relativePath == null) {
+            return null;
+        }
+        var author = history.fileAuthor(Path.of(project.path()), relativePath, line).orElse(null);
+        if (author == null || author.name().isBlank() || author.name().matches("(?iu).*(?:\\[bot]|^bot$|^dependabot$).*")) {
+            return null;
+        }
+        var matched = directory.searchEnabledRecipients(author.name()).stream()
+                .filter(user -> author.name().equalsIgnoreCase(user.username()) || author.name().equals(user.realName()))
+                .toList();
+        if (matched.size() != 1) {
+            return null;
+        }
+        var user = matched.getFirst();
+        return new PlanOwner(user.id(), user.realName() == null || user.realName().isBlank() ? user.username() : user.realName(),
+                author.commit(), author.source());
     }
 
     List<String> projectsFor() {

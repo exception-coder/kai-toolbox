@@ -51,6 +51,31 @@ public class GitLogService {
         return readCommits(dir, limit, null);
     }
 
+    public record FileAuthor(String commit, String name, String source) {}
+
+    /** Resolves authors from tracked repository history, using only a literal repository-relative path. */
+    public java.util.Optional<FileAuthor> fileAuthor(Path dir, String relativePath, Integer line) {
+        var prefix = List.of(props.getBinary(), "--literal-pathspecs", "-C", dir.toString());
+        if (line != null && line > 0) {
+            var args = new ArrayList<>(prefix);
+            args.addAll(List.of("blame", "--porcelain", "-w", "-L", line + "," + line, "HEAD", "--", relativePath));
+            var lines = exec(args, null, true).stdout().lines().toList();
+            if (!lines.isEmpty()) {
+                String hash = lines.getFirst().split(" ", 2)[0];
+                var author = lines.stream().filter(value -> value.startsWith("author ")).findFirst();
+                if (HASH_RE.matcher(hash).matches() && author.isPresent()) {
+                    return java.util.Optional.of(new FileAuthor(hash, author.get().substring(7), "GIT_BLAME"));
+                }
+            }
+        }
+        var args = new ArrayList<>(prefix);
+        args.addAll(List.of("log", "--no-merges", "-n", "12", "--format=%H%x1f%aN%x1f%s", "--", relativePath));
+        return exec(args, null, true).stdout().lines().map(value -> value.split(FS, 3))
+                .filter(fields -> fields.length == 3 && HASH_RE.matcher(fields[0]).matches())
+                .filter(fields -> !fields[2].matches("(?iu)^(?:style(?:[(: ]|$)|format(?:[(: ]|$)|格式化|批量迁移).*$"))
+                .findFirst().map(fields -> new FileAuthor(fields[0], fields[1], "GIT_LOG"));
+    }
+
     /** 只浏览仓库已有本地/远端引用，不 fetch、不 checkout；排除 origin/HEAD 等符号别名。 */
     public List<GitBranchRef> listBranches(Path dir) {
         Result remoteResult = exec(List.of(props.getBinary(), "-C", dir.toString(), "remote"));

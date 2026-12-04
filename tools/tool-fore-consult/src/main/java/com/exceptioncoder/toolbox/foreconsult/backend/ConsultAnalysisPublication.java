@@ -11,7 +11,7 @@ import java.util.Set;
 /** Result projection based on the authenticated client record, including reads of existing tasks. */
 final class ConsultAnalysisPublication {
     private static final Set<String> IDENTIFIERS = Set.of("id", "evidenceIds", "attachmentId", "problemKey",
-            "replyProblemKeys", "messageIds", "externalUserId", "requestId", "taskId");
+            "replyProblemKeys", "messageIds", "externalUserId", "requestId", "taskId", "sessionId", "projectId", "type");
 
     private ConsultAnalysisPublication() {}
 
@@ -24,6 +24,11 @@ final class ConsultAnalysisPublication {
         var visible = object.deepCopy();
         var evidenceMetadata = visible.remove("evidence");
         var session = visible.remove("session");
+        if (visible.get("executionPlan") instanceof ObjectNode plan) {
+            plan.putNull("owner");
+            plan.putNull("sourcePath");
+            plan.putNull("sourceLine");
+        }
         projectText(visible);
         if (evidenceMetadata instanceof ArrayNode evidence) {
             for (JsonNode node : evidence) {

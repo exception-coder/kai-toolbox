@@ -452,6 +452,43 @@ components:
       type: array
       maxItems: 8
       items: { type: string, description: Must be an actual server-supplied evidence ID. }
+    ConsultExecutionPlan:
+      type: object
+      description: Internal engineering handoff after successful registration. Never forward as a reply candidate.
+      required: [id, type, projectId, title, owner, sourcePath, sourceLine, description, source]
+      properties:
+        id: { type: string, format: uuid }
+        type: { type: string, enum: [BUG_FIX, ENHANCEMENT] }
+        projectId: { type: string }
+        title: { type: string }
+        owner:
+          type: object
+          nullable: true
+          required: [userId, displayName, commit, source]
+          properties:
+            userId: { type: integer, format: int64 }
+            displayName: { type: string }
+            commit: { type: string }
+            source: { type: string, enum: [GIT_BLAME, GIT_LOG] }
+        sourcePath: { type: string, nullable: true }
+        sourceLine: { type: integer, nullable: true }
+        description:
+          type: object
+          required: [scenario, currentBehavior, expectedBehavior, verificationSteps, acceptanceCriteria]
+          properties:
+            scenario: { type: string }
+            currentBehavior: { type: string }
+            expectedBehavior: { type: string }
+            verificationSteps: { type: array, items: { type: string } }
+            acceptanceCriteria: { type: array, items: { type: string } }
+        source:
+          type: object
+          required: [requestId, taskId, sessionId, evidenceIds]
+          properties:
+            requestId: { type: string }
+            taskId: { type: string, nullable: true }
+            sessionId: { type: string, nullable: true }
+            evidenceIds: { $ref: '#/components/schemas/References' }
     AnalysisResult:
       type: object
       additionalProperties: false
@@ -476,6 +513,8 @@ components:
             schemaVersion: { enum: ['1.3'] }
             replyCandidates: { minItems: 0, maxItems: 1 }
       properties:
+        executionPlan:
+          $ref: '#/components/schemas/ConsultExecutionPlan'
         schemaVersion: { type: string, enum: ['1.0', '1.1', '1.2', '1.3'], description: '1.3 for external user conversations; 1.2 for stateless FORGE_FLEX.' }
         messageAction:
           type: string

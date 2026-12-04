@@ -48,6 +48,8 @@ export interface AnalysisResult {
   messageAction?: 'REPLY' | 'UPDATE_ONLY' | 'IGNORE';
   session?: { id: string; externalUserId: string; title: string; source: 'CONSULT_SDK' };
   businessResult?: Record<string, unknown> | null;
+  /** Persisted internal handoff. Only replyCandidates should be sent to business users. */
+  executionPlan?: ConsultExecutionPlan;
   understanding: string;
   category: 'ACCESS' | 'PRINTING' | 'DATA' | 'WORKFLOW' | 'INTEGRATION' | 'OTHER' | 'UNKNOWN';
   facts: { text: string; evidenceIds: string[] }[];
@@ -63,6 +65,24 @@ export interface AnalysisResult {
   replyCandidates?: { id: string; text: string; evidenceIds: string[] }[];
   imageInputs?: (AnalysisImage | ExternalAnalysisImage)[];
   imageObservations?: { attachmentId: string; readable: boolean; observation: string }[];
+}
+
+export interface ConsultExecutionPlan {
+  id: string;
+  type: 'BUG_FIX' | 'ENHANCEMENT';
+  projectId: string;
+  title: string;
+  owner: { userId: number; displayName: string; commit: string; source: 'GIT_BLAME' | 'GIT_LOG' } | null;
+  sourcePath: string | null;
+  sourceLine: number | null;
+  description: {
+    scenario: string;
+    currentBehavior: string;
+    expectedBehavior: string;
+    verificationSteps: string[];
+    acceptanceCriteria: string[];
+  };
+  source: { requestId: string; taskId: string | null; sessionId: string | null; evidenceIds: string[] };
 }
 
 export interface AnalysisImage {

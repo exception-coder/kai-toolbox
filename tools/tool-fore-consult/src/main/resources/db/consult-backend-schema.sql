@@ -38,6 +38,36 @@ CREATE TABLE IF NOT EXISTS consult_analysis_task (
     FOREIGN KEY (client_id) REFERENCES consult_service_client(client_id)
 );
 CREATE INDEX IF NOT EXISTS idx_consult_analysis_queue ON consult_analysis_task(status, created_at);
+
+CREATE TABLE IF NOT EXISTS consult_execution_plan (
+    plan_id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    client_id TEXT NOT NULL,
+    project_id TEXT NOT NULL,
+    plan_type TEXT NOT NULL CHECK (plan_type IN ('BUG_FIX', 'ENHANCEMENT')),
+    issue_key TEXT NOT NULL,
+    title TEXT NOT NULL,
+    owner_user_id INTEGER,
+    owner_name TEXT,
+    description_json TEXT NOT NULL,
+    plan_json TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    last_reported_at INTEGER NOT NULL,
+    UNIQUE (tenant_id, client_id, project_id, plan_type, issue_key)
+);
+CREATE INDEX IF NOT EXISTS idx_consult_execution_plan_recent ON consult_execution_plan(last_reported_at DESC);
+CREATE TABLE IF NOT EXISTS consult_execution_plan_report (
+    tenant_id TEXT NOT NULL,
+    client_id TEXT NOT NULL,
+    request_id TEXT NOT NULL,
+    plan_id TEXT NOT NULL REFERENCES consult_execution_plan(plan_id),
+    task_id TEXT,
+    session_id TEXT,
+    evidence_ids_json TEXT NOT NULL,
+    reported_at INTEGER NOT NULL,
+    PRIMARY KEY (tenant_id, client_id, request_id)
+);
+CREATE INDEX IF NOT EXISTS idx_consult_execution_plan_report_plan ON consult_execution_plan_report(plan_id);
 -- 功能：IT客服原图分析；变更：原子保存应用归属、上传摘要与图片字节；目的：隔离原图并支持幂等恢复及定期清理
 CREATE TABLE IF NOT EXISTS consult_analysis_attachment (
     attachment_id TEXT PRIMARY KEY,
