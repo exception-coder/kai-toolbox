@@ -387,6 +387,6 @@ Forge 代码：`tools/tool-fore-consult/.../backend/`；SDK：`src/backend.ts`�
 连续答疑（schemaVersion 1.3）的图片观察为可选补充。Forge 保留实际输入的 imageInputs，只返回能关联到本轮附件的标准 imageObservations；缺失或无法读取时在 evidenceLimitations 标注，业务结果照常独立校验。
 ### ERP 生产日志
 
-咨询服务配置 ERP 日志资源后，SDK 可照常提交问题。描述中写明北京时间日期和单号、请求 ID 或具体报错。服务只读搜索对应日文件末尾最大 2 MiB，按关键词返回最多三处命中和前后三行，不按日志级别过滤。答复可引用 `SERVER_ERP_LOG`，并说明覆盖范围。无命中只表示已扫描范围内没有匹配。
+咨询服务配置 ERP 日志资源后，SDK 可照常提交问题。排查生产页面报错、提交失败或状态异常时，Forge 会按需从原问题、截图和历史提取北京时间日期及单号、请求 ID 或报错关键词，主动查看日志。服务只读搜索对应日文件末尾最大 2 MiB，按关键词返回最多三处命中和前后三行，不按日志级别过滤。答复可引用 `SERVER_ERP_LOG`，并说明覆盖范围。无命中只表示已扫描范围内没有匹配。
 
 部署方通过服务端机密配置设置 Spring 属性 `forge.consult.erp-logs.password`、`forge.consult.erp-logs.known-hosts` 和 `forge.consult.erp-logs.project-id`。主机公钥文件使用已核验的 `[wftp.wyoooni.net]:2322` 条目，项目 ID 使用资源已绑定的 ERP 项目标识。只有 SDK 本轮的授权范围包含该项目时方可读日志。
