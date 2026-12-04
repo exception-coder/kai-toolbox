@@ -130,6 +130,15 @@ const projectedSourceTools = sourceTools.map(tool => tool.name === 'source_proje
 const tools = [...(API_BASE && process.env.TOOLBOX_SESSION_ID
   ? [...resourceTools, consultWebTool, ...(process.env.CONSULT_RESOURCE_TOKEN
     ? [consultDocumentTool, designConsultDocumentTool, previewConsultDocumentTool, consultAttachmentTool, consultHistoryTool] : [])] : []),
+  ...(API_BASE && externalSource && process.env.CONSULT_RESOURCE_TOKEN ? [{
+    name: 'consult_erp_logs',
+    description: '只读搜索指定日期的 ERP 生产日文件末段。用单号、请求 ID 或报错文字搜索，并返回命中前后的日志，不限 ERROR 级别。',
+    inputSchema: { type: 'object', properties: {
+      date: { type: 'string', description: '日志日期 YYYY-MM-DD，按北京时间' },
+      keyword: { type: 'string', description: '单号、请求 ID 或报错原文，按字面匹配' },
+    }, required: ['date', 'keyword'], additionalProperties: false },
+    annotations: readonlyAnnotations(),
+  }] : []),
   knowledgeQueryTool,
   ...projectedSourceTools, ...standbySchemaTools]
 const SKIPPED_DIRECTORIES = new Set([
@@ -558,6 +567,16 @@ async function callTool(name: string, args: Record<string, unknown>): Promise<Re
       })
     }
     if (name === 'consult_web') return await callConsultWeb(args, { apiBase: API_BASE, session: process.env.TOOLBOX_SESSION_ID, token: process.env.CONSULT_RESOURCE_TOKEN })
+    if (name === 'consult_erp_logs') {
+      const session = process.env.TOOLBOX_SESSION_ID
+      const token = process.env.CONSULT_RESOURCE_TOKEN
+      if (!session || !externalSource || !token || !API_BASE) return textResult('ERP 日志仅支持已授权的 SDK 咨询', true)
+      const response = await fetch(`${API_BASE}/api/fore-consult/resources/sessions/${encodeURIComponent(session)}/erp-logs`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Consult-Resource-Token': token },
+        body: JSON.stringify({ date: args.date, keyword: args.keyword }), signal: AbortSignal.timeout(20_000),
+      })
+      return textResult((await response.text()).slice(0, 16_000), !response.ok)
+    }
     if (name === 'consult_resources' || name === 'consult_resource_query') {
       const session = process.env.TOOLBOX_SESSION_ID
       if (!session || !API_BASE) return textResult('咨询资源会话上下文未配置', true)

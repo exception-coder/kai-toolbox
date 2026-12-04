@@ -105,6 +105,16 @@ public class ConsultAnalysisSourceScope {
         return java.util.Map.of("evidenceId", id, "result", query.result());
     }
 
+    public Object recordErpLogs(String runtimeId,
+            com.exceptioncoder.toolbox.foreconsult.service.ConsultErpLogs.Result logs) {
+        var grant = requireGrant(runtimeId);
+        String id = "erp-log-" + java.util.UUID.randomUUID();
+        grant.databaseEvidence().add(new ConsultAnalysisEvidence.Packet(id, "SERVER_ERP_LOG", logs.file(),
+                "ERP 生产日志，读取偏移 " + logs.startByte() + "，扫描 " + logs.scannedBytes()
+                        + " 字节，返回 " + logs.matches().size() + " 段匹配。未覆盖文件其余部分。"));
+        return java.util.Map.of("evidenceId", id, "result", logs);
+    }
+
     private record Grant(String clientId, long version, List<String> projects, List<String> historyProjects,
                          ConcurrentLinkedQueue<ConsultAnalysisEvidence.Packet> databaseEvidence) {}
 

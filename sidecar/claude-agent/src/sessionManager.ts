@@ -2064,7 +2064,7 @@ export class SessionManager {
         const conversation = options?.conversation
         const source = options?.consultSource as { runtimeId?: string; token?: string } | undefined
         const sourceTools = ['source_projects', 'source_context', 'source_search', 'source_read', 'source_git_history', 'knowledge_query',
-          'consult_resources', 'consult_resource_query', 'consult_web']
+          'consult_resources', 'consult_resource_query', 'consult_web', 'consult_erp_logs']
         const assembly = source && options?.toolPolicy === 'consult-readonly'
           && typeof source.runtimeId === 'string' && /^external-[0-9a-f-]{36}$/.test(source.runtimeId)
           && typeof source.token === 'string' && /^[A-Za-z0-9_-]{43}$/.test(source.token)

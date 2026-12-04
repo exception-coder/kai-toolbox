@@ -102,3 +102,11 @@
 
 - **WHEN** 快照仍是旧数组且没有候选范围
 - **THEN** 保持原单目录，不自动加入其他项目
+### Requirement: SDK 咨询查询 ERP 生产日志
+
+For an active SDK analysis with the configured ERP project in scope, the consultation MCP SHALL allow read-only lookup of a dated ERP log using a literal keyword. It SHALL return bounded neighboring lines across log levels and identify the scanned part of the file. Without the project grant or configured verified SFTP resource it SHALL reject access.
+
+#### Scenario: 查找生产单据的日志上下文
+
+- **WHEN** a scoped SDK consultation queries the date and order or request identifier
+- **THEN** the server searches the configured ERP daily log and returns bounded matching snippets together with a server evidence identifier

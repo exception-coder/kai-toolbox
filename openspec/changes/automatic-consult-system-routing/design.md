@@ -42,3 +42,6 @@ source_projects(select)是受限咨询具名元数据写入例外，readOnlyHint
 本地事实与用户问题是决策依据。外部取舍参考：[Anthropic的简单可组合routing工作流](https://www.anthropic.com/engineering/building-effective-agents)、[MCP工具注解不能替代权限执行](https://blog.modelcontextprotocol.io/posts/2026-03-16-tool-annotations/)，查阅于2026-10-17，不据此增加框架。
 
 数据库基线已核验，仅应用运行内UPDATE，无人工执行脚本。实现、构建、运行事实分别记录在tasks。尚未获得本次重启确认，后端/Sidecar新版本未部署，真实截图跨系统咨询待运行验收。
+## SDK 咨询的 ERP 生产日志
+
+外部咨询复用当前轮次的资源签名和项目范围。ERP 日志是一个单独配置的只读资源，SFTP 主机密钥必须由部署方预先确认，旧算法仅用于该连接。工具接收日期和关键词，限制扫描日文件末段并返回少量命中上下文。原始片段用于当前轮分析，公开证据只记录文件及覆盖范围。使用既有 SFTP 客户端依赖和咨询 MCP 通道。

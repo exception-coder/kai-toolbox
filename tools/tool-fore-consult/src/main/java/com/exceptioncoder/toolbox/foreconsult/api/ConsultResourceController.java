@@ -23,6 +23,8 @@ public class ConsultResourceController {
     private com.exceptioncoder.toolbox.foreconsult.service.ConsultSourceSyncService sourceSync;
     @org.springframework.beans.factory.annotation.Autowired
     private com.exceptioncoder.toolbox.foreconsult.backend.ConsultAnalysisSourceScope analysisSource;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.exceptioncoder.toolbox.foreconsult.service.ConsultErpLogs erpLogs;
     private final ConsultResourceService service;
     private final ConsultResourceAccess access;
     public ConsultResourceController(ConsultResourceService service,
@@ -51,6 +53,17 @@ public class ConsultResourceController {
                 : service.query(runtimeId, request.bindingId(), request.sql());
     }
     public record Query(String bindingId, String sql) { }
+
+    @PostMapping("/sessions/{runtimeId}/erp-logs")
+    public Object erpLogs(@PathVariable String runtimeId, @RequestBody ErpLogQuery request,
+            @RequestHeader(value = "X-Consult-Resource-Token", required = false) String token) {
+        access.require(runtimeId, token);
+        analysisSource.resolve(runtimeId, null, null);
+        analysisSource.resolve(runtimeId, erpLogs.project(), null);
+        return analysisSource.recordErpLogs(runtimeId, erpLogs.search(request.date(), request.keyword()));
+    }
+
+    public record ErpLogQuery(java.time.LocalDate date, String keyword) { }
 
     @GetMapping("/sessions/{runtimeId}/web")
     public Object webResources(@PathVariable String runtimeId,

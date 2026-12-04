@@ -5,6 +5,43 @@ import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 
+test('external consultation exposes and forwards the ERP log query', async () => {
+  const calls: unknown[] = []
+  const server = createServer(async (req, res) => {
+    let body = ''
+    for await (const chunk of req) body += String(chunk)
+    calls.push([req.url, req.headers['x-consult-resource-token'], JSON.parse(body)])
+    res.end(JSON.stringify({ evidenceId: 'erp-log-test' }))
+  })
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  const { port } = server.address() as { port: number }
+  const child = spawn(process.execPath, [fileURLToPath(new URL('./readonlyMcp.js', import.meta.url))], {
+    windowsHide: true,
+    env: { ...process.env, TOOLBOX_API_BASE: `http://127.0.0.1:${port}`, TOOLBOX_SOURCE_ROOT: '',
+      TOOLBOX_SESSION_ID: 'external-log-test', CONSULT_RESOURCE_TOKEN: 'trusted-test-token',
+      CONSULT_ENABLED_TOOLS: '["consult_erp_logs"]' },
+    stdio: ['pipe', 'pipe', 'pipe'],
+  })
+  const lines = createInterface({ input: child.stdout })
+  const replies = lines[Symbol.asyncIterator]()
+  const request = async (id: number, method: string, params: unknown) => {
+    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n')
+    return JSON.parse((await replies.next()).value)
+  }
+  try {
+    const listed = await request(1, 'tools/list', {})
+    assert.equal(listed.result.tools[0].name, 'consult_erp_logs')
+    const query = { date: '2026-12-03', keyword: 'ORDER-123' }
+    const response = await request(2, 'tools/call', { name: 'consult_erp_logs', arguments: query })
+    assert.match(response.result.content[0].text, /erp-log-test/)
+    assert.deepEqual(calls, [['/api/fore-consult/resources/sessions/external-log-test/erp-logs', 'trusted-test-token', query]])
+  } finally {
+    lines.close()
+    child.kill()
+    server.close()
+  }
+})
+
 test('readonly resource MCP forwards trusted session header and refuses writes before HTTP', async () => {
   const requests: { url: string; token: string | string[] | undefined; body: string }[] = []
   const server = createServer(async (req, res) => {

@@ -169,6 +169,7 @@ function createConsultReadonlyServer(
     enabled_tools: [
       'knowledge_query',
       ...databaseTools,
+      ...(apiBase && routedSource ? ['consult_erp_logs'] : []),
       ...(readableSourceRoot || routedSource ? ['source_context', 'source_search', 'source_read', 'source_git_history', 'source_projects'] : []),
       ...(standbySchema ? ['erp_standby_schema_search', 'erp_standby_validate_sql'] : []),
     ],

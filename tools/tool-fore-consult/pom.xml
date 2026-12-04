@@ -16,6 +16,10 @@
     <name>tool-fore-consult</name>
 
     <dependencies>
+        <dependency>
+            <groupId>com.github.mwiede</groupId>
+            <artifactId>jsch</artifactId>
+        </dependency>
         <!-- 与宿主现有 Office 解析模块保持同版；这里只生成结构化文档，不接受上传模板。 -->
         <dependency>
             <groupId>org.apache.poi</groupId>
