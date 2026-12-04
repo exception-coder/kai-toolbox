@@ -101,3 +101,16 @@ The SQL resource pool MUST serialize creation per datasource ID, close failed po
 - **WHEN** non-authentication connection failures continue under concurrent requests
 - **THEN** request-driven probes use successive 30, 60, 120, 240 and at most 300-second cooldowns with one probe at a time per datasource
 - **AND** no background retry scheduler is created, other resources remain independent, and initialization failures release their pool
+### Requirement: 咨询 SQL 执行前评估
+
+网页和 SDK 咨询 SHALL 在共享只读查询入口按绑定的数据源类型评估 SQL。MySQL 使用普通 EXPLAIN，Oracle 只读核对相同语句的缓存执行计划，禁止为预检查写入 Oracle 计划表。
+
+#### Scenario: 查询计划显示大范围扫描
+
+- **WHEN** 咨询查询的扫描估算超出预算，或者大范围 SQL 无法可靠评估
+- **THEN** 查询不执行，返回风险原因。咨询可根据已有条件优化 SQL 并重新评估。
+
+#### Scenario: 结果超过咨询预算
+
+- **WHEN** 已放行查询的结果超过行数或字节预算
+- **THEN** 返回预算内的完整行并显式标记截断。

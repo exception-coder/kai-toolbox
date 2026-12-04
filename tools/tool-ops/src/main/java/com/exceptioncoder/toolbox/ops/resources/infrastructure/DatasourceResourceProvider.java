@@ -32,6 +32,7 @@ public class DatasourceResourceProvider implements ResourceProvider {
         return switch (call.operation()) {
             case "TEST" -> queries.test(resourceId);
             case "QUERY" -> queries.readOnlySqlQuery(resourceId, call.sql(), 200);
+            case "CONSULT_QUERY" -> queries.consultSqlQuery(resourceId, call.sql());
             case "EXECUTE" -> queries.authorizedSqlWrite(resourceId, call.sql(), call.writeAuthorization());
             default -> throw new IllegalArgumentException("数据源不支持该操作");
         };

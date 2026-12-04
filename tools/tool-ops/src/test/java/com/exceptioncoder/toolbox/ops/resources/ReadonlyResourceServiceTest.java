@@ -26,7 +26,7 @@ class ReadonlyResourceServiceTest {
         assertEquals("result", evidence.result());
         assertEquals("binding", evidence.resource().bindingId());
         assertEquals("TEST", evidence.resource().environment());
-        verify(provider).execute("db", new ResourceCall("QUERY", "select 1", null, null, null, null));
+        verify(provider).execute("db", new ResourceCall("CONSULT_QUERY", "select 1", null, null, null, null));
         assertThrows(IllegalArgumentException.class, () -> service.query("/projects/two", List.of("binding"), "binding", "select 1"));
         assertThrows(IllegalArgumentException.class, () -> service.query("/projects/one", List.of(), "binding", "select 1"));
         assertThrows(IllegalArgumentException.class, () -> service.discover("/projects/one/child", List.of("binding")));

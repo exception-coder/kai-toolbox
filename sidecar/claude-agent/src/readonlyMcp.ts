@@ -111,7 +111,7 @@ const standbySchemaTools = ERP_STANDBY_SCHEMA_PATH ? [
 const resourceTools = ['consult_resources', 'consult_resource_query'].map(name => ({
   name,
   description: name === 'consult_resources' ? '发现本咨询范围内已经绑定的数据库，按系统、环境和用途选择 bindingId。不返回凭据。'
-    : '使用发现结果中的 bindingId 执行最小范围只读 SQL；不支持应用 CALL，不回退其他连接。',
+    : '使用 bindingId 执行只读 SQL。服务器按数据库类型评估执行计划。风险过高或大批量无法评估时，原 SQL 不执行。根据用户已有条件优化一次再查；仍有风险时说明原因与未执行状态。标明未评估及结果截断，不能把样本当全量。',
   inputSchema: name === 'consult_resources' ? { type: 'object', properties: {}, additionalProperties: false }
     : { type: 'object', properties: { bindingId: { type: 'string' }, sql: { type: 'string' } },
       required: ['bindingId', 'sql'], additionalProperties: false },

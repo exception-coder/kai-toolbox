@@ -72,13 +72,22 @@ public class SystemResourceService {
     public void unbind(String id) { store.delete(id); }
 
     public Object execute(String bindingId, ResourceCall call) {
+        return execute(bindingId, call, false);
+    }
+
+    Object queryForConsult(String bindingId, String sql) {
+        return execute(bindingId, new ResourceCall("CONSULT_QUERY", sql, null, null, null, null), true);
+    }
+
+    private Object execute(String bindingId, ResourceCall call, boolean consultation) {
         ResourceBinding binding = store.list().stream().filter(item -> item.id().equals(bindingId)).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("资源关系不存在，请重新发现资源"));
         requireSystem(binding.systemId());
         if (!binding.enabled()) throw new IllegalArgumentException("资源关系已停用");
         ResourceDescriptor resource = resolve(binding.providerId(), binding.resourceId());
         if (!testEnvironment(resource)) throw new IllegalArgumentException("仅允许本地、开发或测试环境资源");
-        if (call == null || call.operation() == null || !resource.capabilities().contains(call.operation())) {
+        if (call == null || call.operation() == null
+                || !resource.capabilities().contains(consultation ? "QUERY" : call.operation())) {
             throw new IllegalArgumentException("该资源不支持此操作，请检查能力清单");
         }
         return providers.get(binding.providerId()).execute(binding.resourceId(), call);

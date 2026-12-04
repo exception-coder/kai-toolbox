@@ -16,6 +16,7 @@ import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.sql.Types;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -32,6 +33,8 @@ public class SqlConnector {
     private static final int DEFAULT_MAX_ROWS  = 1000;
     private static final int HARD_MAX_ROWS     = 10_000;
     private static final int READ_ONLY_QUERY_TIMEOUT_SECONDS = 60;
+    private static final int CONSULT_QUERY_TIMEOUT_SECONDS = 12;
+    private static final int CONSULT_RESULT_BYTES = 96 * 1024;
     private static final int SQL_CHECK_TIMEOUT_SECONDS = 30;
     private static final int ORACLE_VARCHAR_CHECK_LIMIT = 30_000;
 
@@ -61,6 +64,12 @@ public class SqlConnector {
     public SqlQueryResult queryReadOnly(OpsDatasource ds, String sql, Integer maxRowsReq) throws SQLException {
         return execute(ds, sql, maxRowsReq, true);
     }
+
+    ConsultQueryResult queryForConsult(OpsDatasource ds, String sql, Integer maxRows) throws SQLException {
+        return execute(ds, sql, maxRows, true, true);
+    }
+
+    public record ConsultQueryResult(ConsultSqlAssessment assessment, SqlQueryResult result) { }
 
     /**
      * 在目标环境只解析、不执行待检查 SQL。MySQL 使用服务端 PREPARE；Oracle 对 DML/查询使用
@@ -162,6 +171,11 @@ public class SqlConnector {
 
     private SqlQueryResult execute(OpsDatasource ds, String sql, Integer maxRowsReq, boolean readOnly)
             throws SQLException {
+        return execute(ds, sql, maxRowsReq, readOnly, false).result();
+    }
+
+    private ConsultQueryResult execute(OpsDatasource ds, String sql, Integer maxRowsReq, boolean readOnly,
+                                       boolean consult) throws SQLException {
         int maxRows = maxRowsReq == null || maxRowsReq <= 0
                 ? DEFAULT_MAX_ROWS
                 : Math.min(maxRowsReq, HARD_MAX_ROWS);
@@ -170,10 +184,13 @@ public class SqlConnector {
             if (readOnly) {
                 conn.setReadOnly(true);
             }
+            var assessment = consult ? ConsultSqlAssessment.inspect(conn, ds.getType(), sql) : null;
+            if (assessment != null) assessment.requireWithinBudget();
             try (Statement stmt = conn.createStatement()) {
                 stmt.setMaxRows(maxRows + 1);
+                if (consult) stmt.setFetchSize(ds.getType() == DatasourceType.MYSQL ? Integer.MIN_VALUE : 20);
                 if (readOnly) {
-                    stmt.setQueryTimeout(READ_ONLY_QUERY_TIMEOUT_SECONDS);
+                    stmt.setQueryTimeout(consult ? CONSULT_QUERY_TIMEOUT_SECONDS : READ_ONLY_QUERY_TIMEOUT_SECONDS);
                 }
                 boolean hasResultSet = stmt.execute(sql);
                 if (!hasResultSet) {
@@ -181,30 +198,78 @@ public class SqlConnector {
                         throw new SQLException("只读查询未返回结果集");
                     }
                     int updateCount = stmt.getUpdateCount();
-                    return new SqlQueryResult(List.of(), List.of(), 0, Math.max(updateCount, 0),
-                            false, System.currentTimeMillis() - start);
+                    return new ConsultQueryResult(null, new SqlQueryResult(List.of(), List.of(), 0, Math.max(updateCount, 0),
+                            false, System.currentTimeMillis() - start));
                 }
                 try (ResultSet rs = stmt.getResultSet()) {
                     ResultSetMetaData meta = rs.getMetaData();
                     int colCount = meta.getColumnCount();
                     List<String> columns = new ArrayList<>(colCount);
                     for (int c = 1; c <= colCount; c++) columns.add(meta.getColumnLabel(c));
+                    int budget = CONSULT_RESULT_BYTES - 4_096;
+                    if (consult) {
+                        for (String column : columns) budget -= jsonStringUpperBound(column);
+                        if (budget <= 0) throw new SQLException("咨询查询列头超出结果预算，请缩小所选列范围");
+                    }
                     List<List<String>> rows = new ArrayList<>();
                     boolean truncated = false;
-                    while (rs.next()) {
+                    results: while (rs.next()) {
                         if (rows.size() >= maxRows) { truncated = true; break; }
                         List<String> row = new ArrayList<>(colCount);
                         for (int c = 1; c <= colCount; c++) {
-                            Object v = rs.getObject(c);
-                            row.add(v == null ? null : String.valueOf(v));
+                            if (!consult) {
+                                Object value = rs.getObject(c);
+                                row.add(value == null ? null : String.valueOf(value));
+                                continue;
+                            }
+                            String value = boundedCell(rs, meta.getColumnType(c), c, budget);
+                            if (value != null && value.length() > budget) {
+                                truncated = true;
+                                break results;
+                            }
+                            budget -= jsonStringUpperBound(value);
+                            if (budget <= 0) {
+                                truncated = true;
+                                break results;
+                            }
+                            row.add(value);
                         }
                         rows.add(row);
                     }
-                    return new SqlQueryResult(columns, rows, rows.size(), -1, truncated,
-                            System.currentTimeMillis() - start);
+                    return new ConsultQueryResult(assessment, new SqlQueryResult(columns, rows, rows.size(), -1, truncated,
+                            System.currentTimeMillis() - start));
                 }
             }
         }
+    }
+
+    private static String boundedCell(ResultSet rs, int type, int column, int budget) throws SQLException {
+        if (type == Types.BLOB || type == Types.BINARY || type == Types.VARBINARY
+                || type == Types.LONGVARBINARY || type == Types.SQLXML) {
+            throw new SQLException("咨询不返回二进制或 XML 字段，请去掉该列后重查");
+        }
+        if (type != Types.CLOB && type != Types.NCLOB && type != Types.LONGVARCHAR
+                && type != Types.LONGNVARCHAR && type != Types.VARCHAR && type != Types.NVARCHAR) {
+            return rs.getString(column);
+        }
+        try (var reader = rs.getCharacterStream(column)) {
+            if (reader == null) return null;
+            var text = new StringBuilder();
+            var buffer = new char[1024];
+            while (text.length() <= budget) {
+                int actual = reader.read(buffer, 0, Math.min(buffer.length, budget + 1 - text.length()));
+                if (actual <= 0) break;
+                text.append(buffer, 0, actual);
+            }
+            return text.toString();
+        } catch (java.io.IOException e) {
+            throw new SQLException("读取咨询查询文本失败", e);
+        }
+    }
+
+    /** JSON 转义每个 UTF-16 单元最多 6 字节，另计引号与行列分隔符。 */
+    private static int jsonStringUpperBound(String value) {
+        return value == null ? 7 : 6 * value.length() + 5;
     }
 
     /** 构建 JDBC URL（供 OpsDataSourcePool 建池时使用）。 */

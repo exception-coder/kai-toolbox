@@ -2,7 +2,6 @@ package com.exceptioncoder.toolbox.ops.resources.application;
 
 import com.exceptioncoder.toolbox.common.resource.ProjectSystemDirectory;
 import com.exceptioncoder.toolbox.common.resource.ReadonlyResourceGateway;
-import com.exceptioncoder.toolbox.common.resource.ResourceCall;
 import org.springframework.stereotype.Service;
 import java.nio.file.Path;
 import java.util.List;
@@ -53,7 +52,7 @@ public class ReadonlyResourceService implements ReadonlyResourceGateway {
                 .findFirst().orElseThrow(() -> new IllegalArgumentException("资源未在本咨询配置中授权或不属于当前系统"));
         if (!"AVAILABLE".equals(resource.state())) throw new IllegalArgumentException("资源当前不可查询：" + resource.state());
         try {
-            Object result = resources.execute(bindingId, new ResourceCall("QUERY", sql, null, null, null, null));
+            Object result = resources.queryForConsult(bindingId, sql);
             log.info("consult_resource_query system={} binding={} environment={} status=OK",
                     resource.systemId(), resource.bindingId(), resource.environment());
             var evidenceResource = new Entry(resource.bindingId(), resource.systemId(), resource.systemName(),

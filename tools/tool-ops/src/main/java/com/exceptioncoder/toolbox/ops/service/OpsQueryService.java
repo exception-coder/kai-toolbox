@@ -81,6 +81,14 @@ public class OpsQueryService {
     }
 
     public SqlQueryResult readOnlySqlQuery(String datasourceId, String sql, Integer maxRows) {
+        return readOnlySqlQuery(datasourceId, sql, maxRows, false).result();
+    }
+
+    public SqlConnector.ConsultQueryResult consultSqlQuery(String datasourceId, String sql) {
+        return readOnlySqlQuery(datasourceId, sql, 200, true);
+    }
+
+    private SqlConnector.ConsultQueryResult readOnlySqlQuery(String datasourceId, String sql, Integer maxRows, boolean consult) {
         OpsDatasource ds = datasources.findRequired(datasourceId);
         com.exceptioncoder.toolbox.common.resource.ResourceEnvironmentPolicy.requireAllowed(ds.getEnv());
         if (ds.getType().category() != DatasourceType.Category.SQL) {
@@ -88,10 +96,12 @@ public class OpsQueryService {
         }
         String normalized = ReadOnlySqlPolicy.validateAndNormalize(sql);
         try {
-            SqlQueryResult result = sqlConnector.queryReadOnly(ds, normalized, maxRows);
+            var assessed = consult ? sqlConnector.queryForConsult(ds, normalized, maxRows)
+                    : new SqlConnector.ConsultQueryResult(null, sqlConnector.queryReadOnly(ds, normalized, maxRows));
+            SqlQueryResult result = assessed.result();
             record(datasourceId, "SQL", normalized, "OK", result.rowCount(), result.elapsedMs(), null,
                     snapshotSql(result));
-            return result;
+            return assessed;
         } catch (Exception e) {
             String msg = rootMessage(e);
             record(datasourceId, "SQL", normalized, "ERROR", null, null, msg, null);
