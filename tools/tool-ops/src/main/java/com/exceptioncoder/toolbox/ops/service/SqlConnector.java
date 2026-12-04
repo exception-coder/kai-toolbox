@@ -180,7 +180,8 @@ public class SqlConnector {
                 ? DEFAULT_MAX_ROWS
                 : Math.min(maxRowsReq, HARD_MAX_ROWS);
         long start = System.currentTimeMillis();
-        try (Connection conn = pool.borrowSql(ds)) {
+        try (Connection conn = consult ? pool.borrowSqlForConsult(ds) : pool.borrowSql(ds);
+             var networkTimeout = consult ? ConsultNetworkTimeout.apply(conn) : null) {
             if (readOnly) {
                 conn.setReadOnly(true);
             }
@@ -239,6 +240,30 @@ public class SqlConnector {
                     return new ConsultQueryResult(assessment, new SqlQueryResult(columns, rows, rows.size(), -1, truncated,
                             System.currentTimeMillis() - start));
                 }
+            }
+        }
+    }
+
+    /** 查询完成后恢复共享池连接的网络超时；恢复失败则断开物理连接。 */
+    private record ConsultNetworkTimeout(Connection connection, int previous) implements AutoCloseable {
+        static ConsultNetworkTimeout apply(Connection connection) throws SQLException {
+            int previous = connection.getNetworkTimeout();
+            int budget = CONSULT_QUERY_TIMEOUT_SECONDS * 1_000;
+            if (previous > 0 && previous <= budget) return null;
+            connection.setNetworkTimeout(Runnable::run, budget);
+            return new ConsultNetworkTimeout(connection, previous);
+        }
+
+        @Override public void close() throws SQLException {
+            try {
+                if (!connection.isClosed()) connection.setNetworkTimeout(Runnable::run, previous);
+            } catch (SQLException failure) {
+                try {
+                    connection.abort(Runnable::run);
+                } catch (SQLException abortFailure) {
+                    failure.addSuppressed(abortFailure);
+                }
+                throw failure;
             }
         }
     }

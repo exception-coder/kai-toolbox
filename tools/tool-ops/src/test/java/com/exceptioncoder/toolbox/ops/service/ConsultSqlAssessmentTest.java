@@ -23,7 +23,7 @@ class ConsultSqlAssessmentTest {
         var plan = mock(ResultSet.class);
         String sql = "select count(*) from order_items";
         when(ds.getType()).thenReturn(DatasourceType.MYSQL);
-        when(pool.borrowSql(ds)).thenReturn(connection);
+        when(pool.borrowSqlForConsult(ds)).thenReturn(connection);
         when(connection.createStatement()).thenReturn(planStatement);
         when(planStatement.executeQuery("EXPLAIN " + sql)).thenReturn(plan);
         when(plan.next()).thenReturn(true, false);
@@ -34,6 +34,10 @@ class ConsultSqlAssessmentTest {
         assertTrue(error.getMessage().contains("1200000"));
         verify(connection, times(1)).createStatement();
         verify(planStatement, never()).execute(sql);
+        var lifecycle = inOrder(connection);
+        lifecycle.verify(connection).setNetworkTimeout(any(), eq(12_000));
+        lifecycle.verify(connection).setNetworkTimeout(any(), eq(0));
+        lifecycle.verify(connection).close();
     }
 
     @Test void oracleReadsCachedPlanWithoutExecutingExplainPlanAndBoundsLargeText() throws Exception {
@@ -49,7 +53,7 @@ class ConsultSqlAssessmentTest {
         var columns = mock(ResultSetMetaData.class);
         String sql = "select note from orders where id = 100";
         when(ds.getType()).thenReturn(DatasourceType.ORACLE);
-        when(pool.borrowSql(ds)).thenReturn(connection);
+        when(pool.borrowSqlForConsult(ds)).thenReturn(connection);
         when(connection.prepareStatement(contains("FROM v$sql\n"))).thenReturn(cursorStatement);
         when(connection.prepareStatement(contains("FROM v$sql_plan"))).thenReturn(planStatement);
         when(cursorStatement.executeQuery()).thenReturn(cursor);
@@ -78,6 +82,7 @@ class ConsultSqlAssessmentTest {
         verify(statement).setQueryTimeout(12);
         verify(statement).setMaxRows(201);
         verify(statement, never()).execute(startsWith("EXPLAIN"));
+        verify(connection).close();
 
         when(plan.next()).thenReturn(true, false);
         when(plan.getString(2)).thenReturn("FULL");

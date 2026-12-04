@@ -23,6 +23,7 @@ import java.util.UUID;
 
 /** 查询编排：按中间件类型分派到对应连接器，记录查询历史（含结果快照）。 */
 @Service
+@lombok.extern.slf4j.Slf4j
 public class OpsQueryService {
 
     static final String WRITE_CONFIRMATION_REQUIRED = "WRITE_CONFIRMATION_REQUIRED:";
@@ -31,6 +32,8 @@ public class OpsQueryService {
     private static final int SNAPSHOT_MAX_ROWS = 200;
     /** 序列化后超过此字节数则不存快照（仅 NULL，不存半份数据）。 */
     private static final int SNAPSHOT_MAX_BYTES = 200_000;
+    private static final long CONSULT_SLOW_MS = 3_000;
+    private final ConsultSqlConcurrency consultConcurrency = new ConsultSqlConcurrency(4, 2);
 
     private final OpsDatasourceService datasources;
     private final QueryHistoryRepository histories;
@@ -95,18 +98,54 @@ public class OpsQueryService {
             throw new IllegalArgumentException("该实例不是 SQL 类型: " + ds.getType());
         }
         String normalized = ReadOnlySqlPolicy.validateAndNormalize(sql);
+        long started = System.nanoTime();
+        SqlConnector.ConsultQueryResult assessed;
         try {
-            var assessed = consult ? sqlConnector.queryForConsult(ds, normalized, maxRows)
+            assessed = consult ? runConsultRead(ds, normalized, maxRows)
                     : new SqlConnector.ConsultQueryResult(null, sqlConnector.queryReadOnly(ds, normalized, maxRows));
-            SqlQueryResult result = assessed.result();
-            record(datasourceId, "SQL", normalized, "OK", result.rowCount(), result.elapsedMs(), null,
-                    snapshotSql(result));
-            return assessed;
         } catch (Exception e) {
             String msg = rootMessage(e);
-            record(datasourceId, "SQL", normalized, "ERROR", null, null, msg, null);
+            long elapsedMs = elapsedMillis(started);
+            String historyId = record(datasourceId, "SQL", normalized, "ERROR", null, consult ? elapsedMs : null, msg, null);
+            if (consult) {
+                log.warn("consult_sql historyId={} datasource={} type={} status={} elapsedMs={}",
+                        historyId, datasourceId, ds.getType(), consultFailureStatus(e, msg), elapsedMs);
+            }
             throw new IllegalArgumentException(msg);
         }
+        SqlQueryResult result = assessed.result();
+        String historyId = record(datasourceId, "SQL", normalized, "OK", result.rowCount(), result.elapsedMs(), null, snapshotSql(result));
+        if (consult && (result.elapsedMs() >= CONSULT_SLOW_MS || result.truncated())) {
+            log.warn("consult_sql historyId={} datasource={} type={} slow={} truncated={} elapsedMs={} rows={} planSource={} estimatedRows={}",
+                    historyId, datasourceId, ds.getType(), result.elapsedMs() >= CONSULT_SLOW_MS, result.truncated(), result.elapsedMs(),
+                    result.rowCount(), assessed.assessment().source(), assessed.assessment().estimatedRowsExamined());
+        }
+        return assessed;
+    }
+
+    private SqlConnector.ConsultQueryResult runConsultRead(OpsDatasource ds, String sql, Integer maxRows)
+            throws java.sql.SQLException {
+        consultConcurrency.acquire(ds.getId());
+        try {
+            return sqlConnector.queryForConsult(ds, sql, maxRows);
+        } finally {
+            consultConcurrency.release(ds.getId());
+        }
+    }
+
+    private static long elapsedMillis(long started) {
+        return java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
+    }
+
+    private static String consultFailureStatus(Exception error, String message) {
+        if (message.startsWith("CONSULT_SQL_RISK_")) return "PLAN_REJECTED";
+        if (message.startsWith("CONSULT_SQL_BUSY")) return "BUSY";
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            if (cause instanceof java.sql.SQLTimeoutException
+                    || cause instanceof com.alibaba.druid.pool.GetConnectionTimeoutException) return "TIMEOUT";
+            if (cause instanceof java.sql.SQLException sql && sql.getErrorCode() == 1013) return "CANCELLED_OR_TIMEOUT";
+        }
+        return "ERROR";
     }
 
     /** 普通开发的逐次授权写通道；QUERY 与人工控制台的原有契约保持不变。 */
@@ -247,10 +286,11 @@ public class OpsQueryService {
                 h.getRowCount(), h.getElapsedMs(), h.getErrorMsg(), result, h.getExecutedAt());
     }
 
-    private void record(String dsId, String kind, String content, String status,
+    private String record(String dsId, String kind, String content, String status,
                         Integer rowCount, Long elapsedMs, String errorMsg, String resultJson) {
+        String id = UUID.randomUUID().toString();
         histories.insert(QueryHistory.builder()
-                .id(UUID.randomUUID().toString())
+                .id(id)
                 .datasourceId(dsId)
                 .kind(kind)
                 .content(content)
@@ -261,6 +301,7 @@ public class OpsQueryService {
                 .resultJson(resultJson)
                 .executedAt(System.currentTimeMillis())
                 .build());
+        return id;
     }
 
     /** SELECT 才有结果集（updateCount<0）；DML/无数据行不存快照。行数超限则截断存、并标记 truncated。 */

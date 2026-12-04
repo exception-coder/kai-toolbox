@@ -35,6 +35,10 @@ public class OpsDataSourcePool {
         return sqlPools.borrow(ds, false);
     }
 
+    Connection borrowSqlForConsult(OpsDatasource ds) throws SQLException {
+        return sqlPools.borrow(ds, false, 2_000);
+    }
+
     /** 用户显式测试连接；认证失败冷却后仅允许一次受控探测。 */
     public Connection borrowSqlForTest(OpsDatasource ds) throws SQLException {
         return sqlPools.borrow(ds, true);

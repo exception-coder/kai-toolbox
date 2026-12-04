@@ -148,6 +148,7 @@ class SqlConnectionPoolsTest {
                     active.add(pools.borrow(datasource, false));
                 }
                 assertThatThrownBy(() -> pools.borrow(datasource, false)).isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> pools.borrow(datasource, false, 20)).isInstanceOf(SQLException.class);
                 assertThat(created).hasSize(1);
                 assertThat(created.getFirst().isClosed()).isFalse();
                 active.removeLast().close();

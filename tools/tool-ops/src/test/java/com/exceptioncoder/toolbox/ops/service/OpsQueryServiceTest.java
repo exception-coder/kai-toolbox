@@ -57,6 +57,22 @@ class OpsQueryServiceTest {
     }
 
     @Test
+    void consultationLogsElapsedTimeOnTimeoutAndReleasesAdmission() throws Exception {
+        datasource.setEnv("UAT");
+        when(sqlConnector.queryForConsult(datasource, "select 1", 200))
+                .thenThrow(new java.sql.SQLTimeoutException("query timed out"))
+                .thenThrow(new java.sql.SQLTimeoutException("query timed out"))
+                .thenReturn(new SqlConnector.ConsultQueryResult(
+                        new ConsultSqlAssessment("ASSESSED", "MYSQL_EXPLAIN", 0L, "ok"),
+                        new SqlQueryResult(List.of("id"), List.of(List.of("1")), 1, -1, false, 6)));
+        assertThatThrownBy(() -> service.consultSqlQuery("mysql-dev", "select 1")).hasMessage("query timed out");
+        assertThatThrownBy(() -> service.consultSqlQuery("mysql-dev", "select 1")).hasMessage("query timed out");
+        service.consultSqlQuery("mysql-dev", "select 1");
+        verify(histories, org.mockito.Mockito.times(2)).insert(org.mockito.ArgumentMatchers.argThat(entry ->
+                "ERROR".equals(entry.getStatus()) && entry.getElapsedMs() != null && entry.getElapsedMs() >= 0));
+    }
+
+    @Test
     void rejectsWriteWithoutExplicitConfirmation() throws Exception {
         assertThatThrownBy(() -> service.sqlQuery(
                 "mysql-dev", "update orders set status = 1", 1000, false))

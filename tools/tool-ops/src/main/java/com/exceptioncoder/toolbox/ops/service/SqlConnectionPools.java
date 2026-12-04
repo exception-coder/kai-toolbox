@@ -43,6 +43,10 @@ final class SqlConnectionPools implements AutoCloseable {
     }
 
     Connection borrow(OpsDatasource datasource, boolean manualTest) throws SQLException {
+        return borrow(datasource, manualTest, waitMillis);
+    }
+
+    Connection borrow(OpsDatasource datasource, boolean manualTest, int maxWaitMillis) throws SQLException {
         if (closed) {
             throw unavailable();
         }
@@ -52,7 +56,7 @@ final class SqlConnectionPools implements AutoCloseable {
         Entry entry = entries.computeIfAbsent(datasource.getId(), ignored -> new Entry(datasource));
         long started = System.nanoTime();
         try {
-            if (!entry.lock.tryLock(waitMillis, TimeUnit.MILLISECONDS)) {
+            if (!entry.lock.tryLock(maxWaitMillis, TimeUnit.MILLISECONDS)) {
                 throw new SQLTimeoutException("等待该数据源连接超时，请稍后重试", "08001");
             }
         } catch (InterruptedException interrupted) {
@@ -75,7 +79,7 @@ final class SqlConnectionPools implements AutoCloseable {
                     entry.pool = factory.apply(datasource);
                     entry.pool.init();
                 }
-                long remaining = Math.max(1, waitMillis - TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started));
+                long remaining = Math.max(1, maxWaitMillis - TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started));
                 Connection connection = entry.pool.getConnection(remaining);
                 entry.failed = false;
                 entry.failures = 0;
@@ -83,7 +87,8 @@ final class SqlConnectionPools implements AutoCloseable {
             } catch (SQLException | RuntimeException failure) {
                 // 正常占满的健康池只返回超时，不销毁正在使用的连接，更不另建一个池。
                 if ((failure instanceof SQLTimeoutException || failure instanceof GetConnectionTimeoutException) && entry.pool != null
-                        && entry.pool.getLastCreateError() == null && entry.pool.getActiveCount() >= entry.pool.getMaxActive()) {
+                        && entry.pool.getLastCreateError() == null && (maxWaitMillis < waitMillis
+                        || entry.pool.getActiveCount() >= entry.pool.getMaxActive())) {
                     throw (SQLException) failure;
                 }
                 Throwable cause = entry.pool != null && entry.pool.getLastCreateError() != null
