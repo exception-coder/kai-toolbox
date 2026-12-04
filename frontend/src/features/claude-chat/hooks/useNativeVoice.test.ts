@@ -37,6 +37,7 @@ function fixture() {
 it('hangup releases media and timers; a stale answer failure cannot end a later call', async () => {
   const f = fixture()
   await act(() => f.result.current.start())
+  expect(f.transport.start).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'session-1' }))
   const first = media.instances[0]
   let reject!: (error: Error) => void
   first.answer.mockReturnValue(new Promise((_, fail) => { reject = fail }))

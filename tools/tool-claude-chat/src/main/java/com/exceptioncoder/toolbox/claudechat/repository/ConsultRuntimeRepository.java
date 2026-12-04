@@ -111,6 +111,14 @@ public class ConsultRuntimeRepository implements ConsultationHistoryReader {
     public record BrowserEvent(String kind, String userText, String toolName, boolean failed, String receipt) { }
 
     public MessagePage messages(String session, Integer before, int limit) {
+        return messages(session, before, limit, false);
+    }
+
+    public MessagePage publicMessages(String session, Integer before, int limit) {
+        return messages(session, before, limit, true);
+    }
+
+    private MessagePage messages(String session, Integer before, int limit, boolean publicView) {
         var rows = jdbc.query("""
                 SELECT m.seq, m.kind, m.text, m.payload, m.created_at, files.text AS attachment_refs
                 FROM claude_consult_history m
@@ -119,7 +127,15 @@ public class ConsultRuntimeRepository implements ConsultationHistoryReader {
                     WHEN m.entry_key LIKE 'legacy:saved:q:%' THEN 'saved:files:' || substr(m.entry_key, length('legacy:saved:q:') + 1)
                     WHEN m.entry_key LIKE '%:user' THEN substr(m.entry_key, 1, length(m.entry_key) - length(':user')) || ':attachments'
                   END
-                WHERE m.session_id = ? AND m.seq < ? ORDER BY m.seq DESC LIMIT ?
+                WHERE m.session_id = ? AND m.seq < ?
+                  AND (? = 0 OR m.kind NOT IN ('tool', 'reference'))
+                  AND (? = 0 OR NOT (m.kind = 'assistant' AND EXISTS (
+                    SELECT 1 FROM claude_consult_request r
+                    WHERE r.session_id = m.session_id
+                      AND substr(m.entry_key, 1, length(r.turn_id) + 11) = r.turn_id || ':assistant:'
+                      AND r.state NOT IN ('end_turn', 'completed', 'success', 'stop')
+                  )))
+                ORDER BY m.seq DESC LIMIT ?
                 """, (rs, i) -> {
             long seq = rs.getLong("seq");
             ChatMessageView message;
@@ -136,7 +152,7 @@ public class ConsultRuntimeRepository implements ConsultationHistoryReader {
             String refs = rs.getString("attachment_refs");
             if (refs != null) message = message.withAttachments(attachmentRefs(refs));
             return new Row((int) seq, message);
-        }, session, before == null ? Integer.MAX_VALUE : before, Math.max(1, Math.min(100, limit)));
+        }, session, before == null ? Integer.MAX_VALUE : before, publicView, publicView, Math.max(1, Math.min(100, limit)));
         Collections.reverse(rows);
         Integer next = rows.isEmpty() ? null : rows.getFirst().seq();
         if (next != null && jdbc.queryForObject("SELECT COUNT(*) FROM claude_consult_history WHERE session_id=? AND seq < ?", Integer.class, session, next) == 0) next = null;

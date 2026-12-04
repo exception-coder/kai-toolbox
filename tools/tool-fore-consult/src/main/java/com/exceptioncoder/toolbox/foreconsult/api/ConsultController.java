@@ -84,6 +84,7 @@ public class ConsultController {
 
     /** Lists Codex authorization directories directly below the runtime user's home directory. */
     @GetMapping("/codex-homes")
+    @RequireRole("ADMIN")
     public List<String> listCodexHomes() {
         return codexHomeDiscoveryService.list();
     }

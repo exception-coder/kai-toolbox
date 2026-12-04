@@ -51,6 +51,7 @@ final class SessionCtx {
     volatile boolean consultNativeReady;
     volatile boolean consultAccountCommitted = true;
     volatile int consultAssistantBlock;
+    volatile String consultReplyAnchor;
     /**
      * 「弹窗自动允许」兜底开关。服务端持有是关键：它以前是纯前端 useEffect 自动点「允许」，
      * 用户切走页面（组件卸载/浏览器后台节流）就失效，请求挂到超时 deny 或撞上中断变成

@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
+import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { http } from '@/lib/api'
 
 interface LoginState {
@@ -95,13 +96,20 @@ export function ConsultPersonalLogin({ consultId }: { consultId: string }) {
     finally { setBusy(false) }
   }
 
-  return <details className="shrink-0 border-b bg-background text-foreground" onToggle={event => {
-    if (event.currentTarget.open) void refresh()
+  return <Sheet onOpenChange={open => {
+    if (open) void refresh()
     else setPassword('')
   }}>
-    <summary className="min-h-11 cursor-pointer px-4 py-3 text-xs focus-visible:outline focus-visible:outline-2">我的系统账号</summary>
-    <div className="max-h-[60dvh] overflow-y-auto px-4 pb-4 text-xs">
-      <p className="mb-3 text-muted-foreground">这里用于保存账号，方便后续咨询复用，不是授权 AI 登录的必填步骤。支持测试站点、内网地址和自定义端口，无需登记系统资源。账号加密保存，重新保存会替换，可随时解除绑定。</p>
+    <SheetTrigger asChild>
+      <Button type="button" variant="ghost" className="min-h-11 px-3 text-xs">我的系统账号</Button>
+    </SheetTrigger>
+    <SheetContent hideCloseButton className="flex w-full max-w-full flex-col overflow-hidden bg-background sm:max-w-md">
+      <SheetClose asChild><Button type="button" variant="ghost" className="absolute right-3 top-2">关闭</Button></SheetClose>
+      <div className="shrink-0 space-y-1 border-b px-5 py-4 pr-12">
+        <SheetTitle>我的系统账号</SheetTitle>
+        <SheetDescription>保存本人账号供同一系统的后续咨询使用，可随时解除绑定。</SheetDescription>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto p-5 text-sm">
       <div className="mb-3 flex flex-wrap items-center gap-2">
         {state?.configured && <span className="min-w-0 break-all">本人绑定：{state.siteUrl} · {state.environment} · {state.loginStatus === 'READY' ? '上次检查通过' : state.loginStatus === 'CHECK_REQUIRED' ? '待检查登录' : state.loginStatus === 'WAITING_LOGIN' ? '尚未登录成功' : '登录检查未完成'}{state.checkedAt ? `（${new Date(state.checkedAt).toLocaleString()}）` : ''}</span>}
         <Button type="button" variant="outline" className="min-h-11" disabled={busy} onClick={() => void refresh()}>查询登录状态</Button>
@@ -128,6 +136,7 @@ export function ConsultPersonalLogin({ consultId }: { consultId: string }) {
         <Button type="submit" disabled={busy || unconfirmed} className="min-h-11 justify-self-start">{busy ? '处理中（最多等待60秒）…' : '保存账号并登录'}</Button>
         {message && <p role="status" className="break-words">{message}</p>}
       </form>
-    </div>
-  </details>
+      </div>
+    </SheetContent>
+  </Sheet>
 }

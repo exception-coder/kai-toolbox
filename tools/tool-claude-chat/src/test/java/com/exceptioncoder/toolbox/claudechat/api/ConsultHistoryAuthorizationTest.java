@@ -35,7 +35,7 @@ class ConsultHistoryAuthorizationTest {
         when(access.canInteractCurrentUser(consultation)).thenReturn(false);
         assertThatThrownBy(() -> controller.messages("old-A", null, null, 30, null, null, null)).hasMessageContaining("无权读取");
         verifyNoInteractions(nativeHistory);
-        verify(journal, never()).messages(any(), any(), anyInt());
+        verify(journal, never()).publicMessages(any(), any(), anyInt());
     }
 
     @Test void storedMessagesDoNotRequireOldAiLoginAndPreserveFileReferences() {
@@ -45,7 +45,7 @@ class ConsultHistoryAuthorizationTest {
         var question = ChatMessageView.user("q", "看图", 1L).withAttachments(
                 List.of(new ChatMessageView.AttachmentRef("image.png", "/original/image.png", "image/png")));
         var page = new MessagePage(List.of(question, ChatMessageView.assistant("answer", "SQL及原文件 /original/report.xlsx", 1L)), null, false);
-        when(journal.messages("s", null, 30)).thenReturn(page);
+        when(journal.publicMessages("s", null, 30)).thenReturn(page);
         assertThat(controller.messages("old-A", null, null, 30, "s", "cursor", null)).isEqualTo(page);
         verifyNoInteractions(nativeHistory);
     }

@@ -73,7 +73,7 @@ class BusinessConsultModelPolicyServiceTest {
     void savesCurrentCatalogIdentifierAndDisplayName() {
         authenticate("ADMIN");
         String codexHome = "C:\\Users\\zhang\\.codex-account-wz";
-        var request = new BusinessConsultModelPolicyRequest("current-sol-id", "GPT-5.6-Sol", codexHome);
+        var request = new BusinessConsultModelPolicyRequest("current-sol-id", "GPT-5.6-Sol", codexHome, "medium", "fast");
         when(codexHomeDiscoveryService.list()).thenReturn(List.of(codexHome));
         configured("current-sol-id", "GPT-5.6-Sol");
 
@@ -86,7 +86,9 @@ class BusinessConsultModelPolicyServiceTest {
                 org.mockito.ArgumentMatchers.eq("GPT-5.6-Sol"),
                 org.mockito.ArgumentMatchers.eq(codexHome),
                 org.mockito.ArgumentMatchers.eq("7"),
-                org.mockito.ArgumentMatchers.anyLong());
+                org.mockito.ArgumentMatchers.anyLong(),
+                org.mockito.ArgumentMatchers.eq("medium"),
+                org.mockito.ArgumentMatchers.eq("fast"));
     }
 
     @Test
@@ -127,7 +129,8 @@ class BusinessConsultModelPolicyServiceTest {
         assertThatThrownBy(() -> service.save(new BusinessConsultModelPolicyRequest("model", "模型", home)))
                 .hasMessageContaining("原配置已保留");
         org.mockito.Mockito.verify(repository, org.mockito.Mockito.never()).saveValidated(
-                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyLong());
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyLong(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
         verify(repository).audit("7", "C:\\Users\\zhang\\.codex-account-wz", home, "model", "AUTHORIZATION_FAILED", 789L);
     }
 

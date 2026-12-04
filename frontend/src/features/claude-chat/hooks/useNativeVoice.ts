@@ -73,7 +73,7 @@ export function useNativeVoice(sessionId: string | null, transport: VoiceTranspo
     try {
       const sdp = await connection.offer()
       if (!current()) return
-      if (!sdp || !transportRef.current.start({ callId: id, sdp })) {
+      if (!sdp || !transportRef.current.start({ callId: id, sdp, sessionId })) {
         fail(new Error('会话连接不可用，请恢复连接后重试'))
       }
     } catch (failure) { if (current()) fail(failure) }

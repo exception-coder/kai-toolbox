@@ -980,9 +980,9 @@ export function ForeConsultPage() {
         question: ask.trim() || '请结合附件识别并分析业务问题',
         role: CONSULT_ROLE,
         engine: 'codex' as const,
-        model: isAdmin ? consultModel : null,
-        codexReasoningEffort: isAdmin ? consultReasoningEffort : 'low',
-        codexSpeed: isAdmin ? consultSpeed : 'default' as const,
+        model: modelPolicy?.model ?? null,
+        codexReasoningEffort: modelPolicy?.reasoningEffort ?? 'low',
+        codexSpeed: (modelPolicy?.speed ?? 'default') as CodexSpeed,
       }
       const created = continuationSource
         ? await requestConsultContinuation(user?.userId, continuationSource.sessionId, request,
@@ -1062,7 +1062,7 @@ export function ForeConsultPage() {
   const { data: codexHomes = [], isLoading: codexHomesLoading } = useQuery({
     queryKey: ['fore-consult-codex-homes'],
     queryFn: listCodexHomes,
-    enabled: true,
+    enabled: isAdmin,
     staleTime: 60_000,
   })
   const { data: modelPolicy, isLoading: modelPolicyLoading } = useQuery({
@@ -1070,10 +1070,7 @@ export function ForeConsultPage() {
     queryFn: getBusinessConsultModelPolicy,
   })
   useEffect(() => {
-    if (!isAdmin) {
-      setConsultCodexHome(modelPolicy?.codexHome ?? '')
-      return
-    }
+    if (!isAdmin) return
     if (consultCodexHome || codexHomes.length === 0) return
     const configuredHome = modelPolicy?.codexHome
     const availableConfiguredHome = configuredHome
@@ -1084,16 +1081,10 @@ export function ForeConsultPage() {
       ?? codexHomes[0]
     setConsultCodexHome(defaultHome)
   }, [codexHomes, consultCodexHome, isAdmin, modelPolicy?.codexHome])
-  useEffect(() => {
-    if (isAdmin) return
-    setConsultModel(modelPolicy?.model ?? null)
-    setConsultReasoningEffort('low')
-    setConsultSpeed('default')
-  }, [isAdmin, modelPolicy?.model])
   const { data: consultCodexModels = [] } = useQuery({
     queryKey: ['claude-chat-codex-models', consultCodexHome],
     queryFn: () => fetchCodexModels(consultCodexHome),
-    enabled: Boolean(consultCodexHome),
+    enabled: isAdmin && Boolean(consultCodexHome),
     staleTime: 60_000,
   })
   useEffect(() => {
@@ -1108,7 +1099,7 @@ export function ForeConsultPage() {
       return saveBusinessConsultModelPolicy(
         selected.value,
         selected.displayName || selected.value,
-        consultCodexHome.trim(),
+        consultCodexHome.trim(), consultReasoningEffort, consultSpeed,
       )
     },
     onSuccess: (saved) => {
@@ -1195,6 +1186,11 @@ export function ForeConsultPage() {
 
   const openConfig = () => {
     if (!systemPrefsQuery.isSuccess) return
+    saveDefaultModelMutation.reset()
+    setConsultModel(modelPolicy?.model ?? null)
+    setConsultCodexHome(modelPolicy?.codexHome ?? codexHomes[0] ?? '')
+    setConsultReasoningEffort(modelPolicy?.reasoningEffort ?? 'low')
+    setConsultSpeed((modelPolicy?.speed ?? 'default') as CodexSpeed)
     configTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     // 用全部工作区项目（含当前被隐藏的）铺初始行，套上已保存的别名/可见性。
     setConfigRows(
@@ -1398,9 +1394,9 @@ export function ForeConsultPage() {
       question: question.trim() || '请结合附件识别并分析业务问题',
       role: nextRole,
       engine: 'codex',
-      model: isAdmin ? consultModel : null,
-      codexReasoningEffort: isAdmin ? consultReasoningEffort : 'low',
-      codexSpeed: isAdmin ? consultSpeed : 'default',
+      model: modelPolicy?.model ?? null,
+      codexReasoningEffort: modelPolicy?.reasoningEffort ?? 'low',
+      codexSpeed: (modelPolicy?.speed ?? 'default') as CodexSpeed,
     })
     setSystem(nextSystem)
     setModuleTags(nextModules)
@@ -1452,11 +1448,9 @@ export function ForeConsultPage() {
   }
 
   const configuredCodexHome = modelPolicy?.codexHome?.trim() ?? ''
-  const selectedAuthMatchesPolicy = configuredCodexHome.length > 0
-    && consultCodexHome.trim().toLowerCase() === configuredCodexHome.toLowerCase()
   const canStart =
     visibleProjects.length > 0 && (!!ask.trim() || attachments.length > 0)
-    && selectedAuthMatchesPolicy && !!consultModel && !startMutation.isPending && !modelPolicyLoading
+    && !!configuredCodexHome && !!modelPolicy?.model && !startMutation.isPending && !modelPolicyLoading
     && initialSessionStateResolved && !attachmentChecking && !dictating
   const retryInitialSessionState = () => {
     void historyQuery.refetch()
@@ -1528,7 +1522,7 @@ export function ForeConsultPage() {
 
   const modelOptions = <>
                 <CodexSessionOptions
-                  embedded={compact}
+                  embedded
                   models={consultCodexModels}
                   model={consultModel}
                   modelDisabled={!isAdmin}
@@ -1538,8 +1532,8 @@ export function ForeConsultPage() {
                   codexHomes={codexHomes}
                   codexHomesLoading={codexHomesLoading}
                   showCodexHome
-                  disabled={startMutation.isPending || !initialSessionStateResolved}
-                  optionsDisabled={!isAdmin || startMutation.isPending || !initialSessionStateResolved}
+                  disabled={saveDefaultModelMutation.isPending}
+                  optionsDisabled={!isAdmin || saveDefaultModelMutation.isPending}
                   onModelChange={(value) => setConsultModel(value || null)}
                   onOptionsChange={(effort, speed) => {
                     setConsultReasoningEffort(effort)
@@ -1551,12 +1545,12 @@ export function ForeConsultPage() {
                   <button
                     type="button"
                     onClick={() => saveDefaultModelMutation.mutate()}
-                    disabled={!consultModel || !consultCodexHome.trim() || saveDefaultModelMutation.isPending}
+                    disabled={!consultCodexModels.some(model => model.value === consultModel) || !consultCodexHome.trim() || saveDefaultModelMutation.isPending}
                     className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1.5 text-[11px] font-medium text-slate-600 hover:bg-white/70 disabled:opacity-40"
-                    title="将当前模型和 Auth 目录保存为所有业务咨询的新会话默认配置"
+                    title="将模型、推理强度和速率应用到所有用户的后续咨询轮次"
                   >
                     <Save className="size-3.5" />
-                    {saveDefaultModelMutation.isPending ? '保存中…' : '设为业务默认'}
+                    {saveDefaultModelMutation.isPending ? '保存中…' : '保存全局模型配置'}
                   </button>
                 )}
                 {!modelPolicyLoading && (!modelPolicy?.model || !modelPolicy?.codexHome) && (
@@ -1568,9 +1562,6 @@ export function ForeConsultPage() {
                   <span className="text-[11px] text-emerald-700">
                     业务默认已保存：{modelPolicy?.displayName ?? modelPolicy?.model} · {modelPolicy?.codexHome}
                   </span>
-                )}
-                {isAdmin && configuredCodexHome && !selectedAuthMatchesPolicy && !saveDefaultModelMutation.isPending && (
-                  <span className="text-[11px] text-amber-700">Auth 目录尚未保存，保存后才能发起咨询</span>
                 )}
                 {isAdmin && saveDefaultModelMutation.isError && (
                   <span className="text-[11px] text-red-600">
@@ -1679,7 +1670,7 @@ export function ForeConsultPage() {
               onClick={openConfig}
               disabled={!systemPrefsQuery.isSuccess}
               className="flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200/70 bg-white/50 px-3 py-1.5 text-xs text-slate-600 transition-colors hover:bg-white/80 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60 disabled:opacity-50 lg:rounded-full"
-              title="管理系统别名与显示范围"
+              title="管理全局模型、系统别名与显示范围"
             >
               <SlidersHorizontal className="size-3.5" />
               配置
@@ -1768,7 +1759,7 @@ export function ForeConsultPage() {
         </div>
       )}
 
-      <div ref={graphRef} id="fc-graph-view" role={compact ? 'tabpanel' : undefined} aria-labelledby={compact ? 'fc-graph-tab' : undefined} className="fc-graph-surface absolute inset-0" hidden={(!compact && !desktopGraphOpen) || (phone && mobileView !== 'graph')}>
+      <div ref={graphRef} id="fc-graph-view" role={compact ? 'tabpanel' : undefined} aria-labelledby={compact ? 'fc-graph-tab' : undefined} className="fc-graph-surface absolute inset-0" hidden={compact ? mobileView !== 'graph' : !desktopGraphOpen}>
       {(phone || (!compact && desktopGraphOpen)) && <MobileSystemGraph
         desktop={!compact} exploring={desktopLayout.mode === 'explore'}
         onToggleExplore={() => desktopLayout.changeLayout({ mode: desktopLayout.mode === 'explore' ? 'split' : 'explore' })}
@@ -1960,16 +1951,15 @@ export function ForeConsultPage() {
 
       </>}
       </div>
-      {compact && !viewSession && (!activeConsultId || newConsultDraftOpen) && <section id="fc-consult-view" role="tabpanel" aria-labelledby="fc-consult-tab" className="fc-mobile-consult-view" hidden={phone && mobileView !== 'consult'}>
+      {compact && !viewSession && (!activeConsultId || newConsultDraftOpen) && <section id="fc-consult-view" role="tabpanel" aria-labelledby="fc-consult-tab" className="fc-mobile-consult-view" hidden={mobileView !== 'consult'}>
         <div className="fc-mobile-empty">
           <div className="fc-mobile-welcome"><h2>从一个问题开始</h2><p>描述遇到的问题，或添加业务截图。Forge 会自动定位相关系统。</p>{hasSourcePreference && <p>优先探索：{displayName(system)}</p>}{activeConsultId && <><p>原咨询已保留，可从历史咨询继续。</p><button type="button" disabled={startMutation.isPending} className="mt-3 min-h-11 text-sm underline underline-offset-4 disabled:opacity-40" onClick={() => { setNewConsultDraftOpen(false); requestAnimationFrame(() => newConsultTrigger.current?.focus()) }}>返回当前咨询</button></>}</div>
           <MobileConsultComposer value={ask} dictating={dictating} onChange={setAsk} title={questionTitle} onTitleChange={setQuestionTitle}
             attachments={attachments} onFiles={handleFiles} onRemove={removeAttachment} onPaste={handlePaste}
             onSend={() => startMutation.mutate()} canSend={canStart} disabled={!initialSessionStateResolved}
             attachmentsDisabled={!initialSessionStateResolved || attachments.length >= MAX_ATT || attachmentChecking}
-            notice={attachmentNotice || (startMutation.isError ? (startMutation.error instanceof Error ? startMutation.error.message : '创建咨询失败，请重试') : startMutation.isPending ? '正在创建咨询…' : null)} modelLabel={consultModel ?? modelPolicy?.model ?? '业务默认模型'}
-            voice={(!phone || mobileView === 'consult') && <ConsultVoiceActions disabled={!initialSessionStateResolved || startMutation.isPending} onDictatingChange={setDictating} onText={value => setAsk(previous => previous ? `${previous}\n${value}` : value)} />}
-            canConfigureModel={isAdmin} options={isAdmin ? modelOptions : undefined}
+            notice={attachmentNotice || (startMutation.isError ? (startMutation.error instanceof Error ? startMutation.error.message : '创建咨询失败，请重试') : startMutation.isPending ? '正在创建咨询…' : null)} modelLabel={modelPolicy?.displayName ?? modelPolicy?.model ?? '业务默认模型'}
+            voice={mobileView === 'consult' && <ConsultVoiceActions disabled={!initialSessionStateResolved || startMutation.isPending} onDictatingChange={setDictating} onText={value => setAsk(previous => previous ? `${previous}\n${value}` : value)} />}
           />
         </div>
       </section>}
@@ -2143,7 +2133,6 @@ export function ForeConsultPage() {
             <input ref={fileRef} type="file" multiple className="hidden" onChange={(e) => handleFiles(e.target.files)} />
             <div className="flex flex-wrap items-center justify-between gap-3 px-1 pt-1">
               <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                {modelOptions}
                 <button
                   type="button"
                   onClick={() => fileRef.current?.click()}
@@ -2179,7 +2168,7 @@ export function ForeConsultPage() {
 
       {/* 独立业务咨询会话面板（不用 Vibe Coding 悬浮窗，复用同一 WS 同步渲染） */}
       {(conversationOpen || compact) && activeConsultId && (
-        <div id={compact && !newConsultDraftOpen && !viewSession ? 'fc-consult-view' : undefined} role={compact ? 'tabpanel' : undefined} aria-labelledby={compact ? 'fc-consult-tab' : undefined} className={compact ? 'fc-mobile-consult-view' : 'fc-desktop-conversation'} hidden={newConsultDraftOpen || Boolean(viewSession) || (phone && mobileView !== 'consult')}>
+        <div id={compact && !newConsultDraftOpen && !viewSession ? 'fc-consult-view' : undefined} role={compact ? 'tabpanel' : undefined} aria-labelledby={compact ? 'fc-consult-tab' : undefined} className={compact ? 'fc-mobile-consult-view' : 'fc-desktop-conversation'} hidden={newConsultDraftOpen || Boolean(viewSession) || (compact && mobileView !== 'consult')}>
         {!compact && sourceReference && <aside className="fc-desktop-notice"><span>延续自：{sourceReference.sourceTitle} · 已带入 {sourceReference.excerptTurnCount} 轮以内的摘录</span>
           <button type="button" onClick={() => setViewSession({ id: sourceReference.sourceSessionId, title: sourceReference.sourceTitle, reference: true })}>查看旧咨询</button></aside>}
         {forkOpenError && <p role="alert" className="px-4 text-sm">分叉已创建，暂时无法打开。请从历史咨询打开新分支。</p>}
@@ -2187,7 +2176,8 @@ export function ForeConsultPage() {
           key={`conversation:${activeConsultId}`}
           draftCache={conversationDrafts.current}
           readOnly={activeConsultReadOnly}
-          voiceVisible={!newConsultDraftOpen && !viewSession && (!phone || mobileView === 'consult')}
+          voiceVisible={!newConsultDraftOpen && !viewSession && (!compact || mobileView === 'consult')}
+          nativeVoiceEnabled={false}
           onViewArchive={() => setViewSession({ id: activeConsultId, title: activeQuestionTitle || '历史咨询' })}
           embedded compactComposer={compact} phoneLayout={phone}
           chat={chat}
@@ -2318,7 +2308,7 @@ export function ForeConsultPage() {
 
       {/* 历史咨询详情（只读查看归档问答） */}
       {viewSession && (
-        <div id={compact ? 'fc-consult-view' : undefined} role={compact ? 'tabpanel' : undefined} aria-labelledby={compact ? 'fc-consult-tab' : undefined} className={compact ? 'fc-mobile-consult-view' : 'fc-desktop-archive'} hidden={phone && mobileView !== 'consult'}>
+        <div id={compact ? 'fc-consult-view' : undefined} role={compact ? 'tabpanel' : undefined} aria-labelledby={compact ? 'fc-consult-tab' : undefined} className={compact ? 'fc-mobile-consult-view' : 'fc-desktop-archive'} hidden={compact && mobileView !== 'consult'}>
           <ConsultHistoryDetail key={`history:${viewSession.id}`} embedded sessionId={viewSession.id} title={viewSession.title} onResume={viewSession.reference ? undefined : resumeConsult} onClose={() => { if (viewSession.reference) returnToDesktopConsult(); else { setViewSession(null); setHistoryOpen(true) } }} />
         </div>
       )}
@@ -2333,7 +2323,7 @@ export function ForeConsultPage() {
                 <SheetTitle className="flex items-center gap-2 text-sm font-semibold">
                   <SlidersHorizontal className="size-4" /> 业务咨询配置
                 </SheetTitle>
-                <SheetDescription className="mt-1 text-xs">管理员配置，全体用户共用。附件、数据库与候选系统集中查看。</SheetDescription>
+                <SheetDescription className="mt-1 text-xs">管理员配置，全体用户共用。全局模型、附件、数据库与候选系统集中管理。</SheetDescription>
               </div>
               <button type="button" disabled={sourceSyncBusy} onClick={() => setConfigOpen(false)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-900" aria-label="关闭">
                 <X className="size-4" />
@@ -2341,6 +2331,11 @@ export function ForeConsultPage() {
             </div>
 
             <div className="flex-1 overflow-y-auto p-4">
+              <section aria-labelledby="consult-global-model" className="mb-5 space-y-3 border-b pb-5">
+                <h3 id="consult-global-model" className="text-sm font-semibold">全局咨询模型</h3>
+                <p className="text-xs text-muted-foreground">设置模型、推理强度和速率。保存后，所有用户的新咨询和已有咨询的下一轮使用该配置。</p>
+                <div className="grid gap-2 [&>button]:justify-self-start">{modelOptions}</div>
+              </section>
               <ConsultAdminSettings sourcePath={systemPath} modelPolicy={modelPolicy} />
               <ConsultSourceSync onBusyChange={setSourceSyncBusy} disabled={saveConfigMutation.isPending} />
               <h3 className="mb-2 mt-6 text-sm font-semibold">候选系统与探索顺序</h3>

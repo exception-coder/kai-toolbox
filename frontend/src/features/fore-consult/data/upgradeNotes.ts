@@ -10,6 +10,14 @@ export interface ConsultUpgradeNote {
 /** 业务人员可在「更多」中查看咨询的重要更新。保留历史，日期使用 YYYY-MM-DD。 */
 export const CONSULT_UPGRADE_NOTES: readonly ConsultUpgradeNote[] = [
   {
+    id: '2026-12-03-consult-business-only-answer', date: '2026-12-03', title: '咨询答复不展示 SQL、表结构和源码',
+    summary: '普通业务咨询的文字答复和朗读只提供业务结论、适用条件和操作步骤；想核对依据时，可以直接追问统计口径、判断顺序或办理条件。',
+  },
+  {
+    id: '2026-12-03-consult-read-answer', date: '2026-12-03', title: '咨询答复可以朗读',
+    summary: '待部署和设备验收。浏览器支持朗读时，在已完成的回复下点「朗读」，再点「停止朗读」即可结束。',
+  },
+  {
     id: '2026-12-03-consult-live-dictation', date: '2026-12-03', title: '语音录完后统一转写',
     summary: '点麦克风开始录音，再点「停止并转写」。整段识别成功后，文字会追加到草稿，可编辑后发送。',
   },

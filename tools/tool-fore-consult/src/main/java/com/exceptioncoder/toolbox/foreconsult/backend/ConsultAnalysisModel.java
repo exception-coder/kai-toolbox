@@ -151,6 +151,9 @@ public class ConsultAnalysisModel {
         String data = mapper.writeValueAsString(modelInput);
         boolean extended = input.forgeReplies() || !images.images().isEmpty();
         String instruction = INSTRUCTION.replace("固定 \"1.0\"", "固定 \"" + (input.flexibleReplies() ? "1.2" : extended ? "1.1" : "1.0") + "\"");
+        if (!ConsultAnalysisPublication.isItcs(client)) {
+            instruction += com.exceptioncoder.toolbox.llm.spi.ConsultationBusinessOutput.INSTRUCTIONS;
+        }
         if (input.forgeReplies()) {
             instruction += com.exceptioncoder.toolbox.foreconsult.service.orchestration.ConsultPlainWritingSkill.instructions();
             instruction += "\nreplyCandidates.text 是业务员直接收到的话。开头写业务结论，给出可执行步骤和影响办理的关键条件；已能办理时，以操作建议收尾，把本单尚未核实的细节放入内部字段。";

@@ -109,4 +109,16 @@ class ConsultRuntimeRepositoryTest {
         assertThat(page.text()).contains("SELECT '正确规则'", "downloadUrl=/original/file");
         assertThat(repository.messages("s", null, 30).items()).hasSize(1);
     }
+
+    @Test
+    void publicHistoryCountsOnlyVisibleItemsForPagination() {
+        repository.importMessage("s", ChatMessageView.user("u", "怎样设置授信父级？", 1L));
+        repository.importMessage("s", ChatMessageView.tool("t1", "source_search", null, "evidence", false, 2L));
+        repository.importMessage("s", ChatMessageView.tool("t2", "source_read", null, "evidence", false, 3L));
+        repository.importMessage("s", ChatMessageView.assistant("a", "使用「授信父级修改」。", 4L));
+        var latest = repository.publicMessages("s", null, 1);
+        assertThat(latest.items()).extracting(ChatMessageView::kind).containsExactly("assistant");
+        assertThat(repository.publicMessages("s", latest.nextBefore(), 1).items())
+                .extracting(ChatMessageView::kind).containsExactly("user");
+    }
 }

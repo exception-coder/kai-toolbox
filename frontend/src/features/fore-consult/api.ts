@@ -219,6 +219,8 @@ export interface BusinessConsultModelPolicy {
   version?: number
   validationCode?: string | null
   checkedAt?: number | null
+  reasoningEffort?: string
+  speed?: string
 }
 
 export interface ConsultAccountAudit {
@@ -239,10 +241,10 @@ export function getBusinessConsultModelPolicy() {
   return http<BusinessConsultModelPolicy>('/fore-consult/model-policy')
 }
 
-export function saveBusinessConsultModelPolicy(model: string, displayName: string, codexHome: string) {
+export function saveBusinessConsultModelPolicy(model: string, displayName: string, codexHome: string, reasoningEffort: string, speed: string) {
   return http<BusinessConsultModelPolicy>('/fore-consult/model-policy', {
     method: 'PUT',
-    body: JSON.stringify({ model, displayName, codexHome }),
+    body: JSON.stringify({ model, displayName, codexHome, reasoningEffort, speed }),
   })
 }
 

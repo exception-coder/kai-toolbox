@@ -2,14 +2,14 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ForeConsultPage } from './ForeConsultPage'
-import type { ConsultSessionView } from '../api'
+import { listCodexHomes, type ConsultSessionView } from '../api'
 
 const calls = vi.hoisted(() => ({
   history: vi.fn(), own: vi.fn(), runtime: vi.fn(), switchTo: vi.fn(), start: vi.fn(), continuation: vi.fn(), archive: vi.fn(), detail: vi.fn(), forked: undefined as ((sessionId: string) => void) | undefined,
 }))
-const viewport = vi.hoisted(() => ({ phone: false, userId: undefined as number | undefined }))
+const viewport = vi.hoisted(() => ({ phone: false, tablet: false, userId: undefined as number | undefined }))
 vi.mock('../consultContinuation', () => ({ requestConsultContinuation: calls.continuation }))
-vi.mock('../useConsultLayout', () => ({ useConsultLayout: () => ({ phone: viewport.phone, compact: viewport.phone, layout: viewport.phone ? 'phone' : 'desktop' }) }))
+vi.mock('../useConsultLayout', () => ({ useConsultLayout: () => ({ phone: viewport.phone, compact: viewport.phone || viewport.tablet, layout: viewport.phone ? 'phone' : viewport.tablet ? 'tablet' : 'desktop' }) }))
 vi.mock('@/lib/auth', () => ({ useAuth: () => ({ user: { userId: viewport.userId, username: 'admin', roles: ['USER'] } }) }))
 vi.mock('@/components/ui/confirm-dialog', () => ({ useConfirm: () => vi.fn() }))
 vi.mock('@/components/ui/prompt-dialog', () => ({ usePrompt: () => vi.fn() }))
@@ -32,7 +32,7 @@ vi.mock('../api', async original => ({ ...await original<typeof import('../api')
   listConsults: calls.history, startConsult: calls.start, archiveConsult: calls.archive,
   listOwnRecentConsult: calls.own,
   getConsult: calls.detail,
-  getTopology: async () => ({ links: [] }), listCodexHomes: async () => [],
+  getTopology: async () => ({ links: [] }), listCodexHomes: vi.fn(async () => []),
   fetchProjectModules: async () => ({ modules: [] }),
   getBusinessConsultModelPolicy: async () => ({ model: 'test-model', codexHome: 'C:/test-codex' }),
 }))
@@ -51,6 +51,7 @@ const pending: ConsultSessionView = {
 
 beforeEach(() => {
   viewport.phone = false
+  viewport.tablet = false
   viewport.userId = undefined
   localStorage.removeItem('forge:consult:layout:91')
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
@@ -63,6 +64,15 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); client.clear(); vi.unstubAllGlobals() })
 function mount() { return render(<QueryClientProvider client={client}><ForeConsultPage /></QueryClientProvider>) }
+
+it('does not grant ordinary users global configuration controls or fetch its account catalog', async () => {
+  mount()
+  fireEvent.click(screen.getByRole('button', { name: '更多咨询设置' }))
+  expect(screen.queryByRole('button', { name: /^配置$/ })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: '保存全局模型配置' })).not.toBeInTheDocument()
+  await waitFor(() => expect(client.getQueryState(['fore-consult-model-policy'])?.status).toBe('success'))
+  expect(listCodexHomes).not.toHaveBeenCalled()
+})
 
 it.each([false, true])('keeps business fields empty for a signed-in admin name and accepts deliberate creator filtering (phone=%s)', async phone => {
   viewport.phone = phone
@@ -346,9 +356,10 @@ it('reads a source reference without switching the active runtime and can return
   expect(calls.start).not.toHaveBeenCalled()
 })
 
-it('preserves the mobile first-question draft while switching between consultation and graph', async () => {
-  viewport.phone = true
+it.each(['phone', 'tablet'] as const)('preserves the first-question draft and shows one pane on %s', async layout => {
+  viewport[layout] = true
   mount()
+  expect(document.getElementById('fc-graph-view')).not.toBeVisible()
   const edit = await screen.findByRole('button', { name: '编辑咨询' })
   await waitFor(() => expect(edit).toBeEnabled())
   fireEvent.click(edit)
@@ -356,8 +367,10 @@ it('preserves the mobile first-question draft while switching between consultati
   fireEvent.click(screen.getByRole('button', { name: '完成' }))
   await waitFor(() => expect(screen.queryByRole('dialog', { name: '编辑咨询' })).not.toBeInTheDocument())
   fireEvent.click(screen.getByRole('tab', { name: '系统图谱' }))
+  expect(document.getElementById('fc-graph-view')).toBeVisible()
   expect(screen.queryByRole('button', { name: '编辑咨询' })).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('tab', { name: /^咨询$/ }))
+  expect(document.getElementById('fc-graph-view')).not.toBeVisible()
   expect(screen.getByRole('button', { name: '编辑咨询' })).toHaveTextContent('检查手机订单日期')
   expect(calls.start).not.toHaveBeenCalled()
 })

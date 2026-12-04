@@ -12,8 +12,15 @@ public record BusinessConsultModelPolicyView(
         Long updatedAt,
         long version,
         String validationCode,
-        Long checkedAt
+        Long checkedAt,
+        String reasoningEffort,
+        String speed
 ) {
+    public BusinessConsultModelPolicyView(String model, String displayName, String codexHome, Long updatedAt,
+                                          long version, String validationCode, Long checkedAt) {
+        this(model, displayName, codexHome, updatedAt, version, validationCode, checkedAt, "low", "default");
+    }
+
     public BusinessConsultModelPolicyView(String model, String displayName, String codexHome, Long updatedAt) {
         this(model, displayName, codexHome, updatedAt, 0, "NOT_CHECKED", null);
     }

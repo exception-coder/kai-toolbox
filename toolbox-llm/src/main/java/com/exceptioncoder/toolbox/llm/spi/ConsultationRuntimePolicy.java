@@ -14,5 +14,9 @@ public interface ConsultationRuntimePolicy {
     default boolean registerFork(String sourceRuntimeId, Long ownerId, String newRuntimeId, String codexHome) { return false; }
 
     record Selection(String consultationId, String codexHome, String model, long version,
-                     String businessContext) { }
+                     String businessContext, String reasoningEffort, String speed) {
+        public Selection(String consultationId, String codexHome, String model, long version, String businessContext) {
+            this(consultationId, codexHome, model, version, businessContext, "low", "default");
+        }
+    }
 }

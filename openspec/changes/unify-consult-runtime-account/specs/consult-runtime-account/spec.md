@@ -3,9 +3,21 @@
 ### Requirement: One server-owned consultation account policy
 The server SHALL validate and version the existing administrator-owned default account before saving, audit changes without credentials, and resolve that policy immediately before every consultation turn executes. Ordinary users SHALL NOT modify it. Other tools SHALL remain unaffected.
 
+#### Scenario: An ordinary consultation user opens the workspace
+- **WHEN** an authenticated user without the administrator role opens business consultation
+- **THEN** the workspace uses the configured default, omits global configuration controls and account discovery, and the server rejects direct requests to list available account directories, read the policy audit or save policy
+
 #### Scenario: A stale browser follows up after an account change
 - **WHEN** the administrator changes account A to validated B and an existing consultation sends another question without refreshing
 - **THEN** its next execution uses B and the current policy version, while an already running A turn finishes with A
+
+#### Scenario: An administrator updates the global model configuration
+- **WHEN** the administrator saves the model, reasoning effort and speed in consultation settings
+- **THEN** the server freezes those settings on the next web consultation turn for every user, including existing consultations, and an active turn keeps its original settings
+
+#### Scenario: The owner opens the personal account drawer
+- **WHEN** the owner opens 「我的系统账号」
+- **THEN** the drawer manages the existing personal binding without changing the message layout, and closing the drawer returns focus to its trigger
 
 ### Requirement: Durable and authorized context continuation
 The platform SHALL preserve consultation identity, ownership, saved history and file authorization independently of AI login. A new account SHALL use a new native thread and authorized persisted context, with paged access to long raw evidence and explicit gaps.

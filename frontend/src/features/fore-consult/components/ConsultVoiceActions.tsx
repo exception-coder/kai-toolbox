@@ -3,11 +3,12 @@ import { NativeVoiceControl, VoiceInputButton } from '@/features/claude-chat/pub
 import type { UseClaudeChatSocket } from '@/features/claude-chat/public-api'
 
 /** 语音继承当前咨询，不另建会话或选择模型、数据库。 */
-export function ConsultVoiceActions({ chat, disabled, draftPending, iconOnly, onText, onDictatingChange }: {
+export function ConsultVoiceActions({ chat, disabled, draftPending, iconOnly, nativeVoiceEnabled = true, onText, onDictatingChange }: {
   chat?: UseClaudeChatSocket
   disabled: boolean
   draftPending?: boolean
   iconOnly?: boolean
+  nativeVoiceEnabled?: boolean
   onText: (text: string) => void
   onDictatingChange?: (active: boolean) => void
 }) {
@@ -17,7 +18,7 @@ export function ConsultVoiceActions({ chat, disabled, draftPending, iconOnly, on
     setDictating(active)
     onDictatingChange?.(active)
   }, [onDictatingChange])
-  const native = chat?.currentEngine === 'codex' && chat.currentProviderKind === 'official'
+  const native = nativeVoiceEnabled && chat?.currentEngine === 'codex' && chat.currentProviderKind === 'official'
     && !chat.currentProviderBaseUrl
   const sessionId = chat ? chat.sessionId ?? '' : undefined
   return <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1" aria-label="咨询语音">

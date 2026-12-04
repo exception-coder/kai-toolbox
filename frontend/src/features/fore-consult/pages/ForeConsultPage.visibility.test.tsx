@@ -2,21 +2,26 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ForeConsultPage } from './ForeConsultPage'
-import { listWorkspaces, listSystemPrefs, saveSystemPrefs, type SystemPrefView, type WorkspaceList } from '../api'
+import { listWorkspaces, listSystemPrefs, saveSystemPrefs, getBusinessConsultModelPolicy, saveBusinessConsultModelPolicy, type SystemPrefView, type WorkspaceList } from '../api'
 
 vi.mock('@/lib/auth', () => ({ useAuth: () => ({ user: { roles: ['ADMIN'] } }) }))
 vi.mock('@/components/ui/confirm-dialog', () => ({ useConfirm: () => vi.fn() }))
 vi.mock('@/components/ui/prompt-dialog', () => ({ usePrompt: () => vi.fn() }))
-vi.mock('@/features/claude-chat/public-api', () => ({
+vi.mock('@/features/claude-chat/public-api', async original => ({
+  ...await original<typeof import('@/features/claude-chat/public-api')>(),
   useClaudeChatSocket: () => ({ items: [], sessionId: null }),
-  listSessions: async () => [], fetchCodexModels: async () => [],
-  CodexSessionOptions: () => null,
+  listSessions: async () => [], fetchCodexModels: async () => [{ value: 'test-model', displayName: '测试模型' }],
+  CodexSessionOptions: ({ onOptionsChange }: { onOptionsChange: (effort: string, speed: string) => void }) =>
+    <button type="button" onClick={() => onOptionsChange('high', 'fast')}>选择高强度及快速档</button>,
 }))
 vi.mock('../api', async original => ({ ...await original<typeof import('../api')>(),
   listWorkspaces: vi.fn(async () => workspaces),
   listSystemPrefs: vi.fn(async () => []), saveSystemPrefs: vi.fn(async () => []),
   getTopology: async () => ({ links: [] }), listConsults: async () => [],
-  listCodexHomes: async () => [], getBusinessConsultModelPolicy: async () => ({}),
+  listCodexHomes: async () => [], getBusinessConsultModelPolicy: vi.fn(async () => ({})),
+  saveBusinessConsultModelPolicy: vi.fn(async () => ({
+    model: 'test-model', displayName: '测试模型', codexHome: 'C:/test-codex', updatedAt: 1, reasoningEffort: 'high', speed: 'fast',
+  })),
 }))
 
 const workspaces: WorkspaceList = { roots: [{ root: 'D:/workspace', exists: true, dirs: [
@@ -38,6 +43,24 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); client.clear(); vi.unstubAllGlobals(); vi.clearAllMocks(); localStorage.removeItem('toolbox.fore-consult.skin.v2') })
 function mount() { render(<QueryClientProvider client={client}><ForeConsultPage /></QueryClientProvider>) }
+
+it('saves global model and speed from the admin configuration', async () => {
+  const policy = { model: 'test-model', displayName: '测试模型', codexHome: 'C:/test-codex', updatedAt: 1, reasoningEffort: 'low', speed: 'default' }
+  client.setQueryData(['fore-consult-model-policy'], policy)
+  vi.mocked(getBusinessConsultModelPolicy).mockResolvedValueOnce(policy)
+  mount()
+  fireEvent.click(screen.getByRole('button', { name: '更多咨询设置' }))
+  const configuration = await screen.findByRole('button', { name: '配置' })
+  await waitFor(() => expect(configuration).toBeEnabled())
+  fireEvent.click(configuration)
+  const sheet = screen.getByRole('dialog', { name: '业务咨询配置' })
+  fireEvent.click(within(sheet).getByRole('button', { name: '选择高强度及快速档' }))
+  const save = within(sheet).getByRole('button', { name: '保存全局模型配置' })
+  await waitFor(() => expect(save).toBeEnabled())
+  fireEvent.click(save)
+  await waitFor(() => expect(saveBusinessConsultModelPolicy).toHaveBeenCalledWith('test-model', '测试模型', 'C:/test-codex', 'high', 'fast'))
+  expect(await within(sheet).findByText(/业务默认已保存/)).toBeVisible()
+})
 
 it('moves candidate projects and saves administrator order with aliases and visibility intact', async () => {
   vi.mocked(listSystemPrefs).mockResolvedValue([...preferences.map(pref => ({ ...pref, visible: true })),

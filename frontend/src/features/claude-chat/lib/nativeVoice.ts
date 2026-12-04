@@ -1,4 +1,4 @@
-export interface VoiceOffer { callId: string; sdp: string }
+export interface VoiceOffer { callId: string; sdp: string; sessionId?: string }
 export interface VoiceEvent {
   seq: number
   type: 'voiceEvent'

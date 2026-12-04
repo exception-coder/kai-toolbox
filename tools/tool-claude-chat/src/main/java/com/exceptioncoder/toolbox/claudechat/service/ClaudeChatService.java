@@ -842,6 +842,24 @@ public class ClaudeChatService {
     }
 
     private void sendUserMessage(SessionCtx ctx, WebSocketSession ws, ClientMessage.Send msg, String turnPolicy) {
+        if (msg.voice() != null && isConsultReadonly(ctx)) {
+            rejectSubmission(ctx, ws, msg, "CONSULT_LIVE_VOICE_UNAVAILABLE", "请使用语音输入将录音转为文字后发送。");
+            return;
+        }
+        if (msg.voice() != null && ws != null && ws.getUri() != null
+                && SessionExecutionPolicy.CONSULT_WS_PATH.equals(ws.getUri().getPath())) {
+            var actor = sessionAccessPolicy.ownerId(ws);
+            if (!sessionAccessPolicy.canStartConsultVoice(ws, ctx.sessionId, msg.voice().sessionId())) {
+                log.warn("[claude-chat] 咨询通话未准入 userId={} boundSession={}", actor, ctx.sessionId);
+                events.writeTo(ws, new ServerMessage.Error(0, "CONSULT_VOICE_SCOPE_MISMATCH",
+                        "请在本人当前咨询中开启语音。若刚切换会话，请等连接就绪后重试。", false));
+                return;
+            }
+            String callId = msg.voice().callId();
+            if (callId != null && callId.matches("[a-zA-Z0-9_-]{1,100}")) {
+                log.info("[claude-chat] 咨询通话请求 userId={} session={} callId={}", actor, ctx.sessionId, callId);
+            }
+        }
         if (admissionGate.isDraining()) {
             rejectSubmission(ctx, ws, msg, "SYSTEM_UPDATING", "系统正在准备自动更新，暂不接受新的消息，请稍后重试");
             return;
@@ -1143,6 +1161,7 @@ public class ClaudeChatService {
             engineHandoffs.record(ctx.sessionId, turnId + ":user", ctx.engine, "user",
                     attachmentText);
             synchronized (ctx.handoffReply) { ctx.handoffReply.setLength(0); ctx.handoffReplyBlock = 0; }
+            ctx.consultReplyAnchor = null;
         }
         if (!ctx.demo && (queued == null || existingDelivery.isEmpty())) {
             queueDelivery.begin(ctx.sessionId, turnId, queued == null ? null : queued.id(), ctx.queueReceiptStoreId, msg.text());
@@ -2237,12 +2256,9 @@ public class ClaudeChatService {
                         if (!ctx.consultAccountPlan.segment().equals(segment)) return;
                         consultRuntime.initialized(ctx.consultAccountPlan, sdkSessionId);
                         ctx.codexHome = ctx.consultAccountPlan.selection().codexHome();
-                        boolean modelChanged = !java.util.Objects.equals(ctx.currentModel, ctx.consultAccountPlan.selection().model());
                         ctx.currentModel = ctx.consultAccountPlan.selection().model();
-                        if (ctx.consultAccountPlan.switched() || modelChanged) {
-                            ctx.codexReasoningEffort = null;
-                            ctx.codexSpeed = "default";
-                        }
+                        ctx.codexReasoningEffort = normalizeCodexReasoningEffort(ctx.consultAccountPlan.selection().reasoningEffort());
+                        ctx.codexSpeed = normalizeCodexSpeed(ctx.consultAccountPlan.selection().speed());
                         ctx.engine = "codex";
                         ctx.apiBaseUrl = null;
                         ctx.authToken = null;
@@ -2288,24 +2304,25 @@ public class ClaudeChatService {
             }
             case "assistantDelta" -> {
                 String delta = node.path("text").asText("");
-                if (!multiEngine(ctx)) synchronized (ctx.handoffReply) { ctx.handoffReply.append(delta); }
+                if (isConsultReadonly(ctx) || !multiEngine(ctx)) synchronized (ctx.handoffReply) { ctx.handoffReply.append(delta); }
                 if (ctx.consultAccountPlan != null) consultRuntime.delta(sessionId, eventTurnId, ctx.consultAssistantBlock, delta, false);
                 ActiveReviewReply reviewReply = activeReviewReplies.get(ctx.sessionId);
                 if (reviewReply != null) reviewReply.text().append(delta);
-                events.sendToBrowser(ctx, seq -> new ServerMessage.AssistantDelta(seq, delta, multiEngine(ctx) ? ctx.engine : null));
+                if (!isConsultReadonly(ctx)) events.sendToBrowser(ctx, seq -> new ServerMessage.AssistantDelta(seq, delta, multiEngine(ctx) ? ctx.engine : null));
             }
             case "assistantSnapshot" -> {
                 String text = node.path("text").asText("");
-                if (!multiEngine(ctx)) synchronized (ctx.handoffReply) { ctx.handoffReply.setLength(0); ctx.handoffReply.append(text); }
+                if (isConsultReadonly(ctx) || !multiEngine(ctx)) synchronized (ctx.handoffReply) { ctx.handoffReply.setLength(0); ctx.handoffReply.append(text); }
                 if (ctx.consultAccountPlan != null) consultRuntime.delta(sessionId, eventTurnId, ctx.consultAssistantBlock, text, true);
                 ActiveReviewReply reviewReply = activeReviewReplies.get(ctx.sessionId);
                 if (reviewReply != null) {
                     reviewReply.text().setLength(0);
                     reviewReply.text().append(text);
                 }
-                events.sendToBrowser(ctx, seq -> new ServerMessage.AssistantSnapshot(seq, text, multiEngine(ctx) ? ctx.engine : null));
+                if (!isConsultReadonly(ctx)) events.sendToBrowser(ctx, seq -> new ServerMessage.AssistantSnapshot(seq, text, multiEngine(ctx) ? ctx.engine : null));
             }
             case "toolUse" -> {
+                if (isConsultReadonly(ctx)) synchronized (ctx.handoffReply) { ctx.handoffReply.setLength(0); }
                 recordHandoffReply(ctx, eventTurnId, true);
                 ctx.consultAssistantBlock++;
                 if (ctx.consultAccountPlan != null) consultRuntime.tool(sessionId,
@@ -2362,7 +2379,8 @@ public class ClaudeChatService {
                 if (!anchor.isBlank() && eventTurnId != null && ctx.consultAccountPlan != null) {
                     consultRuntime.saveForkAnchor(sessionId, eventTurnId, ctx.consultAssistantBlock, anchor);
                 }
-                events.sendToBrowser(ctx, seq -> new ServerMessage.ForkAnchor(seq, anchor));
+                if (isConsultReadonly(ctx)) ctx.consultReplyAnchor = anchor;
+                else events.sendToBrowser(ctx, seq -> new ServerMessage.ForkAnchor(seq, anchor));
             }
             case "codexPrediction", "claudePrediction" -> {
                 boolean claude = "claudePrediction".equals(node.path("type").asText());
@@ -2614,6 +2632,19 @@ public class ClaudeChatService {
         }
         if (lastOutcomes != null) lastOutcomes.finish(ctx.sessionId, turnId, resultFailure);
         var persistedFailure = resultFailure;
+        if (isConsultReadonly(ctx) && failure == null && isSuccessfulTurnCompletion(stopReason)) {
+            String reply;
+            synchronized (ctx.handoffReply) {
+                reply = com.exceptioncoder.toolbox.llm.spi.ConsultationBusinessOutput.answer(ctx.handoffReply.toString());
+            }
+            if (!reply.isBlank()) {
+                events.sendToBrowser(ctx, seq -> new ServerMessage.AssistantSnapshot(seq, reply, null));
+                String anchor = ctx.consultReplyAnchor;
+                if (anchor != null && !anchor.isBlank()) {
+                    events.sendToBrowser(ctx, seq -> new ServerMessage.ForkAnchor(seq, anchor));
+                }
+            }
+        }
         events.sendToBrowser(ctx, seq -> new ServerMessage.Result(seq, usage, resultStopReason, resultTraceId, turnId, persistedFailure,
                 ctx.messageIdForTurn(turnId), System.currentTimeMillis(), false));
         if (!completionCheck) applicationEvents.publishEvent(new SessionTurnSettledEvent(

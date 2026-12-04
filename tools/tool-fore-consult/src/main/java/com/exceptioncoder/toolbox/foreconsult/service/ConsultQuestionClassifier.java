@@ -101,8 +101,7 @@ public class ConsultQuestionClassifier {
             if (selected.codexHome() == null || selected.codexHome().isBlank()) throw new IllegalStateException("咨询默认账号未配置");
             return runner.runOnce(new AgentOneShotRunner.ExecutionRequest(
                     SYSTEM_PROMPT, userPrompt, session.getSystemSourcePath(),
-                    valueOrDefault(session.getModel(), selected.model()), "codex",
-                    valueOrDefault(session.getCodexReasoningEffort(), "low"), valueOrDefault(session.getCodexSpeed(), "default"),
+                    selected.model(), "codex", selected.reasoningEffort(), selected.speed(),
                     null, null, selected.codexHome(), AgentOneShotRunner.TOOL_POLICY_DISABLED));
         });
         Thread.ofVirtual().name("fore-consult-classify").start(task);
@@ -119,9 +118,6 @@ public class ConsultQuestionClassifier {
         }
     }
 
-    private static String valueOrDefault(String value, String fallback) {
-        return value == null || value.isBlank() ? fallback : value;
-    }
 
     private static QuestionClassificationView fallback(String reason) {
         return new QuestionClassificationView(FOLLOW_UP, reason);

@@ -67,11 +67,18 @@ public class ConsultDocumentService {
         var request = validate(content);
         var canonical = mapper.<com.fasterxml.jackson.databind.node.ObjectNode>valueToTree(request);
         if (request.layout() == null) { canonical.remove("layout"); }
+        if (com.exceptioncoder.toolbox.llm.spi.ConsultationBusinessOutput.containsRestrictedText(canonical)) {
+            throw new IllegalArgumentException("请使用业务用语生成文档，保留办理步骤和业务条件。");
+        }
         String id = digest(mapper.writeValueAsBytes(canonical));
         Path directory = directory(session.getSessionId(), true);
         Path manifest = directory.resolve(id + ".json");
         if (Files.exists(manifest, LinkOption.NOFOLLOW_LINKS)) {
-            return read(directory, id);
+            Document existing = read(directory, id);
+            if (existing.businessOutputVersion() == 1) return existing;
+            id = digest(mapper.writeValueAsBytes(canonical.put("businessOutputVersion", 1)));
+            manifest = directory.resolve(id + ".json");
+            if (Files.exists(manifest, LinkOption.NOFOLLOW_LINKS)) return read(directory, id);
         }
         enforceQuota(directory);
         byte[] bytes = renderer.render(request);
@@ -82,7 +89,7 @@ public class ConsultDocumentService {
                 .replaceAll("[. ]+$", "") + "." + request.format();
         var document = new Document(id, session.getSessionId(), name, request.format(), bytes.length,
                 System.currentTimeMillis(), ".kai-toolbox/consult-artifacts/" + session.getSessionId()
-                + "/" + id + "." + request.format(), downloadUrl(session.getSessionId(), id));
+                + "/" + id + "." + request.format(), downloadUrl(session.getSessionId(), id), 1);
         Path target = directory.resolve(id + "." + request.format());
         checkPath(target);
         Path temporary = Files.createTempFile(directory, "document-", ".tmp");
@@ -112,7 +119,8 @@ public class ConsultDocumentService {
                     .map(name -> name.substring(0, 64)).toList();
             var result = new java.util.ArrayList<Document>();
             for (String id : ids) {
-                result.add(read(directory, id));
+                Document document = read(directory, id);
+                if (document.businessOutputVersion() == 1) result.add(document);
             }
             return result.stream().sorted(Comparator.comparingLong(Document::createdAt).reversed()).toList();
         }
@@ -125,6 +133,7 @@ public class ConsultDocumentService {
         }
         Path directory = directory(sessionId, false);
         Document document = read(directory, id);
+        if (document.businessOutputVersion() != 1) throw new ResponseStatusException(NOT_FOUND, "请重新生成业务文档");
         Path file = directory.resolve(id + "." + document.format());
         return new Download(document, Files.readAllBytes(file));
     }
@@ -375,7 +384,12 @@ public class ConsultDocumentService {
 
     /** 持久化的文档索引，不含用户凭据和原始提示词。 */
     public record Document(String id, String sessionId, String name, String format, long bytes,
-                           long createdAt, String storagePath, String downloadUrl) { }
+                           long createdAt, String storagePath, String downloadUrl, int businessOutputVersion) {
+        public Document(String id, String sessionId, String name, String format, long bytes,
+                        long createdAt, String storagePath, String downloadUrl) {
+            this(id, sessionId, name, format, bytes, createdAt, storagePath, downloadUrl, 1);
+        }
+    }
 
     /** 下载的元数据和有界文件内容。 */
     public record Download(Document document, byte[] content) { }

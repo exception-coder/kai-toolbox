@@ -29,7 +29,7 @@ public record StartSessionRequest(
         @Pattern(regexp = "claude|codex") String engine,
         @Size(max = 100) String model,
         @Size(max = 20) String codexReasoningEffort,
-        @Pattern(regexp = "default|fast") String codexSpeed,
+        @Pattern(regexp = "[a-z][a-z0-9_-]{0,31}") String codexSpeed,
         @Size(max = 500) String codexHome,
         @Pattern(regexp = "v1|v2|v3|v4") String orchestrationVersion,
         Boolean autoDetect

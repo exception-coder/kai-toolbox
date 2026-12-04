@@ -45,7 +45,7 @@ public class BusinessConsultModelPolicyService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, result.message() + "；原配置已保留");
         }
         repository.saveValidated(request.model().trim(), request.displayName().trim(), codexHome,
-                String.valueOf(principal.userId()), result.checkedAt());
+                String.valueOf(principal.userId()), result.checkedAt(), request.reasoningEffort(), request.speed());
         return get();
     }
 

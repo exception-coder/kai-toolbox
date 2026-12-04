@@ -10,6 +10,11 @@ public record BusinessConsultModelPolicyRequest(
         /** Current human-readable name returned by the catalog. */
         @NotBlank @Size(max = 100) String displayName,
         /** Codex authorization directory returned by server discovery. */
-        @NotBlank @Size(max = 500) String codexHome
+        @NotBlank @Size(max = 500) String codexHome,
+        @jakarta.validation.constraints.Pattern(regexp = "[a-z][a-z0-9_-]{0,31}") String reasoningEffort,
+        @jakarta.validation.constraints.Pattern(regexp = "[a-z][a-z0-9_-]{0,31}") String speed
 ) {
+    public BusinessConsultModelPolicyRequest(String model, String displayName, String codexHome) {
+        this(model, displayName, codexHome, null, null);
+    }
 }

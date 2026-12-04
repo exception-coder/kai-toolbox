@@ -126,6 +126,13 @@ class ConsultDocumentServiceTest {
         assertThatThrownBy(() -> restored.download("consult-b", first.id())).hasMessageContaining("文档不存在");
     }
 
+    @Test void refusesTechnicalOutputInDocumentCells() throws Exception {
+        var input = mapper.readTree(excel.replace("=1+1", "表名：customer_credit"));
+        assertThatThrownBy(() -> documents.create("runtime-a", input))
+                .hasMessageContaining("请使用业务用语生成文档");
+        assertThat(documents.list("consult-a")).isEmpty();
+    }
+
     @Test void rejectsUnlinkedAndEndedRuntime() throws Exception {
         assertThatThrownBy(() -> documents.create("other", mapper.readTree(excel))).hasMessageContaining("未关联");
         when(sessions.findByDevSessionId("runtime-a")).thenReturn(Optional.of(ConsultSession.builder()

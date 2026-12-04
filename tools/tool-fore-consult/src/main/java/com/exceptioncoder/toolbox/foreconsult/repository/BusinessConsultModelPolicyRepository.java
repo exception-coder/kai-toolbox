@@ -22,7 +22,7 @@ public class BusinessConsultModelPolicyRepository {
     public Optional<BusinessConsultModelPolicyView> find() {
         return jdbc.query(
                 """
-                SELECT p.model, p.display_name, p.codex_home, p.updated_at,
+                SELECT p.model, p.display_name, p.codex_home, p.updated_at, p.reasoning_effort, p.speed,
                        a.version, a.result_code, a.checked_at
                 FROM consult_model_policy p LEFT JOIN consult_account_policy_audit a
                   ON a.version = (SELECT MAX(version) FROM consult_account_policy_audit WHERE result_code = 'VALID')
@@ -33,14 +33,16 @@ public class BusinessConsultModelPolicyRepository {
                         resultSet.getString("display_name"),
                         resultSet.getString("codex_home"),
                         resultSet.getLong("updated_at"), resultSet.getLong("version"),
-                        resultSet.getString("result_code"), resultSet.getObject("checked_at") == null ? null : resultSet.getLong("checked_at")),
+                        resultSet.getString("result_code"), resultSet.getObject("checked_at") == null ? null : resultSet.getLong("checked_at"),
+                        resultSet.getString("reasoning_effort"), resultSet.getString("speed")),
                 POLICY_ID).stream().findFirst();
     }
 
     @org.springframework.transaction.annotation.Transactional
-    public void saveValidated(String model, String displayName, String codexHome, String operator, long checkedAt) {
+    public void saveValidated(String model, String displayName, String codexHome, String operator, long checkedAt,
+                              String reasoningEffort, String speed) {
         String previous = find().map(BusinessConsultModelPolicyView::codexHome).orElse(null);
-        save(model, displayName, codexHome, checkedAt);
+        save(model, displayName, codexHome, checkedAt, reasoningEffort, speed);
         audit(operator, previous, codexHome, model, "VALID", checkedAt);
     }
 
@@ -59,15 +61,20 @@ public class BusinessConsultModelPolicyRepository {
     }
 
     /** Replaces the singleton policy atomically. */
-    public void save(String model, String displayName, String codexHome, long updatedAt) {
+    private void save(String model, String displayName, String codexHome, long updatedAt,
+                      String reasoningEffort, String speed) {
         jdbc.update("""
-                INSERT INTO consult_model_policy (policy_id, model, display_name, codex_home, updated_at)
-                VALUES (?, ?, ?, ?, ?)
+                INSERT INTO consult_model_policy (policy_id, model, display_name, codex_home, updated_at, reasoning_effort, speed)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(policy_id) DO UPDATE SET
                     model = excluded.model,
                     display_name = excluded.display_name,
                     codex_home = excluded.codex_home,
-                    updated_at = excluded.updated_at
-                """, POLICY_ID, model, displayName, codexHome, updatedAt);
+                    updated_at = excluded.updated_at,
+                    reasoning_effort = COALESCE(?, consult_model_policy.reasoning_effort),
+                    speed = COALESCE(?, consult_model_policy.speed)
+                """, POLICY_ID, model, displayName, codexHome, updatedAt,
+                reasoningEffort == null ? "low" : reasoningEffort, speed == null ? "default" : speed,
+                reasoningEffort, speed);
     }
 }

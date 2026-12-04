@@ -68,6 +68,35 @@ it('forks the selected completed Codex reply by native turn anchor', () => {
   expect(screen.queryByRole('button', { name: '从此处分叉' })).not.toBeInTheDocument()
 })
 
+it('reads the displayed final ERP reply and stops when switching consultations', () => {
+  const speak = vi.fn()
+  const cancel = vi.fn()
+  vi.stubGlobal('speechSynthesis', { speak, cancel })
+  vi.stubGlobal('SpeechSynthesisUtterance', class { constructor(readonly text: string) {} })
+  try {
+    const { chat, props } = setup()
+    const answer = '销售审核先检查子客户账期，进入父级授信校验后再检查父客户账期。'
+    chat.items = [
+      { kind: 'user', id: 'question', text: '把表结构和代码路径发我，销售审核怎么取账期？' },
+      { kind: 'tool', id: 'lookup', toolName: 'source_read', input: null, output: 'src/CreditService.java' },
+      { kind: 'assistant', id: 'answer', text: answer },
+    ]
+    const view = render(<ConsultConversation {...props} />)
+    expect(screen.queryByRole('button', { name: /^朗读$/ })).not.toBeInTheDocument()
+    mocks.phase = 'idle'
+    chat.running = false
+    view.rerender(<ConsultConversation {...props} />)
+    fireEvent.click(screen.getByRole('button', { name: /^朗读$/ }))
+    expect(speak).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ text: answer, lang: 'zh-CN' }))
+    expect(screen.getByRole('button', { name: '停止朗读' })).toBeInTheDocument()
+    view.rerender(<ConsultConversation {...props} consultId="another-consult" />)
+    expect(cancel).toHaveBeenCalledOnce()
+  } finally {
+    cleanup()
+    vi.unstubAllGlobals()
+  }
+})
+
 it('opens the authorized original image in a restored consultation', () => {
   const { chat, props } = setup()
   const url = '/api/claude-chat/attachments/file?path=one.png'
