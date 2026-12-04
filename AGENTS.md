@@ -186,6 +186,12 @@ The Vite alias `@` → `frontend/src` is the canonical import root.
 
 ## System resources and AI discovery
 
+### 凭据与免密材料红线
+
+- 真实数据库、站点、SSH/SFTP 的账号密码、私钥和口令，及 Token、Cookie、密钥文件、运行数据库与配置备份，只能保存在经授权的本机或部署环境的私有存储中。免密登录仍依赖私钥或其他凭据，按同等要求保护。
+- 严禁将这些内容提交或推送到任何 Git 远端，或发到社区、Issue、PR、外部文档、公开附件、示例、日志及第三方搜索/分析服务。禁止用 Base64、打包或截图等形式转发。对外只提供占位符和配置字段说明，运行日志仅保留脱敏后的资源标识与状态。
+- 提交和发布前核对暂存区与制品，排除真实配置、数据库（含 WAL/SHM）、连接凭据和密钥文件。排障时只输出可用状态与脱敏信息。发现疑似泄露立即停止传播，通知凭据所有者撤销或轮换，并核对受影响范围。
+
 - `/tools/reqpool` is the AI application list backed by Project Registry identities. `/tools/reqpool/apps/:systemId` shows that application's OpenSpec tasks; `/tools/reqpool/requirements` retains the existing requirement delivery workflow.
 - Application/OpenSpec association uses an unambiguous full source-directory match from `ProjectSummary.sourcePath`, never display names or inferred child directories. Missing or ambiguous associations remain explicit. The legacy board redirects to `/tools/reqpool/changes`; reuse the existing official CLI-backed board through its public API.
 
