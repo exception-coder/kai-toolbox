@@ -44,6 +44,11 @@ The system SHALL give audio ownership to the last valid explicit connection requ
 
 The system SHALL offer native bidirectional voice for an official Codex Code session, retaining its project, native thread, authorization directory and execution policy.
 
+#### Scenario: Find the call control in the web composer
+- **WHEN** the user opens an eligible Vibe Coding session on desktop or uses an empty composer on mobile
+- **THEN** the composer SHALL expose a distinct phone control beside voice dictation that starts the existing native call flow
+- **AND** dictation and the realtime call SHALL prevent concurrent microphone capture
+
 #### Scenario: Start voice in an idle session
 - **WHEN** the user starts voice in an eligible idle Code session and permits microphone access
 - **THEN** the client SHALL negotiate native audio for that same thread, show connection progress and play incoming voice

@@ -12,7 +12,7 @@ import { NewSessionEngineSettings } from '../components/NewSessionEngineSettings
 import { registerWorkspaceRoot } from '@/features/project-workspace/public-api'
 import { VibeCodingGuide } from '../components/guide/VibeCodingGuide'
 import type { GuideTarget } from '../components/guide/guideContent'
-import { AtSign, Cpu, Download, Globe2, SlidersHorizontal } from 'lucide-react'
+import { AtSign, Cpu, Download, Globe2, Phone, SlidersHorizontal } from 'lucide-react'
 import { useGuideRoute } from '../hooks/useGuideRoute'
 import '../components/guide/guide.css'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ComponentType, type Ref, type ReactNode } from 'react'
@@ -41,6 +41,7 @@ import { VoiceInputButton } from '../components/VoiceInputButton'
 import { CodexQuickPicker } from '../components/model-selection/CodexQuickPicker'
 import { QUICK_EFFORT_LABELS } from '../lib/codexQuickPresets'
 import { NativeVoiceControl } from '../components/NativeVoiceControl'
+import { voiceAvailability } from '../lib/nativeVoice'
 import { MobileRunningSend } from '../components/MobileRunningSend'
 import { chatControlMode } from '../lib/controlMode'
 import { AttachmentChips } from '../components/AttachmentChips'
@@ -704,6 +705,7 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
   const taRef = useRef<HTMLTextAreaElement>(null)
   const [composerExpanded, setComposerExpanded] = useState(false)
   const [composerVoiceActive, setComposerVoiceActive] = useState(false)
+  const [nativeCallActive, setNativeCallActive] = useState(false)
   useEffect(() => setComposerExpanded(false), [chat?.sessionId])
   const nativeVoiceControlRef = useRef<{ start: () => void }>(null)
   const [sessionConfigTarget, setSessionConfigTarget] = useState<HTMLElement | null>(null)
@@ -821,6 +823,13 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
     refetchInterval: 10_000,
   })
   const planLocked = currentSession?.planExpired === true
+  const nativeCallEligible = chatControlMode(location.search) === 'CODE_AGENT'
+    && chat?.currentEngine === 'codex' && chat.currentProviderKind !== 'thirdParty'
+    && !chat.currentProviderBaseUrl && !reviewOnlySession
+  const nativeCallDisabled = planLocked || chat?.state !== 'ready' || !chat.sessionId
+    || chat.engineSwitching || composerVoiceActive
+  const nativeCallReason = nativeCallEligible ? voiceAvailability()
+    ?? (nativeCallDisabled ? '当前会话暂不可通话' : null) : null
   const openLatestPlanReview = useCallback((trigger?: HTMLElement | null) => {
     if (!chat?.sessionId || reviewOnlySession || mockMode) return
     planReviewTrigger.current = trigger ?? composerMoreTrigger.current
@@ -2149,8 +2158,8 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
               waitingReason: chat.backgroundTasks.length > 0 && chat.queued.length > 0 ? '后台任务仍在执行，结束后继续处理队列。' : null,
               canSendNow: !chat.running && !chat.pending && chat.backgroundTasks.length === 0,
               onSendNow: chat.sendQueuedNow, onRemove: chat.removeQueued, onEdit: chat.editQueued, onStop: chat.stopQueued, onPause: chat.pauseQueued, onClear: chat.clearQueued }}
-            voiceEnabled={chatControlMode(location.search) === 'CODE_AGENT' && chat.currentEngine === 'codex' && chat.currentProviderKind !== 'thirdParty' && !reviewOnlySession}
-            voiceDisabled={planLocked || chat.state !== 'ready'} onStartVoice={() => nativeVoiceControlRef.current?.start()}
+            voiceEnabled={nativeCallEligible && !nativeCallActive && !composerVoiceActive} voiceDisabled={nativeCallDisabled}
+            onStartVoice={() => nativeVoiceControlRef.current?.start()}
             storage={<CurrentSessionStorage session={currentSession} compact />}
             diagnostics={<Suspense fallback={<p role="status" className="text-xs">正在加载诊断…</p>}>
               <SessionRuntimeHealth sessionId={chat.sessionId} running={chat.running} runtimeRevision={chat.runtimeRevision} onRecover={chat.resumeCurrent} />
@@ -2163,9 +2172,10 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
               </p>}
             </Suspense>}
           /></div>
-          {chatControlMode(location.search) === 'CODE_AGENT' && chat.currentEngine === 'codex' && chat.currentProviderKind !== 'thirdParty' && !reviewOnlySession && (
+          {nativeCallEligible && (
             <div data-focus-chrome><NativeVoiceControl sessionId={chat.sessionId} transport={chat.voiceTransport}
-              connected={chat.state === 'ready'} disabled={planLocked} busy={chat.running} mobileDisclosure hideIdle
+              connected={chat.state === 'ready'} disabled={planLocked || composerVoiceActive || chat.engineSwitching}
+              busy={chat.running} mobileDisclosure hideIdle onActiveChange={setNativeCallActive}
               onReturnFocus={() => taRef.current?.focus()} controlRef={nativeVoiceControlRef} /></div>
           )}
           <AttachmentChips
@@ -2342,14 +2352,24 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
               }}
             />}
             {mobileLayout && composerTextarea}
-            <div className="cc-composer-voice min-w-0" hidden={mobileLayout && !composerVoiceActive && (!!draft.trim() || attachments.length > 0 || uploading > 0)}>
+            <div className="cc-composer-voice flex min-w-0 items-center" hidden={mobileLayout && !composerVoiceActive && (!!draft.trim() || attachments.length > 0 || uploading > 0)}>
+            {nativeCallEligible && !nativeCallActive && !composerVoiceActive && (
+              <Button type="button" variant="ghost" size="icon" className="shrink-0 max-md:size-11"
+                aria-label="实时语音通话" title={nativeCallReason ?? '实时语音通话'}
+                disabled={Boolean(nativeCallReason)} onClick={() => {
+                  setMoreOpen(false)
+                  nativeVoiceControlRef.current?.start()
+                }}>
+                <Phone aria-hidden="true" className="size-4" />
+              </Button>
+            )}
             <VoiceInputButton
               key={`${chat?.sessionId}:${chat?.currentEngine}:${currentSession?.codexHome ?? ''}`}
               codexSessionId={chat?.currentEngine === 'codex' ? chat.sessionId ?? '' : undefined}
               className="max-md:size-11"
               onActiveChange={setComposerVoiceActive}
               onIdleActivate={() => setMoreOpen(false)}
-              disabled={planLocked}
+              disabled={planLocked || nativeCallActive}
               onText={t => setDraft(d => d.trim() ? `${d} ${t}` : t)}
             />
             </div>

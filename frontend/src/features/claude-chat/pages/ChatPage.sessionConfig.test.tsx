@@ -24,6 +24,7 @@ const testRuntime = vi.hoisted(() => ({
     open: vi.fn(),
     dismissFollowUpPrediction: vi.fn(),
     send: vi.fn(), steer: vi.fn(), enqueue: vi.fn(), interrupt: vi.fn(),
+    voiceTransport: { subscribe: vi.fn(() => () => {}), control: vi.fn(), start: vi.fn() },
     setModel: vi.fn(), setCodexOptions: vi.fn(), refreshModels: vi.fn(), modelsRefreshing: false,
     setClaudeOptions: vi.fn(), claudeOptions: { effort: 'auto', ultracode: false } as ClaudeSessionOptions,
     activeModelConfiguration: null as ActiveModelConfiguration | null,
@@ -164,6 +165,35 @@ async function openNewSessionSettings() {
 }
 
 describe('ChatPage session configuration', () => {
+  it.each([false, true])('starts native voice separately from dictation (mobile=%s)', async (mobile) => {
+    const getUserMedia = vi.fn().mockRejectedValue(new DOMException('Permission denied', 'NotAllowedError'))
+    vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: mobile && query.includes('max-width'),
+      addEventListener: vi.fn(), removeEventListener: vi.fn() })))
+    vi.stubGlobal('isSecureContext', true)
+    vi.stubGlobal('RTCPeerConnection', class {})
+    vi.stubGlobal('navigator', new Proxy(navigator, {
+      get(target, key) {
+        return key === 'mediaDevices' ? { getUserMedia } : Reflect.get(target, key, target)
+      },
+    }))
+    mountChat()
+    const call = await screen.findByRole('button', { name: '实时语音通话' })
+    expect(call.closest('.cc-composer-voice')).toBeVisible()
+    expect(getUserMedia).not.toHaveBeenCalled()
+    fireEvent.click(call)
+    await waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(1))
+    expect(await screen.findByText(/麦克风权限被拒绝/)).toBeVisible()
+    expect(testRuntime.chat.send).not.toHaveBeenCalled()
+  })
+
+  it.each(['claude', 'thirdParty'])('keeps the direct call out of unsupported sessions (%s)', async (unsupported) => {
+    if (unsupported === 'claude') testRuntime.chat.currentEngine = 'claude'
+    else testRuntime.chat.currentProviderKind = 'thirdParty'
+    mountChat()
+    expect(await screen.findByRole('textbox', { name: '消息输入' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: '实时语音通话' })).not.toBeInTheDocument()
+  })
+
   it('sends the text after a folded Markdown paste as a separate paragraph', async () => {
     mountChat()
     const doc = '# 验收说明\n' + '- 保留 Markdown 正文与排版\n'.repeat(100).trimEnd()
