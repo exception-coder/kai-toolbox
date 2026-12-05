@@ -67,15 +67,25 @@ class SessionSharingRepositoryTest {
             assertThat(repo.readerGrants("one")).containsExactly(new SessionSharingRepository.ReaderGrant(8, expiry, false));
             assertThat(jdbc.queryForList("SELECT user_id FROM claude_chat_session_reader WHERE session_id = 'one'"))
                     .isEmpty();
-            jdbc.execute("CREATE TABLE auth_user (id INTEGER PRIMARY KEY, enabled INTEGER NOT NULL)");
-            jdbc.update("INSERT INTO auth_user VALUES (8, 1)");
+            jdbc.execute("CREATE TABLE auth_user (id INTEGER PRIMARY KEY, enabled INTEGER NOT NULL, username TEXT, real_name TEXT)");
+            jdbc.update("INSERT INTO auth_user VALUES (7, 1, 'owner', '会话所有者'), (8, 1, 'member', NULL), "
+                    + "(9, 1, 'expired', NULL), (10, 1, 'outsider', NULL)");
+            repo.grant("one", 9, 7, 1L);
+            var active = java.util.List.of(7L, 8L, 9L, 10L);
+            assertThat(repo.onlineAccounts("one", 7, active)).containsExactly(
+                    new SessionSharingRepository.OnlineAccount(7, "会话所有者", "OWNER"),
+                    new SessionSharingRepository.OnlineAccount(8, "member", "READER"));
             assertThat(repo.canCollaborate("one", 8)).isFalse();
             assertThat(repo.activeSharedSessionIds()).containsExactly("one");
             repo.grantCollaboration("one", 8, 7, expiry);
+            assertThat(repo.onlineAccounts("one", 7, active)).last()
+                    .isEqualTo(new SessionSharingRepository.OnlineAccount(8, "member", "COLLABORATOR"));
             assertThat(repo.canCollaborate("one", 8)).isTrue();
             assertThat(repo.readerGrants("one")).containsExactly(new SessionSharingRepository.ReaderGrant(8, expiry, true));
             assertThat(repo.activeSharedSessionIds()).containsExactly("one");
             jdbc.update("UPDATE auth_user SET enabled = 0 WHERE id = 8");
+            assertThat(repo.onlineAccounts("one", 7, active)).extracting(SessionSharingRepository.OnlineAccount::userId)
+                    .containsExactly(7L);
             assertThat(repo.activeSharedSessionIds()).isEmpty();
             assertThat(repo.canCollaborate("one", 8)).isFalse();
             jdbc.update("UPDATE auth_user SET enabled = 1 WHERE id = 8");

@@ -1,10 +1,12 @@
 package com.exceptioncoder.toolbox.claudechat.repository;
 
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /** 只保存对象和接收者身份，不复制会话内容或账号凭据。 */
@@ -24,9 +26,11 @@ public class SessionSharingRepository {
             )
             """;
     private final JdbcTemplate jdbc;
+    private final NamedParameterJdbcTemplate named;
 
     public SessionSharingRepository(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
+        this.named = new NamedParameterJdbcTemplate(jdbc);
     }
 
     public List<Long> readers(String sessionId) {
@@ -42,6 +46,24 @@ public class SessionSharingRepository {
                     return new ReaderGrant(row.getLong("user_id"), expiry, row.getBoolean("collaborate"));
                 }, now, now, sessionId);
     }
+
+    public List<OnlineAccount> onlineAccounts(String sessionId, long owner, List<Long> activeIds) {
+        if (activeIds.isEmpty()) return List.of();
+        long now = System.currentTimeMillis();
+        return named.query(ACTIVE_READERS.replace("expires_at > ?", "expires_at > :now") + """
+                SELECT account.id, COALESCE(NULLIF(TRIM(account.real_name), ''), account.username) AS display_name,
+                       CASE WHEN account.id = :owner THEN 'OWNER'
+                            WHEN grant_row.collaborate = 1 THEN 'COLLABORATOR' ELSE 'READER' END AS role
+                FROM auth_user account
+                LEFT JOIN active_readers grant_row ON grant_row.session_id = :session AND grant_row.user_id = account.id
+                WHERE account.enabled = 1 AND account.id IN (:accounts)
+                  AND (account.id = :owner OR grant_row.user_id IS NOT NULL)
+                ORDER BY CASE WHEN account.id = :owner THEN 0 ELSE 1 END, account.id
+                """, Map.of("now", now, "owner", owner, "session", sessionId, "accounts", activeIds),
+                (row, index) -> new OnlineAccount(row.getLong("id"), row.getString("display_name"), row.getString("role")));
+    }
+
+    public record OnlineAccount(long userId, String displayName, String role) {}
 
     public Set<String> activeSharedSessionIds() {
         long now = System.currentTimeMillis();

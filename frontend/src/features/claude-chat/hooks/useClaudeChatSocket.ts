@@ -898,6 +898,17 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
       case 'sendAccepted':
         updateOutgoing(msg.messageId, 'accepted')
         break
+      case 'sharedUserMessage': {
+        setItems(prev => {
+          if (prev.some(item => item.kind === 'user' && item.sourceMessageId === msg.messageId)) return prev
+          if (prev.some(item => item.kind === 'user' && item.id === msg.messageId)) {
+            return prev.map(item => item.kind === 'user' && item.id === msg.messageId ? { ...item, author: msg.author } : item)
+          }
+          return [...prev, { kind: 'user', id: msg.messageId, text: msg.text ?? '', ts: msg.createdAt, author: msg.author,
+            attachments: msg.attachments.map(file => ({ name: file.name, path: '', mime: file.mime ?? undefined })) }]
+        })
+        break
+      }
       case 'reviewIntent':
         setItems(prev => prev.map(item => item.kind === 'user' && item.id === msg.messageId
           ? {
@@ -1116,11 +1127,15 @@ export function useClaudeChatSocket(opts?: { demo?: boolean; channel?: ClaudeCha
         }))
         setItems(prev => {
           const id = `queued-user-${msg.messageId}`
-          if (prev.some(item => item.id === id || item.id === msg.messageId)) return prev
+          if (prev.some(item => item.kind === 'user' && item.sourceMessageId === msg.messageId)) return prev
+          if (prev.some(item => item.id === id || item.id === msg.messageId)) {
+            return msg.author ? prev.map(item => item.kind === 'user' && (item.id === id || item.id === msg.messageId)
+              ? { ...item, author: msg.author ?? undefined } : item) : prev
+          }
           const displayText = msg.displayText?.trim()
           return [...prev, { kind: 'user', id, text: msg.text,
             displayText: displayText && displayText !== msg.text ? displayText : undefined,
-            ts: msg.createdAt, attachments: attachments?.length ? attachments : undefined }]
+            ts: msg.createdAt, attachments: attachments?.length ? attachments : undefined, author: msg.author ?? undefined }]
         })
         turnStartRef.current = Date.now()
         ttftRef.current = null

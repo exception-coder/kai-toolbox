@@ -102,6 +102,7 @@ import { useUnifiedTitleBarSlot } from '@/shell/UnifiedTitleBar'
 import { useMobileNavigation } from '@/shell/MobileNavigationContext'
 import { useMockMode } from '@/shell/useMockMode'
 import { useAuth } from '@/lib/auth'
+import { SharedPresence } from '../components/SharedPresence'
 import { FeishuDocumentLibraryDialog, useFeishuDocumentLibrary } from '../components/FeishuDocumentLibraryDialog'
 import { isVibeCodingSession } from '../lib/sessionScope'
 import { SessionRuntimeHealth } from '../components/SessionRuntimeHealth'
@@ -1383,6 +1384,9 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
           </>
         )}
         <div className="cc-session-header-tail ml-auto flex shrink-0 items-center justify-end gap-1">
+        {currentSession?.shared && chat.sessionId && codexSyncAuth.user && (
+          <SharedPresence key={`${chat.sessionId}:${codexSyncAuth.user.userId}`} sessionId={chat.sessionId} />
+        )}
         {chat.sessionId && currentSession?.cwd && <button type="button" className="hidden shrink-0 items-center gap-1 rounded-md border px-2 py-1 text-xs hover:bg-[var(--color-muted)] lg:inline-flex" onClick={event => { commitsReturnFocus.current = event.currentTarget; setShowExplorer(true) }} aria-label="打开项目浏览器"><FolderGit2 className="size-3.5" />代码审阅</button>}
         {chat.sessionId && currentSession?.cwd && (
           <button type="button" onClick={event => { commitsReturnFocus.current = event.currentTarget; setShowCommits(true) }}
@@ -2062,6 +2066,7 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
                   />
                 ) : (
                   <MessageList
+                    showUserAuthors={currentSession?.shared}
                     ref={messageListRef}
                     renderAssistantAction={!reviewOnlySession && !mockMode && chat.sessionId ? item => (
                       <button type="button" className="min-h-11 px-2 text-xs text-[var(--color-muted-foreground)] hover:text-[var(--color-foreground)] disabled:opacity-40"

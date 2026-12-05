@@ -5,12 +5,14 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { WorkbenchThemeDialog } from './WorkbenchThemePicker'
 import { ReceivedShareNavigation, sharedActivityTime } from './ReceivedShareNavigation'
+import { SharedPresence } from './SharedPresence'
 import type { SharedSession } from '../sessionSharingApi'
 
-export function SharedConversationHeader({ title, mode, onRefresh, session }: {
+export function SharedConversationHeader({ title, mode, onRefresh, onAccessLost, session }: {
   title: string | null | undefined
   mode: '可回复' | '只读' | '正在核验' | '无访问权限'
   onRefresh?: () => void
+  onAccessLost?: () => void
   session?: SharedSession | null
 }) {
   const [themeOpen, setThemeOpen] = useState(false)
@@ -27,6 +29,7 @@ export function SharedConversationHeader({ title, mode, onRefresh, session }: {
       <h1 className="truncate text-base font-semibold" title={hasAccess ? title ?? undefined : undefined}>{hasAccess ? title || '未命名会话' : '共享会话'}</h1>
       <p className="truncate text-xs text-muted-foreground" title={hasAccess ? session?.projectName ?? undefined : undefined}>{hasAccess && session?.projectName ? `${session.projectName} · ` : title && hasAccess ? '共享会话 · ' : ''}{mode}</p>
     </div>
+    {hasAccess && session && <SharedPresence key={session.id} sessionId={session.id} onAccessLost={onAccessLost} />}
     {hasAccess && session && <Popover>
       <PopoverTrigger asChild><Button type="button" variant="ghost" size="icon" className="size-11 shrink-0" aria-label="会话信息"><Info /></Button></PopoverTrigger>
       <PopoverContent align="end" className="w-60 space-y-2">

@@ -109,6 +109,17 @@ flowchart LR
 
 具名会话共享复用平台账号身份，在 Java 宿主中区分只读与限时协作。只读页面使用最小文字投影。协作连接只绑定获授权的一个原会话，复用正在运行的引擎。命令、广播、队列、历史及附件读取检查当前授权；撤回后主动断开接收者连接。会话所有权、系统权限与咨询和评审渠道继续各自校验。实际登录态及运行验收见[共享任务](../openspec/changes/share-chat-with-users/tasks.md)。
 
+共享在线成员由 Java 宿主按会话及账号管理短时租期，每次只返回仍有共享权限的有效账号。Forge 在接单时保存经过认证的发送者，在实时事件和可确定归属的原生历史中投影姓名和头像。历史正文继续向原引擎读取。恢复历史时按身份关联发送者，缺少标识时使用通用用户标签。
+
+```mermaid
+flowchart LR
+  UI["桌面与手机共享页"] -->|"具名授权与续期"| Presence["Java 宿主在线成员"]
+  UI -->|"认证发送或排队"| Submission["Forge 接单与发送者关联"]
+  Submission -->|"派发轮次"| Engine["原生引擎执行及历史"]
+  Engine -->|"确定的原生消息标识"| Submission
+  Submission -->|"实时消息与可验证署名"| UI
+```
+
 [可编辑运行架构 draw.io](diagrams/ForgeVibeCoding运行架构.drawio) · [运行分层预览](diagrams/ForgeVibeCoding运行架构-运行分层.png) · [附加能力预览](diagrams/ForgeVibeCoding运行架构-附加能力.png)。这是 2026-11-03 的源码视图，补充上图的运行分层，不代表所有功能均已加载到在线进程。预览由 draw.io Desktop 从同一源图导出；图元、文字和连接器保留原生 XML。
 
 运行主线是 **React 工作台 → Java 会话宿主 → Node Sidecar / 引擎适配器 → 原生 Harness / Agent → 目标项目**。Java 管理会话、持久消息队列、准入与 Sidecar 生命周期；Sidecar 统一轮次请求和事件，在各引擎实际支持的范围内适配审批、中断和恢复。模型推理及文件、Shell、联网等工具仍由相应 Harness 提供，Forge 不另造通用执行器。资源中心和项目登记由各自模块维护，SQLite 保存相应业务状态。

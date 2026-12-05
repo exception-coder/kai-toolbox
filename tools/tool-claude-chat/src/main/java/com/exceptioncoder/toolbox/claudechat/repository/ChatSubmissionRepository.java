@@ -1,6 +1,7 @@
 package com.exceptioncoder.toolbox.claudechat.repository;
 
 import com.exceptioncoder.toolbox.claudechat.api.dto.ClientMessage;
+import com.exceptioncoder.toolbox.claudechat.api.dto.MessageAuthor;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -14,6 +15,8 @@ public class ChatSubmissionRepository {
             List<ClientMessage.Send.Attachment> attachments, String status, String note, long createdAt) { }
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
+    @org.springframework.beans.factory.annotation.Autowired
+    private SharedMessageAuthorRepository authors;
     public ChatSubmissionRepository(JdbcTemplate jdbc, ObjectMapper mapper) {
         this.jdbc = jdbc;
         this.mapper = mapper;
@@ -29,6 +32,13 @@ public class ChatSubmissionRepository {
         } catch (com.fasterxml.jackson.core.JsonProcessingException error) {
             throw new IllegalArgumentException("消息附件无法保存", error);
         }
+    }
+
+    @org.springframework.transaction.annotation.Transactional
+    public boolean accept(String sessionId, ClientMessage.Send message, MessageAuthor author) {
+        if (!accept(sessionId, message)) return false;
+        authors.remember(sessionId, "send:" + message.messageId(), author);
+        return true;
     }
     public List<Submission> list(String sessionId) {
         return jdbc.query("""

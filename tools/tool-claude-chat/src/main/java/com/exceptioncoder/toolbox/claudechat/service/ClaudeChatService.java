@@ -10,6 +10,7 @@ import com.exceptioncoder.toolbox.claudechat.api.dto.ClaudeChatActivityView;
 import com.exceptioncoder.toolbox.claudechat.api.dto.ClientMessage;
 import com.exceptioncoder.toolbox.claudechat.api.dto.ClaudeSessionOptions;
 import com.exceptioncoder.toolbox.claudechat.api.dto.ModelInfo;
+import com.exceptioncoder.toolbox.claudechat.api.dto.MessageAuthor;
 import com.exceptioncoder.toolbox.claudechat.api.dto.ServerMessage;
 import com.exceptioncoder.toolbox.claudechat.api.dto.TurnFailure;
 import com.exceptioncoder.toolbox.claudechat.api.dto.LastTurnFailure;
@@ -151,6 +152,10 @@ public class ClaudeChatService {
     private LastTurnOutcomeRepository lastOutcomes;
     @org.springframework.beans.factory.annotation.Autowired
     private com.exceptioncoder.toolbox.claudechat.repository.ChatSubmissionRepository submissions;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.exceptioncoder.toolbox.claudechat.repository.SharedMessageAuthorRepository messageAuthors;
+    @org.springframework.beans.factory.annotation.Autowired
+    private SessionSharingService sessionSharing;
 
     @EventListener(ApplicationReadyEvent.class)
     public void reconcileSubmissionsAfterRestart() {
@@ -172,7 +177,8 @@ public class ClaudeChatService {
         if (!sessionAccessPolicy.canAccessCurrentUser(saved) && !allowedSharedSend(sessionId, message)) {
             throw new IllegalArgumentException("共享会话仅接受消息原文与本会话附件");
         }
-        if (!submissions.accept(sessionId, message)) return;
+        var author = sessionSharing == null ? null : sessionSharing.currentMessageAuthor();
+        if (!(author == null ? submissions.accept(sessionId, message) : submissions.accept(sessionId, message, author))) return;
         SessionCtx target = sessions.get(sessionId);
         if (target == null) {
             submissions.failed(sessionId, message.messageId(), "原文已保存，会话尚未连接，请打开会话后恢复重发");
@@ -1035,11 +1041,20 @@ public class ClaudeChatService {
             return;
         }
         try {
-            queuedMessages.save(ctx.sessionId, msg.id(), msg.text(), msg.displayText(),
-                    msg.developerInstructions(), msg.attachments() == null ? List.of() : msg.attachments().stream()
+            var attachments = msg.attachments() == null ? List.<QueuedChatMessage.Attachment>of() : msg.attachments().stream()
                             .map(attachment -> new QueuedChatMessage.Attachment(
                                     attachment.id(), attachment.name(), attachment.path(), attachment.mime()))
-                            .toList(), SessionExecutionPolicy.isCollaborationSocket(ws.getUri()) ? null : msg.createdAt());
+                            .toList();
+            Long createdAt = SessionExecutionPolicy.isCollaborationSocket(ws.getUri()) ? null : msg.createdAt();
+            var author = sessionSharing != null && SessionExecutionPolicy.STANDARD.equals(ctx.executionPolicy)
+                    ? sessionSharing.messageAuthor(sessionAccessPolicy.ownerId(ws)) : null;
+            if (author == null) {
+                queuedMessages.save(ctx.sessionId, msg.id(), msg.text(), msg.displayText(), msg.developerInstructions(),
+                        attachments, createdAt);
+            } else {
+                queuedMessages.save(ctx.sessionId, msg.id(), msg.text(), msg.displayText(), msg.developerInstructions(),
+                        attachments, createdAt, author);
+            }
             int queueSize = queuedMessages.list(ctx.sessionId).size();
             events.sendToBrowser(ctx, seq -> new ServerMessage.QueueAccepted(seq, msg.id(), queueSize));
         } catch (IllegalArgumentException exception) {
@@ -1214,6 +1229,16 @@ public class ClaudeChatService {
                     requestedEffort, "codex".equals(ctx.engine) ? ctx.codexSpeed : null,
                     requestedClaudeOptions == null ? null : requestedClaudeOptions.ultracode());
             if (submissions != null && msg.messageId() != null) submissions.dispatched(ctx.sessionId, msg.messageId(), turnId);
+            String authorKey = queued != null ? "queue:" + queued.id()
+                    : msg.messageId() != null ? "send:" + msg.messageId() : null;
+            MessageAuthor visibleAuthor = null;
+            long sentAt = System.currentTimeMillis();
+            if (authorKey != null && messageAuthors != null && SessionExecutionPolicy.STANDARD.equals(ctx.executionPolicy)) {
+                messageAuthors.bindTurn(ctx.sessionId, authorKey, turnId);
+                if (queued == null && sessionSharing != null && sessionSharing.hasActiveReaders(ctx.sessionId)) {
+                    visibleAuthor = messageAuthors.find(ctx.sessionId, authorKey);
+                }
+            }
             if (accountPlan != null) {
                 try { consultRuntime.dispatched(ctx.sessionId, msg.messageId(), turnId, msg, accountPlan); }
                 catch (RuntimeException error) {
@@ -1241,6 +1266,14 @@ public class ClaudeChatService {
                         sessionContext,
                         projectContext == null ? List.of() : projectContext.paths(),
                         turnId, span.traceContext(), metadata, images, turnPolicy, null, null, false, requestedClaudeOptions);
+            }
+            if (visibleAuthor != null) {
+                var author = visibleAuthor;
+                var visibleAttachments = msg.attachments() == null ? List.<ServerMessage.QueuedAttachment>of()
+                        : msg.attachments().stream().map(file ->
+                            new ServerMessage.QueuedAttachment(null, file.name(), null, file.mime())).toList();
+                events.sendToBrowser(ctx, seq -> new ServerMessage.SharedUserMessage(seq, msg.messageId(),
+                        msg.text(), visibleAttachments, sentAt, author));
             }
             if (ctx.status == SessionStatus.RUNNING && turnLifecycle.currentTurnId(ctx.sessionId).filter(turnId::equals).isPresent()) {
                 ctx.activeModelConfiguration = turnModelConfiguration;
@@ -2368,10 +2401,14 @@ public class ClaudeChatService {
                     events.sendToBrowser(ctx, seq -> new ServerMessage.Models(seq, ctx.models, ctx.currentModel));
                 }
             }
-            case "userMessage" -> events.sendToBrowser(ctx,
-                    seq -> new ServerMessage.UserMessage(seq, node.path("uuid").asText("")));
+            case "userMessage" -> {
+                String uuid = node.path("uuid").asText("");
+                if ("claude".equals(ctx.engine)) bindNativeAuthor(sessionId, eventTurnId, "claude", uuid);
+                events.sendToBrowser(ctx, seq -> new ServerMessage.UserMessage(seq, uuid));
+            }
             case "forkAnchor" -> {
                 String anchor = node.path("anchor").asText("");
+                if ("codex".equals(ctx.engine)) bindNativeAuthor(sessionId, eventTurnId, "codex", anchor);
                 if ("codex".equals(ctx.engine) || "claude".equals(ctx.engine)) {
                     ctx.predictionSourceTurnId = anchor;
                     ctx.latestPrediction = null;
@@ -3145,7 +3182,19 @@ public class ClaudeChatService {
         queuedMessages.list(ctx.sessionId).stream().filter(m -> m.id().equals(delivery.get().messageId())).findFirst()
                 .ifPresent(m -> events.sendToBrowser(ctx, seq -> new ServerMessage.QueueDispatched(seq, m.id(), m.text(),
                         m.displayText(), m.attachments().stream().map(a -> new ServerMessage.QueuedAttachment(
-                                a.id(), a.name(), a.path(), a.mime())).toList(), m.createdAt())));
+                                a.id(), a.name(), a.path(), a.mime())).toList(), m.createdAt(),
+                        queuedAuthor(ctx.sessionId, m.id()))));
+    }
+
+    private MessageAuthor queuedAuthor(String sessionId, String messageId) {
+        return messageAuthors == null || sessionSharing == null || !sessionSharing.hasActiveReaders(sessionId)
+                ? null : messageAuthors.find(sessionId, "queue:" + messageId);
+    }
+
+    private void bindNativeAuthor(String sessionId, String turnId, String engine, String nativeId) {
+        if (messageAuthors != null && turnId != null && !nativeId.isBlank()) {
+            messageAuthors.bindNativeMessage(sessionId, turnId, engine + ":" + nativeId);
+        }
     }
 
     private static boolean isSuccessfulTurnCompletion(String stopReason) {

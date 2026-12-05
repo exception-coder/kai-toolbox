@@ -113,7 +113,7 @@ final class SessionEventChannel {
                 var files = dispatched.attachments().stream().map(file -> new ServerMessage.QueuedAttachment(
                         file.id(), file.name(), null, file.mime())).toList();
                 msg = new ServerMessage.QueueDispatched(dispatched.seq(), dispatched.messageId(), visibleText,
-                        dispatched.displayText(), files, dispatched.createdAt());
+                        dispatched.displayText(), files, dispatched.createdAt(), dispatched.author());
             }
         }
         ServerMessage visibleMessage = SessionExecutionPolicy.isReviewOnly(

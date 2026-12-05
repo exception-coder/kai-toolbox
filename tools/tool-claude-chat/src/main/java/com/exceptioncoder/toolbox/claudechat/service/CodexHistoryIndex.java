@@ -27,6 +27,7 @@ final class CodexHistoryIndex {
     private final String reviewCwd;
     private boolean visible;
     private String turnId;
+    private boolean initialUserMessage;
     private long completedOffset;
     private long scannedRecords;
     private final boolean byteIds;
@@ -67,7 +68,10 @@ final class CodexHistoryIndex {
         }
         Long timestamp = timestamp(node);
         switch (payload.path("type").asText("")) {
-            case "task_started" -> turnId = payload.path("turn_id").asText(null);
+            case "task_started" -> {
+                turnId = payload.path("turn_id").asText(null);
+                initialUserMessage = turnId != null;
+            }
             case "user_message" -> acceptMessage(record, timestamp, "user");
             case "agent_message" -> acceptMessage(record, timestamp, "assistant");
             case "message" -> {
@@ -108,7 +112,12 @@ final class CodexHistoryIndex {
         }
         turn.reset(timestamp);
         turnAnchor = record.offset();
-        entries.add(new Entry("user", record.offset(), timestamp, turnId));
+        Entry entry = new Entry("user", record.offset(), timestamp, turnId);
+        if (initialUserMessage) {
+            entry.nativeUserKey = "codex:" + turnId;
+            initialUserMessage = false;
+        }
+        entries.add(entry);
     }
 
     private void addAssistant(CodexHistoryRecordReader.Record record, Long timestamp) {
@@ -168,7 +177,7 @@ final class CodexHistoryIndex {
         return switch (entry.kind) {
             case "user" -> ChatMessageView.user(id,
                     SessionHistoryService.normalizeCodexUserMessage(CodexHistoryMessageDecoder.text(payload)),
-                    entry.timestamp, entry.turnId);
+                    entry.timestamp, entry.turnId).withNativeUserKey(entry.nativeUserKey);
             case "assistant" -> ChatMessageView.assistant(id, CodexHistoryMessageDecoder.text(payload),
                     entry.turnId, entry.timestamp);
             case "tool" -> toolMessage(mapper, path, entry, payload, id);
@@ -250,6 +259,7 @@ final class CodexHistoryIndex {
         private final long offset;
         private final Long timestamp;
         private final String turnId;
+        private String nativeUserKey;
         private long outputOffset = -1;
         private Long elapsed;
         private ChatMessageView result;

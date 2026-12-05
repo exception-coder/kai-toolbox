@@ -832,7 +832,8 @@ export type ServerMessage =
   | { type: 'backgroundTasks'; seq: number; tasks: BackgroundTaskInfo[] }
   /** 系统发起的队列完成核对轮次：没有用户消息，界面应显示“正在核对上一轮是否完成”。 */
   | { type: 'queueCheck'; seq: number; turnId: string; attempt: number; maxAttempts: number }
-  | { type: 'queueDispatched'; seq: number; messageId: string; text: string; displayText?: string | null; attachments?: Array<{ name: string; path?: string | null; mime?: string | null }>; createdAt: number }
+  | { type: 'queueDispatched'; seq: number; messageId: string; text: string; displayText?: string | null; attachments?: Array<{ name: string; path?: string | null; mime?: string | null }>; createdAt: number; author?: MessageAuthor | null }
+  | { type: 'sharedUserMessage'; seq: number; messageId: string; text: string | null; attachments: Array<{ name: string; mime?: string | null }>; createdAt: number; author: MessageAuthor }
   | { type: 'pendingSessions'; seq: number; sessions: PendingSessionRef[] }
 
 /** 全局跨会话待答项：某会话有未决权限/提问请求。kind=permission/question。 */
@@ -859,11 +860,13 @@ export type CodexTransport = 'appServer' | 'sdkFallback' | 'thirdPartySdk'
 
 // ── 渲染用的消息项 ───────────────────────────────────────────────
 // ts：该消息块的时间（Unix ms）。实时消息=客户端发送/接收时刻；历史消息暂无（可空，UI 不显示）。
+export interface MessageAuthor { userId: number; displayName: string }
+
 export type ChatItem =
   // displayText：可选的展示层覆盖——text 是实际发给 agent 的完整内容（含门控提示词等样板），
   // displayText 是用户真正想说的那句话；渲染只显示 displayText ?? text，text 仍原样发送/参与分叉续跑。
   // 目前只有实时会话里由 send() 发起时才可能带；历史回放（loadMessages）尚未持久化该覆盖，刷新/切回后会看到完整 text。
-  | { kind: 'user'; id: string; text: string; displayText?: string; sdkUuid?: string; ts?: number; attachments?: MsgAttachment[]; turnId?: string; reviewIntent?: ReviewIntentMetadata; submissionRejection?: string }
+  | { kind: 'user'; id: string; text: string; displayText?: string; sdkUuid?: string; ts?: number; attachments?: MsgAttachment[]; turnId?: string; reviewIntent?: ReviewIntentMetadata; submissionRejection?: string; author?: MessageAuthor; sourceMessageId?: string }
   | { kind: 'assistant'; id: string; text: string; forkAnchor?: string; ts?: number; engine?: Engine }
   | { kind: 'tool'; id: string; toolCallId?: string; toolName: string; input: unknown; output?: string; isError?: boolean; ts?: number; elapsedMs?: number }
   | { kind: 'result'; sourceMessageId?: string | null; id: string; stopReason: string; traceId?: string | null; turnId?: string | null; ts?: number; usage?: Record<string, number>; latencyMs?: number; ttftMs?: number; failure?: TurnFailure | null }

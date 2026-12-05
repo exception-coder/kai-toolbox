@@ -6,6 +6,7 @@ import { ApiError } from '@/lib/api'
 import { MessageCopyButton } from '../components/MessageCopyButton'
 import { ReceivedShareNavigation } from '../components/ReceivedShareNavigation'
 import { SharedConversationHeader } from '../components/SharedConversationHeader'
+import { SharedMemberAvatar } from '../components/SharedMemberAvatar'
 import { useWorkbenchPageTheme, useWorkbenchTheme } from '../lib/workbenchTheme'
 import { collaborationPath, getSharedMessages, getSharedSession, type SharedMessage, type SharedSession } from '../sessionSharingApi'
 import { engineName } from '../components/chatStatus'
@@ -49,6 +50,7 @@ function SharedSessionContent({ sessionId }: { sessionId: string }) {
     } finally { if (generation.current === request) setBusy(false) }
   }, [sessionId])
   useEffect(() => { setSession(null); setMessages([]); void load(); return () => { generation.current++ } }, [load])
+  const recheckAccess = useCallback(() => { void load() }, [load])
 
   if (session?.collaborate) return <Navigate replace to={collaborationPath(sessionId)} />
 
@@ -56,7 +58,7 @@ function SharedSessionContent({ sessionId }: { sessionId: string }) {
     {session && <ReceivedShareNavigation session={session} />}
     <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
     <SharedConversationHeader title={session?.title} mode={denied ? '无访问权限' : session ? '只读' : '正在核验'}
-      session={session} onRefresh={session && !busy ? () => void load() : undefined} />
+      session={session} onRefresh={session && !busy ? recheckAccess : undefined} onAccessLost={recheckAccess} />
     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3 sm:px-6">
       <div className="mx-auto max-w-4xl">
       {error && <div className="space-y-3 py-3 text-sm"><p role="alert">{error}</p>
@@ -66,7 +68,11 @@ function SharedSessionContent({ sessionId }: { sessionId: string }) {
       {busy && <p role="status" className="py-3 text-sm">正在读取…</p>}
       {!busy && session && !messages.length && !cursor && !warning && <p className="py-5 text-sm text-muted-foreground">暂无已落盘的对话文字。</p>}
       <ol className="space-y-3">{messages.map(message => <li key={message.id} className={`flex min-w-0 flex-col py-1 ${message.kind === 'user' ? 'items-end' : 'items-start'}`}>
-        <p className="mb-1 text-xs text-muted-foreground">{message.kind === 'user' ? '用户' : message.engine ? engineName(message.engine) : '助手'}{message.ts ? ` · ${new Date(message.ts).toLocaleString()}` : ''}</p>
+        <div className="mb-1 flex max-w-full items-center gap-1.5 text-xs text-muted-foreground">
+          {message.kind === 'user' && message.author && <SharedMemberAvatar userId={message.author.userId} />}
+          <span className="min-w-0 truncate">{message.kind === 'user' ? message.author?.displayName ?? '用户' : message.engine ? engineName(message.engine) : '助手'}</span>
+          {message.ts && <time className="shrink-0">{new Date(message.ts).toLocaleString()}</time>}
+        </div>
         <p className={`max-w-full whitespace-pre-wrap rounded-lg border px-3 py-2 text-sm leading-6 [overflow-wrap:anywhere] sm:max-w-[88%] ${message.kind === 'user' ? 'border-primary/10 bg-primary/10' : 'bg-background'}`}>{message.text}</p>
         {message.text && <MessageCopyButton text={message.text} label="复制消息" />}
       </li>)}</ol>

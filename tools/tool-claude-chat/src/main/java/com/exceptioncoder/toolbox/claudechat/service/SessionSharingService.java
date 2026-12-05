@@ -20,6 +20,7 @@ import java.time.Duration;
 import java.nio.file.Path;
 import com.exceptioncoder.toolbox.common.project.ProjectCatalog;
 import com.exceptioncoder.toolbox.common.project.ProjectPaths;
+import com.exceptioncoder.toolbox.claudechat.api.dto.MessageAuthor;
 
 /** 具名查看和限时协作共用授权管理，交互权限由会话访问策略检查。 */
 @Service
@@ -32,6 +33,8 @@ public class SessionSharingService {
     private ApplicationEventPublisher events;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private ProjectCatalog projectCatalog;
+    @org.springframework.beans.factory.annotation.Autowired
+    private SharedSessionPresence presence;
 
     public SessionSharingService(ClaudeChatSessionRepository sessions, SessionSharingRepository shares,
                                  ClaudeChatSessionAccessPolicy access, ObjectProvider<AuthUserRepository> users) {
@@ -149,6 +152,34 @@ public class SessionSharingService {
         return sharedView(session, shares.canCollaborate(sessionId, principal().userId()),
                 sharingProjects());
     }
+
+    public List<PresentMember> heartbeat(String sessionId) {
+        var session = requireReader(sessionId);
+        long viewer = AuthContext.current().orElseThrow().userId();
+        if (viewer != session.getUserId() && !shares.contains(sessionId, viewer)) return List.of();
+        var active = presence.touch(sessionId, viewer, System.currentTimeMillis());
+        return shares.onlineAccounts(sessionId, session.getUserId(), active).stream()
+                .map(account -> new PresentMember(account.userId(), account.displayName(), account.role())).toList();
+    }
+
+    MessageAuthor messageAuthor(Long userId) {
+        var accounts = users.getIfAvailable();
+        if (userId == null || accounts == null) return null;
+        return accounts.findById(userId).filter(account -> account.isEnabled()).map(account -> {
+            String name = account.getRealName();
+            return new MessageAuthor(userId, name == null || name.isBlank() ? account.getUsername() : name);
+        }).orElse(null);
+    }
+
+    public MessageAuthor currentMessageAuthor() {
+        return messageAuthor(AuthContext.current().map(user -> user.userId()).orElse(null));
+    }
+
+    boolean hasActiveReaders(String sessionId) {
+        return !shares.readerGrants(sessionId).isEmpty();
+    }
+
+    public record PresentMember(long userId, String displayName, String role) {}
 
     private ClaudeChatSession requireManager(String sessionId) {
         principal();

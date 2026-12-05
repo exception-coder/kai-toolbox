@@ -12,6 +12,7 @@ vi.mock('../runtime/ChatRuntimeContext', () => ({ useChatRuntime: () => runtime 
 vi.mock('../sessionSharingApi', async importOriginal => ({
   ...(await importOriginal<typeof import('../sessionSharingApi')>()),
   getSharedSession: async (id: string) => ({ id, title: '共享测试会话', projectName: '协作主工程', collaborate: true }),
+  heartbeatSharedSession: async () => [],
 }))
 
 afterEach(() => { cleanup(); runtime.chat = null; saveDrafts({}); localStorage.clear(); vi.unstubAllGlobals() })

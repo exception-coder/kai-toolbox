@@ -47,12 +47,14 @@ export function isSessionHistoryPageExhausted(
 export function mergeResetHistoryItems(history: ChatItem[], existing: ChatItem[]): ChatItem[] {
   if (history.length === 0) return existing.filter(item => !item.id.startsWith('h'))
   const historyIds = new Set(history.map(item => item.id))
+  const authoredSources = new Set(history.flatMap(item =>
+    item.kind === 'user' && item.sourceMessageId ? [item.sourceMessageId, 'queued-user-' + item.sourceMessageId] : []))
   const newestHistoryTimestamp = history.reduce<number | null>((latest, item) => {
     if (item.ts == null) return latest
     return latest == null ? item.ts : Math.max(latest, item.ts)
   }, null)
   const liveItems = existing.filter(item => {
-    if (historyIds.has(item.id) || item.id.startsWith('h')) return false
+    if (historyIds.has(item.id) || authoredSources.has(item.id) || item.id.startsWith('h')) return false
     if ((item.kind === 'result' || item.kind === 'error') && item.turnId) return false
     return newestHistoryTimestamp == null || item.ts == null || item.ts > newestHistoryTimestamp
   })

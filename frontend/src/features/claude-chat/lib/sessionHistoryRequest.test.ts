@@ -36,6 +36,13 @@ describe('isCurrentSessionHistoryRequest', () => {
 })
 
 describe('mergeResetHistoryItems', () => {
+  it('replaces an authored realtime message with the matching history item across refresh', () => {
+    const author = { userId: 8, displayName: '同事' }
+    const persisted: ChatItem = { kind: 'user', id: 'hb4', sourceMessageId: 'one', text: '相同文字', ts: 10, author }
+    const replay: ChatItem = { kind: 'user', id: 'queued-user-one', text: '相同文字', ts: 12, author }
+    const later: ChatItem = { kind: 'user', id: 'two', text: '相同文字', ts: 13 }
+    expect(mergeResetHistoryItems([persisted], [replay, later])).toEqual([persisted, later])
+  })
   it('权威空页清除旧缓存，但保留请求期间的新消息', () => {
     const live: ChatItem = { kind: 'user', id: 'local-1', text: '刚发送' }
     expect(mergeResetHistoryItems([], [{ kind: 'assistant', id: 'h1', text: '缓存' }, live])).toEqual([live])

@@ -42,6 +42,8 @@ public class ClaudeChatHistoryController {
     private com.exceptioncoder.toolbox.claudechat.service.ConsultRuntimeCoordinator consultRuntime;
     @org.springframework.beans.factory.annotation.Autowired
     private com.exceptioncoder.toolbox.claudechat.service.MultiEngineSessionService multiEngineSessions;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.exceptioncoder.toolbox.claudechat.service.SharedMessageHistory authors;
 
     public ClaudeChatHistoryController(SessionHistoryService history, SessionAliasRepository aliasRepo,
                                        ClaudeChatSessionRepository sessionRepo, ObjectMapper mapper) {
@@ -70,7 +72,7 @@ public class ClaudeChatHistoryController {
                 throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN, "无权读取会话");
             }
             MessagePage page = multiEngineSessions.messages(db, cursor, limit);
-            return artifactReferences == null ? page : artifactReferences.remember(db, page);
+            return projectHistory(db, page);
         }
         if (db.getSdkSessionId() == null || db.getSdkSessionId().isBlank()) {
             if (!accessPolicy.canInteractCurrentUser(db)) {
@@ -143,7 +145,7 @@ public class ClaudeChatHistoryController {
             if (db != null && SessionExecutionPolicy.isConsultReadonly(db.getExecutionPolicy())) {
                 return com.exceptioncoder.toolbox.claudechat.service.ConsultClientMessageProjector.projectHistory(page);
             }
-            return trustedPage && artifactReferences != null ? artifactReferences.remember(db, page) : page;
+            return trustedPage ? projectHistory(db, page) : page;
         }
         if (cursor != null) {
             throw new org.springframework.web.server.ResponseStatusException(
@@ -153,7 +155,12 @@ public class ClaudeChatHistoryController {
         if (db != null && SessionExecutionPolicy.isConsultReadonly(db.getExecutionPolicy())) {
             return com.exceptioncoder.toolbox.claudechat.service.ConsultClientMessageProjector.projectHistory(page);
         }
-        return trustedPage && artifactReferences != null ? artifactReferences.remember(db, page) : page;
+        return trustedPage ? projectHistory(db, page) : page;
+    }
+
+    private MessagePage projectHistory(ClaudeChatSession session, MessagePage page) {
+        if (authors != null) page = authors.attachAuthors(session.getId(), page);
+        return artifactReferences == null ? page : artifactReferences.remember(session, page);
     }
 
     /**

@@ -44,6 +44,31 @@ class SessionSharingServiceTest {
     void cleanup() { AuthContext.clear(); }
 
     @Test
+    void countsOneLeasePerAccountAndDropsExpiredAndRevokedViewers() {
+        var presence = new SharedSessionPresence();
+        assertThat(presence.touch("one", 7, 0)).containsExactly(7L);
+        assertThat(presence.touch("one", 7, 10_000)).containsExactly(7L);
+        assertThat(presence.touch("one", 8, 31_000)).containsExactly(7L, 8L);
+        assertThat(presence.touch("two", 7, 40_000)).containsExactly(7L);
+        assertThat(presence.touch("one", 8, 45_000)).containsExactly(8L);
+        presence.revoke(new SessionSharingService.SharedAccessRevoked("one", 8));
+        assertThat(presence.touch("one", 7, 45_001)).containsExactly(7L);
+    }
+
+    @Test
+    void checksTheCurrentShareBeforeReturningOnlineAccounts() {
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "presence", new SharedSessionPresence());
+        login(8, "USER");
+        assertThatThrownBy(() -> service.heartbeat("one")).isInstanceOf(ResponseStatusException.class);
+        verify(shares, never()).onlineAccounts(anyString(), anyLong(), anyList());
+        when(shares.contains("one", 8)).thenReturn(true);
+        when(shares.onlineAccounts("one", 7, List.of(8L))).thenReturn(
+                List.of(new SessionSharingRepository.OnlineAccount(8, "同事", "COLLABORATOR")));
+        assertThat(service.heartbeat("one")).containsExactly(
+                new SessionSharingService.PresentMember(8, "同事", "COLLABORATOR"));
+    }
+
+    @Test
     void projectsDistinguishSameTitlesAndOnlyResolveAfterAuthorization() {
         var catalog = mock(com.exceptioncoder.toolbox.common.project.ProjectCatalog.class);
         org.springframework.test.util.ReflectionTestUtils.setField(service, "projectCatalog", catalog);

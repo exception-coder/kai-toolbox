@@ -2,10 +2,12 @@ package com.exceptioncoder.toolbox.claudechat.service;
 
 import com.exceptioncoder.toolbox.claudechat.domain.QueuedChatMessage;
 import com.exceptioncoder.toolbox.claudechat.api.dto.ClientMessage;
+import com.exceptioncoder.toolbox.claudechat.api.dto.MessageAuthor;
 import com.exceptioncoder.toolbox.claudechat.repository.ChatSubmissionRepository;
 import com.exceptioncoder.toolbox.claudechat.repository.ClaudeChatSessionRepository;
 import com.exceptioncoder.toolbox.claudechat.repository.QueuedChatMessageRepository;
 import com.exceptioncoder.toolbox.claudechat.repository.QueueDeliveryStore;
+import com.exceptioncoder.toolbox.claudechat.repository.SharedMessageAuthorRepository;
 import com.exceptioncoder.toolbox.claudechat.service.autopilot.SessionManualInputEvent;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
@@ -24,6 +26,8 @@ public class QueuedChatMessageService {
     private final ApplicationEventPublisher eventPublisher;
     private final QueueDeliveryStore deliveryStore;
     private final ChatSubmissionRepository submissions;
+    @Autowired
+    private SharedMessageAuthorRepository authors;
 
     @Autowired
     public QueuedChatMessageService(QueuedChatMessageRepository repository,
@@ -95,7 +99,8 @@ public class QueuedChatMessageService {
         var attachments = message.attachments() == null ? List.<QueuedChatMessage.Attachment>of()
                 : message.attachments().stream()
                     .map(a -> new QueuedChatMessage.Attachment(a.id(), a.name(), a.path(), a.mime())).toList();
-        save(sessionId, message.messageId(), message.text(), null, null, attachments, null);
+        var author = authors == null ? null : authors.find(sessionId, "send:" + message.messageId());
+        save(sessionId, message.messageId(), message.text(), null, null, attachments, null, author);
         submissions.queued(sessionId, message.messageId());
     }
 
@@ -103,6 +108,13 @@ public class QueuedChatMessageService {
     public QueuedChatMessage save(String sessionId, String id, String text, String displayText,
                                   String developerInstructions, List<QueuedChatMessage.Attachment> attachments,
                                   Long createdAt) {
+        return save(sessionId, id, text, displayText, developerInstructions, attachments, createdAt, null);
+    }
+
+    @Transactional
+    public QueuedChatMessage save(String sessionId, String id, String text, String displayText,
+                                  String developerInstructions, List<QueuedChatMessage.Attachment> attachments,
+                                  Long createdAt, MessageAuthor author) {
         repository.acquireWriteIntent();
         requireSession(sessionId);
         if (id == null || id.isBlank()) throw new IllegalArgumentException("队列消息 ID 不能为空");
@@ -120,6 +132,12 @@ public class QueuedChatMessageService {
                 createdAt == null || createdAt <= 0 ? System.currentTimeMillis() : createdAt);
         var existing = repository.findBySessionId(sessionId).stream().filter(m -> m.id().equals(message.id())).findFirst();
         if (existing.isPresent()) return existing.get(); // 同一业务 ID 重试复用原文，不能覆盖正在派发的输入。
+        if (authors != null && author != null) {
+            String authorKey = "queue:" + message.id();
+            if (!authors.remember(sessionId, authorKey, author) && !authors.isUndispatchedBy(sessionId, authorKey, author.userId())) {
+                throw new IllegalArgumentException("该消息 ID 已关联其他发送记录，请用新消息 ID 发送");
+            }
+        }
         repository.upsert(message);
         eventPublisher.publishEvent(new SessionManualInputEvent(sessionId, "QUEUE"));
         eventPublisher.publishEvent(new QueueChangedEvent(sessionId));

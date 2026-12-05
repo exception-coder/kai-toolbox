@@ -5,6 +5,7 @@ import com.exceptioncoder.toolbox.claudechat.service.QueuedChatMessageService;
 import com.exceptioncoder.toolbox.claudechat.service.ClaudeChatService;
 import com.exceptioncoder.toolbox.claudechat.service.ClaudeChatSessionAccessPolicy;
 import com.exceptioncoder.toolbox.claudechat.service.AttachmentStorageService;
+import com.exceptioncoder.toolbox.claudechat.service.SessionSharingService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -28,6 +29,8 @@ public class QueuedChatMessageController {
     private final ClaudeChatService chat;
     private final ClaudeChatSessionAccessPolicy sessionAccessPolicy;
     private final AttachmentStorageService attachments;
+    @org.springframework.beans.factory.annotation.Autowired
+    private SessionSharingService sharing;
 
     public QueuedChatMessageController(QueuedChatMessageService service,
                                        ClaudeChatSessionAccessPolicy sessionAccessPolicy, ClaudeChatService chat,
@@ -60,8 +63,12 @@ public class QueuedChatMessageController {
             attachments.requireSessionReferences(sessionId, request.attachments().stream()
                     .map(a -> new AttachmentStorageService.ImageReference(a.id(), a.name(), a.path(), a.mime())).toList());
         }
-        var saved = service.save(sessionId, request.id(), request.text(), request.displayText(),
-                request.developerInstructions(), request.attachments(), shared ? null : request.createdAt());
+        var author = sharing == null ? null : sharing.currentMessageAuthor();
+        var saved = author == null
+                ? service.save(sessionId, request.id(), request.text(), request.displayText(),
+                        request.developerInstructions(), request.attachments(), shared ? null : request.createdAt())
+                : service.save(sessionId, request.id(), request.text(), request.displayText(),
+                        request.developerInstructions(), request.attachments(), shared ? null : request.createdAt(), author);
         return shared ? sharedView(saved) : saved;
     }
 

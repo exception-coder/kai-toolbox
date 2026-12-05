@@ -1,6 +1,7 @@
 package com.exceptioncoder.toolbox.claudechat.api.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import java.util.List;
 import java.util.Map;
 
@@ -30,8 +31,19 @@ public record ChatMessageView(
         String turnId,               // user：平台稳定轮次 ID
         ReviewIntentView reviewIntent,
         String engine,
-        @JsonInclude(JsonInclude.Include.NON_EMPTY) List<AttachmentRef> attachments
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) List<AttachmentRef> attachments,
+        @JsonIgnore String nativeUserKey,
+        @JsonInclude(JsonInclude.Include.NON_NULL) MessageAuthor author,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String sourceMessageId
 ) {
+    public ChatMessageView(String id, String kind, String text, String forkAnchor, String toolName, Object input,
+                           String output, Boolean isError, String stopReason, Long ts, Map<String, Object> usage,
+                           Long latencyMs, Long ttftMs, Long elapsedMs, String turnId, ReviewIntentView reviewIntent,
+                           String engine, List<AttachmentRef> attachments) {
+        this(id, kind, text, forkAnchor, toolName, input, output, isError, stopReason, ts, usage,
+                latencyMs, ttftMs, elapsedMs, turnId, reviewIntent, engine, attachments, null, null, null);
+    }
+
     public ChatMessageView(String id, String kind, String text, String forkAnchor, String toolName, Object input,
                            String output, Boolean isError, String stopReason, Long ts, Map<String, Object> usage,
                            Long latencyMs, Long ttftMs, Long elapsedMs, String turnId, ReviewIntentView reviewIntent) {
@@ -41,7 +53,8 @@ public record ChatMessageView(
 
     public ChatMessageView inSegment(long segment, String source, String visibleText) {
         return new ChatMessageView("h-segment-" + segment + ":" + id, kind, visibleText, null, toolName, input, output,
-                isError, stopReason, ts, usage, latencyMs, ttftMs, elapsedMs, turnId, reviewIntent, source, attachments);
+                isError, stopReason, ts, usage, latencyMs, ttftMs, elapsedMs, turnId, reviewIntent, source, attachments,
+                nativeUserKey, author, sourceMessageId);
     }
 
     public static ChatMessageView historyWarning(long segment, String engine, String text) {
@@ -57,7 +70,7 @@ public record ChatMessageView(
 
     public ChatMessageView withAttachments(List<AttachmentRef> files) {
         return new ChatMessageView(id, kind, text, forkAnchor, toolName, input, output, isError, stopReason, ts,
-                usage, latencyMs, ttftMs, elapsedMs, turnId, reviewIntent, engine, files);
+                usage, latencyMs, ttftMs, elapsedMs, turnId, reviewIntent, engine, files, nativeUserKey, author, sourceMessageId);
     }
 
     public static ChatMessageView user(String id, String text, Long ts) {
@@ -100,6 +113,16 @@ public record ChatMessageView(
 
     public ChatMessageView withReviewIntent(ReviewIntentView value) {
         return new ChatMessageView(id, kind, text, forkAnchor, toolName, input, output, isError, stopReason, ts, usage,
-                latencyMs, ttftMs, elapsedMs, turnId, value, engine, attachments);
+                latencyMs, ttftMs, elapsedMs, turnId, value, engine, attachments, nativeUserKey, author, sourceMessageId);
+    }
+
+    public ChatMessageView withNativeUserKey(String value) {
+        return new ChatMessageView(id, kind, text, forkAnchor, toolName, input, output, isError, stopReason, ts, usage,
+                latencyMs, ttftMs, elapsedMs, turnId, reviewIntent, engine, attachments, value, author, sourceMessageId);
+    }
+
+    public ChatMessageView withAuthor(MessageAuthor value, String messageId) {
+        return new ChatMessageView(id, kind, text, forkAnchor, toolName, input, output, isError, stopReason, ts, usage,
+                latencyMs, ttftMs, elapsedMs, turnId, reviewIntent, engine, attachments, nativeUserKey, value, messageId);
     }
 }

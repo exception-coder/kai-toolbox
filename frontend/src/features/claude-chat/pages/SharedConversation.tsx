@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Plus, Send, Square } from 'lucide-react'
 import { Link, Navigate } from 'react-router-dom'
@@ -34,6 +34,7 @@ export function SharedConversation({ sessionId }: { sessionId: string }) {
     queryFn: () => getSharedSession(sessionId),
     retry: false,
   })
+  const recheckAccess = useCallback(() => { void refetch() }, [refetch])
   const current = chat?.sessionId === sessionId ? chat : null
   const canReply = session?.id === sessionId && session.collaborate === true && !accessError
   useEffect(() => { if (canReply) activate() }, [activate, canReply])
@@ -79,9 +80,10 @@ export function SharedConversation({ sessionId }: { sessionId: string }) {
   return <div className="flex h-full min-h-0 w-full min-w-0 overflow-hidden bg-background">
     {canReply && <ReceivedShareNavigation session={session} />}
     <section className="cc-mobile-coding-workspace cc-shared-conversation flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background">
-    <SharedConversationHeader title={canReply ? session.title : null} mode={canReply ? '可回复' : '正在核验'} session={canReply ? session : null} />
+    <SharedConversationHeader title={canReply ? session.title : null} mode={canReply ? '可回复' : '正在核验'}
+      session={canReply ? session : null} onAccessLost={recheckAccess} />
     {canReply && current ? <div className="mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col"><MessageList sessionKey={sessionId} items={items} running={current.running}
-      engineLabel={session?.engine ?? undefined} connState={current.state} copyOnly mobileWorkspace showExecutionDetails={false}
+      engineLabel={session?.engine ?? undefined} connState={current.state} copyOnly mobileWorkspace showUserAuthors showExecutionDetails={false}
       onLoadEarlier={() => void current.loadHistory(false)} onLoadLatest={() => current.loadHistory(true)}
       loadingEarlier={current.historyLoading} exhausted={current.historyExhausted}
       loadEarlierError={current.historyError ? '历史读取失败，点此重试' : null} /></div>

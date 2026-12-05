@@ -19,7 +19,7 @@ import type {
 import type { AutopilotChangeOption, AutopilotDashboard, ChatItem, ClaudeChatSessionView, CloneResult, EngineCatalogView, FileContent, FileEntry, HistorySessionView, KnowledgeEnsureResult, ModelInfo, ModuleResolve, ModuleSyncPreview, ModuleSyncResult, NotifyConfig, OnboardView, PluginStatus, ProjectDependency, ProjectDependencyInput, ServerMessage, SessionAutopilotRun, SessionRuntimeState, SessionSiteConfiguration, SidecarVersion, SuiteStatus, ProjectModules, SelfRepo, TaskspaceView, WorkspaceList } from './types'
 import { normalizeUserMessageForDisplay } from './messageDisplay'
 import { storedMessageAttachment } from './lib/attachmentAccess'
-import type { MsgAttachment } from './types'
+import type { MessageAuthor, MsgAttachment } from './types'
 import type { AutopilotBindingCandidate, AutopilotTask } from './types'
 import type { Engine } from './types'
 import { engineName } from './components/chatStatus'
@@ -1214,6 +1214,8 @@ export function clearQueuedMessages(sessionId: string, messageIds?: string[]): P
 
 // ── 历史会话消息分页加载 ──────────────────────────────────────────
 export interface RawHistoryMessage {
+  author?: MessageAuthor | null
+  sourceMessageId?: string | null
   attachments?: Array<{ name: string; path: string; mime?: string | null }> | null
   turnId?: string | null
   id: string
@@ -1353,6 +1355,8 @@ function toChatItem(m: RawHistoryMessage): ChatItem {
         id: m.id,
         turnId: m.turnId ?? undefined,
         text: displayText,
+        author: m.author ?? undefined,
+        sourceMessageId: m.sourceMessageId ?? undefined,
         ts,
         attachments: attachments.length > 0 ? attachments : undefined,
       }

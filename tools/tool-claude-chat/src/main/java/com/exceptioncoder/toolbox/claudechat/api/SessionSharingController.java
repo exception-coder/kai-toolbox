@@ -2,6 +2,8 @@ package com.exceptioncoder.toolbox.claudechat.api;
 
 import com.exceptioncoder.toolbox.claudechat.service.SessionHistoryService;
 import com.exceptioncoder.toolbox.claudechat.service.SessionSharingService;
+import com.exceptioncoder.toolbox.claudechat.service.SharedMessageHistory;
+import com.exceptioncoder.toolbox.claudechat.api.dto.MessageAuthor;
 import com.exceptioncoder.toolbox.common.auth.repository.AuthUserRepository;
 import org.springframework.web.bind.annotation.*;
 
@@ -15,6 +17,8 @@ public class SessionSharingController {
     private final SessionHistoryService history;
     @org.springframework.beans.factory.annotation.Autowired
     private com.exceptioncoder.toolbox.claudechat.service.MultiEngineSessionService multiEngineSessions;
+    @org.springframework.beans.factory.annotation.Autowired
+    private SharedMessageHistory authors;
 
     public SessionSharingController(SessionSharingService sharing, SessionHistoryService history) {
         this.sharing = sharing;
@@ -66,13 +70,18 @@ public class SessionSharingController {
         return sharing.view(id);
     }
 
+    @PostMapping("/shared-sessions/{id}/presence")
+    public List<SessionSharingService.PresentMember> heartbeat(@PathVariable String id) {
+        return sharing.heartbeat(id);
+    }
+
     @GetMapping("/shared-sessions/{id}/messages")
     public SharedMessages messages(@PathVariable String id, @RequestParam(required = false) String cursor) {
         var session = sharing.requireReader(id);
         if (multiEngineSessions != null && multiEngineSessions.enabled(id)) {
             var page = multiEngineSessions.messages(session, cursor, 40);
             sharing.requireReader(id);
-            return sharedPage(page);
+            return sharedPage(id, page);
         }
         if (session.getSdkSessionId() == null || session.getSdkSessionId().isBlank()) {
             return new SharedMessages(List.of(), null, false, null);
@@ -91,13 +100,14 @@ public class SessionSharingController {
         var page = history.readCursorMessages(session.getCwd(), session.getSdkSessionId(), session.getCodexHome(),
                 before, cursor, 40);
         sharing.requireReader(id);
-        return sharedPage(page);
+        return sharedPage(id, page);
     }
 
-    private SharedMessages sharedPage(com.exceptioncoder.toolbox.claudechat.api.dto.MessagePage page) {
+    private SharedMessages sharedPage(String sessionId, com.exceptioncoder.toolbox.claudechat.api.dto.MessagePage page) {
+        if (authors != null) page = authors.attachAuthors(sessionId, page);
         var messages = page.items().stream()
                 .filter(item -> "user".equals(item.kind()) || "assistant".equals(item.kind()))
-                .map(item -> new SharedMessage(item.id(), item.kind(), item.text(), item.ts(), item.engine())).toList();
+                .map(item -> new SharedMessage(item.id(), item.kind(), item.text(), item.ts(), item.engine(), item.author())).toList();
         String next = page.nextCursor();
         if (next == null && page.nextBefore() != null && page.nextBefore() > 0) {
             next = "before:" + page.nextBefore();
@@ -107,6 +117,6 @@ public class SessionSharingController {
         return new SharedMessages(messages, next, page.transcriptMissing(), gap);
     }
 
-    public record SharedMessage(String id, String kind, String text, Long ts, String engine) {}
+    public record SharedMessage(String id, String kind, String text, Long ts, String engine, MessageAuthor author) {}
     public record SharedMessages(List<SharedMessage> items, String nextCursor, boolean transcriptMissing, String historyGap) {}
 }

@@ -653,7 +653,8 @@ public class SessionHistoryService {
                                 flushTurn(out, acc);
                                 acc.reset(ts);
                             }
-                            appendUser(out, toolIdx, content, ts);
+                            String uuid = node.path("uuid").asText("");
+                            appendUser(out, toolIdx, content, ts, uuid.isBlank() ? null : "claude:" + uuid);
                         }
                     }
                     case "assistant" -> {
@@ -773,10 +774,11 @@ public class SessionHistoryService {
         }
     }
 
-    private void appendUser(List<ChatMessageView> out, Map<String, Integer> toolIdx, JsonNode content, Long ts) {
+    private void appendUser(List<ChatMessageView> out, Map<String, Integer> toolIdx, JsonNode content, Long ts,
+                            String nativeKey) {
         if (content.isTextual()) {
             String t = content.asText();
-            if (!t.isBlank()) out.add(ChatMessageView.user("h" + out.size(), t, ts));
+            if (!t.isBlank()) out.add(ChatMessageView.user("h" + out.size(), t, ts).withNativeUserKey(nativeKey));
             return;
         }
         if (!content.isArray()) return;
@@ -784,7 +786,7 @@ public class SessionHistoryService {
             String bt = b.path("type").asText("");
             if ("text".equals(bt)) {
                 String t = b.path("text").asText("");
-                if (!t.isBlank()) out.add(ChatMessageView.user("h" + out.size(), t, ts));
+                if (!t.isBlank()) out.add(ChatMessageView.user("h" + out.size(), t, ts).withNativeUserKey(nativeKey));
             } else if ("tool_result".equals(bt)) {
                 String useId = b.path("tool_use_id").asText("");
                 String outText = stringifyToolContent(b.path("content"));

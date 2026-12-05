@@ -23,7 +23,7 @@ public sealed interface ServerMessage
                 ServerMessage.InterruptState,
                 ServerMessage.Error, ServerMessage.BackgroundTasks,
                 ServerMessage.PendingSessions, ServerMessage.QueueAccepted, ServerMessage.QueueDispatched, ServerMessage.QueueCheck,
-                ServerMessage.SendAccepted, ServerMessage.AssistantCommandResult, ServerMessage.ModeChanged, ServerMessage.ReviewIntent,
+                ServerMessage.SendAccepted, ServerMessage.SharedUserMessage, ServerMessage.AssistantCommandResult, ServerMessage.ModeChanged, ServerMessage.ReviewIntent,
                 ServerMessage.AutopilotState, ServerMessage.AutopilotDashboardChanged, ServerMessage.EngineHandoff {
 
     long seq();
@@ -264,7 +264,16 @@ public sealed interface ServerMessage
      */
     @JsonTypeName("queueDispatched")
     record QueueDispatched(long seq, String messageId, String text, String displayText,
-                           List<QueuedAttachment> attachments, long createdAt) implements ServerMessage {}
+                           List<QueuedAttachment> attachments, long createdAt, MessageAuthor author) implements ServerMessage {
+        public QueueDispatched(long seq, String messageId, String text, String displayText,
+                               List<QueuedAttachment> attachments, long createdAt) {
+            this(seq, messageId, text, displayText, attachments, createdAt, null);
+        }
+    }
+
+    @JsonTypeName("sharedUserMessage")
+    record SharedUserMessage(long seq, String messageId, String text, List<QueuedAttachment> attachments,
+                             long createdAt, MessageAuthor author) implements ServerMessage {}
 
     /** 待发送消息已经由服务端持久化。 */
     @JsonTypeName("queueAccepted")

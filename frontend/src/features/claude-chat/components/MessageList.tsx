@@ -26,6 +26,7 @@ import { ThinkingIndicator, type ActiveTask } from './ThinkingIndicator'
 import { EngineIcon, engineIdFromDisplayName } from './EngineIcon'
 import { engineName } from './chatStatus'
 import { useMobileViewport } from '../hooks/useMobileViewport'
+import { SharedMemberAvatar } from './SharedMemberAvatar'
 import { isExecutionDetail, isRoutineExecution } from '../lib/mobileExecutionPresentation'
 import * as Popover from '@radix-ui/react-popover'
 import { useFullscreenPortalContainer } from '@/lib/fullscreen-portal'
@@ -74,6 +75,7 @@ interface Props {
   getUserMessageBadge?: (item: Extract<ChatItem, { kind: 'user' }>) => UserMessageBadge | null
   renderAssistantAction?: (item: Extract<ChatItem, { kind: 'assistant' }>) => ReactNode
   copyOnly?: boolean
+  showUserAuthors?: boolean
   showExecutionDetails?: boolean
 }
 
@@ -173,7 +175,7 @@ const LIST_COMPONENTS = { Header: ListHeader, Footer: ListFooter }
  * - 跳到指定消息：scrollToIndex，配合 highlightedId 做短暂高亮（不再依赖 DOM 查询）。
  */
 export const MessageList = memo(forwardRef<MessageListHandle, Props>(function MessageList(
-  { items, running, onLoadEarlier, onLoadLatest, loadingEarlier, exhausted, loadEarlierError, onFork, engineLabel = 'Claude', onNewSession, onCleanRetry, turnTokens = 0, connState = 'ready', sessionKey, showRunningFooter = true, mobileWorkspace = false, executionInDock = false, assistantAvatarUrl, assistantAvatarAlt, getUserMessageBadge, renderAssistantAction, recoveryActions, copyOnly, showExecutionDetails = true },
+  { items, running, onLoadEarlier, onLoadLatest, loadingEarlier, exhausted, loadEarlierError, onFork, engineLabel = 'Claude', onNewSession, onCleanRetry, turnTokens = 0, connState = 'ready', sessionKey, showRunningFooter = true, mobileWorkspace = false, executionInDock = false, assistantAvatarUrl, assistantAvatarAlt, getUserMessageBadge, renderAssistantAction, recoveryActions, copyOnly, showUserAuthors = false, showExecutionDetails = true },
   ref,
 ) {
   // 是否存在可分叉的用户消息（有 sdkUuid），供错误行的「清理异常并继续」判断可用性
@@ -366,6 +368,7 @@ export const MessageList = memo(forwardRef<MessageListHandle, Props>(function Me
         compactMetrics={mobileWorkspace} renderAssistantAction={renderAssistantAction}
         sessionId={copyOnly && item.kind === 'result' ? undefined : sessionKey}
         showExecutionDetails={showExecutionDetails}
+        showUserAuthors={showUserAuthors}
         assistantAvatarUrl={assistantAvatarUrl} assistantAvatarAlt={assistantAvatarAlt}
         userMessageBadge={item.kind === 'user' ? getUserMessageBadge?.(item) : undefined}
         onCleanRetry={hasForkTarget ? onCleanRetry : undefined}
@@ -378,7 +381,7 @@ export const MessageList = memo(forwardRef<MessageListHandle, Props>(function Me
         && <TurnFailureRecovery key={item.id} item={item} actions={recoveryActions} />}
     </div>
     )
-  }, [highlightedId, onFork, openCard, copyOnly, openImage, engineLabel, onNewSession, onCleanRetry, hasForkTarget, sessionKey, assistantAvatarUrl, assistantAvatarAlt, getUserMessageBadge, renderAssistantAction, compactMobile, mobileWorkspace, liveReplyIds, recoveryResult, recoveryActions, showExecutionDetails, reviewRows, onLoadLatest, loadingEarlier, running])
+  }, [highlightedId, onFork, openCard, copyOnly, openImage, engineLabel, onNewSession, onCleanRetry, hasForkTarget, sessionKey, assistantAvatarUrl, assistantAvatarAlt, getUserMessageBadge, renderAssistantAction, compactMobile, mobileWorkspace, liveReplyIds, recoveryResult, recoveryActions, showExecutionDetails, showUserAuthors, reviewRows, onLoadLatest, loadingEarlier, running])
 
   // 高频变化值走 context（见 ListHeader/ListFooter 顶部注释），LIST_COMPONENTS 引用永远不变。
   const listContext: ListContext = {
@@ -491,13 +494,14 @@ function Chip({ tone, icon, children, onClick, title }: { tone: Tone; icon?: Rea
 }
 
 /** 消息头：角色名 + 时间（轻量、低饱和），按对齐方向排列。 */
-function MsgHeader({ label, ts, align }: { label?: string; ts?: number; align: 'start' | 'end' }) {
+function MsgHeader({ label, ts, align, authorId }: { label?: string; ts?: number; align: 'start' | 'end'; authorId?: number }) {
   const t = formatTime(ts)
   if (!label && !t) return null
   return (
-    <div className={cn('cc-message-header mb-0.5 flex items-center gap-1.5 px-1 text-[11px]', align === 'end' && 'flex-row-reverse')}>
-      {label && <span className="font-medium text-[var(--color-muted-foreground)]">{label}</span>}
-      {t && <time className="tabular-nums text-[var(--color-muted-foreground)] opacity-70">{t}</time>}
+    <div className={cn('cc-message-header mb-0.5 flex max-w-full items-center gap-1.5 px-1 text-[11px]', align === 'end' && 'flex-row-reverse')}>
+      {authorId !== undefined && <SharedMemberAvatar userId={authorId} className="size-5" />}
+      {label && <span className="min-w-0 truncate font-medium text-[var(--color-muted-foreground)]">{label}</span>}
+      {t && <time className="shrink-0 tabular-nums text-[var(--color-muted-foreground)] opacity-70">{t}</time>}
     </div>
   )
 }
@@ -560,7 +564,7 @@ function TurnStatus({ item, turnText, sessionId, compactMobile, showExecutionDet
   )
 }
 
-const Row = memo(function Row({ item, onFork, onToCard, engineLabel, onNewSession, onCleanRetry, onOpenImage, turnText, sessionId, assistantAvatarUrl, assistantAvatarAlt, userMessageBadge, compactMobile, compactMetrics, streaming, renderAssistantAction, showExecutionDetails }: { item: ChatItem; onFork?: (forkAnchor: string) => void; onToCard?: (text: string, trigger: HTMLElement) => void; engineLabel?: string; onNewSession?: () => void; onCleanRetry?: () => void; onOpenImage?: (src: string, alt: string) => void; turnText?: string; sessionId?: string; assistantAvatarUrl?: string; assistantAvatarAlt?: string; userMessageBadge?: UserMessageBadge | null; compactMobile?: boolean; compactMetrics?: boolean; streaming?: boolean; renderAssistantAction?: Props['renderAssistantAction']; showExecutionDetails: boolean }) {
+const Row = memo(function Row({ item, onFork, onToCard, engineLabel, onNewSession, onCleanRetry, onOpenImage, turnText, sessionId, assistantAvatarUrl, assistantAvatarAlt, userMessageBadge, compactMobile, compactMetrics, streaming, renderAssistantAction, showExecutionDetails, showUserAuthors }: { item: ChatItem; onFork?: (forkAnchor: string) => void; onToCard?: (text: string, trigger: HTMLElement) => void; engineLabel?: string; onNewSession?: () => void; onCleanRetry?: () => void; onOpenImage?: (src: string, alt: string) => void; turnText?: string; sessionId?: string; assistantAvatarUrl?: string; assistantAvatarAlt?: string; userMessageBadge?: UserMessageBadge | null; compactMobile?: boolean; compactMetrics?: boolean; streaming?: boolean; renderAssistantAction?: Props['renderAssistantAction']; showExecutionDetails: boolean; showUserAuthors: boolean }) {
   // displayText：Forge 机器人等「seed 转发」场景会隐藏实际发给 agent 的完整门控样板文案，只显示用户
   // 真正输入的那句话；保留一个不打眼的展开入口，避免完全不可见（可回看到底发了什么）。仅 'user' 项用到，
   // 但 Hooks 规则要求无条件调用，放在 switch 之外（对其它 kind 是无副作用的多余 state，可忽略）。
@@ -569,9 +573,11 @@ const Row = memo(function Row({ item, onFork, onToCard, engineLabel, onNewSessio
     case 'user': {
       const hasOverride = !!item.displayText
       const shown = showRaw ? item.text : (item.displayText ?? item.text)
+      const author = showUserAuthors ? item.author : undefined
+      const label = item.submissionRejection ? '未发送' : showUserAuthors ? author?.displayName ?? '用户' : undefined
       return (
         <div className="flex min-w-0 max-w-full flex-col items-end">
-          <MsgHeader label={item.submissionRejection ? '未发送' : undefined} ts={item.ts} align="end" />
+          <MsgHeader label={label} authorId={author?.userId} ts={item.ts} align="end" />
           {item.submissionRejection && <span role="status" className="mb-1 max-w-full break-words px-1 text-xs text-[var(--color-muted-foreground)]">{item.submissionRejection}</span>}
           {userMessageBadge && (
             <span title={userMessageBadge.title} className={cn(
