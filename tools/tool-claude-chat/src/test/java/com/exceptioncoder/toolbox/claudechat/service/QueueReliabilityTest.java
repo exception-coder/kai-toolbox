@@ -71,6 +71,7 @@ class QueueReliabilityTest {
         queueProxy.addAdvice(new TransactionInterceptor(new DataSourceTransactionManager(source), new AnnotationTransactionAttributeSource()));
         deps.put(QueuedChatMessageService.class, queueProxy.getProxy());
         deps.put(AgentWorkAdmissionGate.class, new AgentWorkAdmissionGate());
+        deps.put(ClaudeChatProperties.class, spy(new ClaudeChatProperties()));
         deps.put(ObjectMapper.class, mapper);
         createChat();
         when(dep(SidecarClient.class).isConnected()).thenReturn(true);
@@ -290,6 +291,22 @@ class QueueReliabilityTest {
         assertThat(queue.findBySessionId("s")).hasSize(2); // 没有在发送前删除。
         assertThat(store.delivery("s").orElseThrow().messageId()).isEqualTo("q1");
         assertThat(store.runtime("s").orElseThrow().ready()).isFalse();
+        assertThat(dispatchedDeveloperInstructions()).isNull();
+    }
+
+    @Test void configuredTaskCompletionReceiptIsRequestedForOrdinaryQueuedTurn() throws Exception {
+        dep(ClaudeChatProperties.class).setTaskCompletionReceiptEnabled(true);
+        priorSuccess();
+        state(snapshot("null"));
+        chat.reconcileQueue("s");
+        assertThat(dispatchedDeveloperInstructions()).isEqualTo(SidecarClient.TASK_COMPLETION_INSTRUCTIONS);
+    }
+
+    private String dispatchedDeveloperInstructions() {
+        var dispatch = mockingDetails(dep(SidecarClient.class)).getInvocations().stream()
+                .filter(invocation -> invocation.getMethod().getName().equals("userMessage"))
+                .findFirst().orElseThrow();
+        return dispatch.getArgument(2);
     }
     @Test void interruptedDispatchRetiresOnlyCurrentItemAndAllowsNewManualTurn() throws Exception {
         store.begin("s", "t1", "q1", "epoch");

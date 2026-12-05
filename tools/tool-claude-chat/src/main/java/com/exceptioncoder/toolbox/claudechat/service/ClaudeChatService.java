@@ -1225,7 +1225,7 @@ public class ClaudeChatService {
                 : SessionExecutionPolicy.isReviewOnly(ctx.executionPolicy)
                     ? reviewSpaces.developerInstructions(ctx.sessionId, reviewIntent)
                     : null;
-        if (!ctx.demo && msg.voice() == null && turnPolicy == null
+        if (props.isTaskCompletionReceiptEnabled() && !ctx.demo && msg.voice() == null && turnPolicy == null
                 && SessionExecutionPolicy.STANDARD.equals(ctx.executionPolicy)
                 && (queued == null || !queued.id().startsWith("autopilot:")) && trustedContinuationContext == null) {
             developerInstructions = SidecarClient.TASK_COMPLETION_INSTRUCTIONS;

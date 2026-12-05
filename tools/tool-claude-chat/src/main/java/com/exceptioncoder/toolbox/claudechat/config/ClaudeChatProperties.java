@@ -38,6 +38,9 @@ public class ClaudeChatProperties {
      *  容量过小会在断连较久时把旧事件淘汰出窗导致回放空洞，故给足。 */
     private int eventBufferSize = 2000;
 
+    /** 普通开发轮次是否要求模型报告任务收尾状态。 */
+    private boolean taskCompletionReceiptEnabled = false;
+
     /** 等待 sidecar 就绪的最长时间（毫秒） */
     private long sidecarStartupTimeoutMs = 15_000L;
 
