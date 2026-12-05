@@ -5,6 +5,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/
 import {
   grantSessionReader, listSessionReaders, listSharedSessions, revokeSessionReader,
   collaborationPath, searchSessionRecipients, sharedSessionPath, type SessionReader, type SessionReaderGrant, type SharedSession,
+  getDiscussion, setDiscussionMode, type DiscussionPage,
 } from '../sessionSharingApi'
 
 export function SessionSharingPanel({ sessionId, sessionTitle, onClose, returnFocus, onSharingChange }: {
@@ -22,6 +23,7 @@ export function SessionSharingPanel({ sessionId, sessionTitle, onClose, returnFo
   const [notice, setNotice] = useState('')
   const [copied, setCopied] = useState(false)
   const [readersConfirmed, setReadersConfirmed] = useState(false)
+  const [discussion, setDiscussion] = useState<DiscussionPage>()
   const hasActiveReaders = readers.some(reader => !reader.expiresAt || reader.expiresAt > Date.now())
 
   const reload = async () => {
@@ -61,6 +63,19 @@ export function SessionSharingPanel({ sessionId, sessionTitle, onClose, returnFo
     finally { onSharingChange?.(); setBusy(false) }
   }
 
+  const updateDiscussion = async (enabled?: boolean) => {
+    if (!sessionId || busy) return
+    setBusy(true)
+    setError('')
+    try {
+      if (enabled !== undefined) await setDiscussionMode(sessionId, enabled)
+      setDiscussion(await getDiscussion(sessionId))
+    } catch {
+      setError('成员讨论设置暂无法确认，请重新检查。')
+      setDiscussion(undefined)
+    } finally { setBusy(false) }
+  }
+
   return <Sheet open onOpenChange={open => { if (!open && !busy) onClose() }}>
     <SheetContent side="bottom" className="mx-auto flex max-h-[85dvh] max-w-2xl flex-col overflow-hidden p-5"
       onCloseAutoFocus={e => { if (returnFocus) { e.preventDefault(); returnFocus() } }}>
@@ -73,6 +88,15 @@ export function SessionSharingPanel({ sessionId, sessionTitle, onClose, returnFo
         {notice && <p role="status" className="mb-3 text-sm">{notice}</p>}
         {busy && <p role="status" className="mb-3 text-sm">正在更新授权…</p>}
         {loading ? <p role="status" className="py-4 text-sm">正在读取…</p> : sessionId ? <>
+          <div className="mb-3 flex flex-wrap items-center gap-2 border-b pb-2">
+            {!discussion ? <Button variant="outline" disabled={busy} onClick={() => void updateDiscussion()}>成员讨论设置</Button> : <>
+              <span className="text-sm">{discussion.enabled ? '成员讨论已开启' : '成员讨论未开启'}</span>
+              {discussion.owner && <Button variant="outline" disabled={busy} onClick={() => void updateDiscussion(!discussion.enabled)}>
+                {discussion.enabled ? '关闭成员讨论' : '开启成员讨论'}
+              </Button>}
+              {discussion.enabled && <Button variant="ghost" asChild><Link to={collaborationPath(sessionId)} onClick={onClose}>打开共享会话</Link></Button>}
+            </>}
+          </div>
           <label className="block text-sm" htmlFor="share-recipient">用户名或姓名</label>
           <input id="share-recipient" value={query} maxLength={80} placeholder="例如：严伟（至少两个字）"
             onChange={e => setQuery(e.target.value)} className="my-2 h-11 w-full rounded-md border bg-background px-3 text-sm" />

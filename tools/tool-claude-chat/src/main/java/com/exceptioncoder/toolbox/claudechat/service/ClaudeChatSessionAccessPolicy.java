@@ -22,6 +22,8 @@ public class ClaudeChatSessionAccessPolicy {
     private com.exceptioncoder.toolbox.common.project.ProjectAccess projectAccess;
     @org.springframework.beans.factory.annotation.Autowired
     private SessionSharingRepository sharing;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.exceptioncoder.toolbox.claudechat.repository.SharedDiscussionRepository discussions;
 
     public void requireProjectAllowed(String path) {
         if (projectAccess != null && path != null && !path.isBlank()) projectAccess.requireAllowed(java.nio.file.Path.of(path));
@@ -83,7 +85,8 @@ public class ClaudeChatSessionAccessPolicy {
     private boolean canCollaborate(ClaudeChatSession session, AuthPrincipal principal) {
         return sharing != null && principal != null && session.getUserId() != null
                 && SessionExecutionPolicy.STANDARD.equals(SessionExecutionPolicy.normalize(session.getExecutionPolicy()))
-                && projectAllowed(session) && sharing.canCollaborate(session.getId(), principal.userId());
+                && projectAllowed(session) && (sharing.canCollaborate(session.getId(), principal.userId())
+                    || session.getUserId().equals(principal.userId()) && discussions != null && discussions.enabled(session.getId()));
     }
 
     /** HTTP 当前用户能否访问目标会话。 */

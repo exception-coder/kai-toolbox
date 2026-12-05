@@ -866,7 +866,7 @@ export type ChatItem =
   // displayText：可选的展示层覆盖——text 是实际发给 agent 的完整内容（含门控提示词等样板），
   // displayText 是用户真正想说的那句话；渲染只显示 displayText ?? text，text 仍原样发送/参与分叉续跑。
   // 目前只有实时会话里由 send() 发起时才可能带；历史回放（loadMessages）尚未持久化该覆盖，刷新/切回后会看到完整 text。
-  | { kind: 'user'; id: string; text: string; displayText?: string; sdkUuid?: string; ts?: number; attachments?: MsgAttachment[]; turnId?: string; reviewIntent?: ReviewIntentMetadata; submissionRejection?: string; author?: MessageAuthor; sourceMessageId?: string }
+  | { kind: 'user'; id: string; text: string; displayText?: string; sdkUuid?: string; ts?: number; attachments?: MsgAttachment[]; turnId?: string; reviewIntent?: ReviewIntentMetadata; submissionRejection?: string; author?: MessageAuthor; sourceMessageId?: string; discussionId?: number }
   | { kind: 'assistant'; id: string; text: string; forkAnchor?: string; ts?: number; engine?: Engine }
   | { kind: 'tool'; id: string; toolCallId?: string; toolName: string; input: unknown; output?: string; isError?: boolean; ts?: number; elapsedMs?: number }
   | { kind: 'result'; sourceMessageId?: string | null; id: string; stopReason: string; traceId?: string | null; turnId?: string | null; ts?: number; usage?: Record<string, number>; latencyMs?: number; ttftMs?: number; failure?: TurnFailure | null }

@@ -156,6 +156,8 @@ public class ClaudeChatService {
     private com.exceptioncoder.toolbox.claudechat.repository.SharedMessageAuthorRepository messageAuthors;
     @org.springframework.beans.factory.annotation.Autowired
     private SessionSharingService sessionSharing;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.exceptioncoder.toolbox.claudechat.repository.SharedDiscussionRepository discussions;
 
     @EventListener(ApplicationReadyEvent.class)
     public void reconcileSubmissionsAfterRestart() {
@@ -164,6 +166,14 @@ public class ClaudeChatService {
 
     /** HTTP 接单先提交原文；工作线程捕获会话对象，不再读取 WS 的可变归属。 */
     public void submitUserMessage(String sessionId, ClientMessage.Send message) {
+        submitUserMessage(sessionId, message, false);
+    }
+
+    void submitDiscussionMention(String sessionId, ClientMessage.Send message) {
+        submitUserMessage(sessionId, message, true);
+    }
+
+    private void submitUserMessage(String sessionId, ClientMessage.Send message, boolean discussionMention) {
         var saved = repo.findById(sessionId).orElseThrow(() -> new IllegalArgumentException("会话不存在"));
         if (!SessionExecutionPolicy.STANDARD.equals(SessionExecutionPolicy.normalize(saved.getExecutionPolicy()))
                 || message.voice() != null || message.assistant() != null) {
@@ -174,6 +184,11 @@ public class ClaudeChatService {
             throw new IllegalArgumentException("消息标识及内容不能为空");
         }
         sessionAccessPolicy.requireProjectAllowed(saved.getCwd());
+        if (!discussionMention && (message.messageId().startsWith("discussion-ai:")
+                || !sessionAccessPolicy.canAccessCurrentUser(saved) && discussionEnabled(sessionId))) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,
+                    "此共享会话已开启成员讨论，请刷新后使用 @AI");
+        }
         if (!sessionAccessPolicy.canAccessCurrentUser(saved) && !allowedSharedSend(sessionId, message)) {
             throw new IllegalArgumentException("共享会话仅接受消息原文与本会话附件");
         }
@@ -196,6 +211,10 @@ public class ClaudeChatService {
             submissions.failed(sessionId, message.messageId(), "调度失败，原文已保存，请恢复重发");
             throw error;
         }
+    }
+
+    public boolean discussionEnabled(String sessionId) {
+        return discussions != null && discussions.enabled(sessionId);
     }
     /** 仅为评审轮次累计可见回复，供回复完成后的结构校验；不作为历史事实源。 */
     private final Map<String, ActiveReviewReply> activeReviewReplies = new ConcurrentHashMap<>();
@@ -906,7 +925,10 @@ public class ClaudeChatService {
                 rejectSubmission(ctx, ws, msg, "PLAN_EXPIRED", "该规划已过期，请先解锁后继续");
                 return;
             }
-            if (ctx.status == SessionStatus.RUNNING) {
+            boolean queuedMention = ws == null && messageId != null && messageId.startsWith("discussion-ai:")
+                    && (ctx.pendingRequest != null || !ctx.backgroundTasks.isEmpty()
+                        || !queuedMessages.list(ctx.sessionId).isEmpty());
+            if (ctx.status == SessionStatus.RUNNING || queuedMention) {
                 if (queueBusySubmission(ctx, ws, msg)) return;
                 rejectSubmission(ctx, ws, msg, "TURN_BUSY", "当前轮仍在运行或中断收口中，请稍后再发送");
                 return;
@@ -1235,7 +1257,8 @@ public class ClaudeChatService {
             long sentAt = System.currentTimeMillis();
             if (authorKey != null && messageAuthors != null && SessionExecutionPolicy.STANDARD.equals(ctx.executionPolicy)) {
                 messageAuthors.bindTurn(ctx.sessionId, authorKey, turnId);
-                if (queued == null && sessionSharing != null && sessionSharing.hasActiveReaders(ctx.sessionId)) {
+                if (queued == null && sessionSharing != null && (sessionSharing.hasActiveReaders(ctx.sessionId)
+                        || authorKey.startsWith("send:discussion-ai:"))) {
                     visibleAuthor = messageAuthors.find(ctx.sessionId, authorKey);
                 }
             }
@@ -1660,9 +1683,10 @@ public class ClaudeChatService {
             case ClientMessage.Attach attach -> target.equals(attach.sessionId());
             case ClientMessage.SwitchSession select -> target.equals(select.sessionId());
             case ClientMessage.ResumeCurrent resume -> target.equals(resume.sessionId());
-            case ClientMessage.Send send -> allowedSharedSend(target, send);
-            case ClientMessage.Steer ignored -> true;
+            case ClientMessage.Send send -> !discussionEnabled(target) && allowedSharedSend(target, send);
+            case ClientMessage.Steer ignored -> !discussionEnabled(target);
             case ClientMessage.Queue queue -> {
+                if (discussionEnabled(target)) yield false;
                 if (queue.developerInstructions() != null || queue.displayText() != null) yield false;
                 if (queue.attachments() != null && !queue.attachments().isEmpty()) {
                     attachments.requireSessionReferences(target, queue.attachments().stream()
@@ -3187,7 +3211,8 @@ public class ClaudeChatService {
     }
 
     private MessageAuthor queuedAuthor(String sessionId, String messageId) {
-        return messageAuthors == null || sessionSharing == null || !sessionSharing.hasActiveReaders(sessionId)
+        return messageAuthors == null || sessionSharing == null
+                || !(messageId.startsWith("discussion-ai:") || sessionSharing.hasActiveReaders(sessionId))
                 ? null : messageAuthors.find(sessionId, "queue:" + messageId);
     }
 

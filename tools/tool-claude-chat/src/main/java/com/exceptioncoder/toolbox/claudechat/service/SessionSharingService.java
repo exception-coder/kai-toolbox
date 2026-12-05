@@ -35,6 +35,8 @@ public class SessionSharingService {
     private ProjectCatalog projectCatalog;
     @org.springframework.beans.factory.annotation.Autowired
     private SharedSessionPresence presence;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.exceptioncoder.toolbox.claudechat.repository.SharedDiscussionRepository discussions;
 
     public SessionSharingService(ClaudeChatSessionRepository sessions, SessionSharingRepository shares,
                                  ClaudeChatSessionAccessPolicy access, ObjectProvider<AuthUserRepository> users) {
@@ -149,8 +151,12 @@ public class SessionSharingService {
 
     public SharedSession view(String sessionId) {
         var session = requireReader(sessionId);
-        return sharedView(session, shares.canCollaborate(sessionId, principal().userId()),
-                sharingProjects());
+        long viewer = principal().userId();
+        boolean enabled = discussions != null && discussions.enabled(sessionId);
+        boolean ownerDiscussion = enabled && session.getUserId().equals(viewer);
+        var view = sharedView(session, ownerDiscussion || shares.canCollaborate(sessionId, viewer), sharingProjects());
+        return new SharedSession(view.id(), view.title(), view.engine(), view.lastSeenAt(), view.collaborate(),
+                view.projectName(), enabled);
     }
 
     public List<PresentMember> heartbeat(String sessionId) {
@@ -271,7 +277,12 @@ public class SessionSharingService {
         }
     }
 
-    public record SharedSession(String id, String title, String engine, long lastSeenAt, boolean collaborate, String projectName) {}
+    public record SharedSession(String id, String title, String engine, long lastSeenAt, boolean collaborate, String projectName,
+                                boolean discussionEnabled) {
+        public SharedSession(String id, String title, String engine, long lastSeenAt, boolean collaborate, String projectName) {
+            this(id, title, engine, lastSeenAt, collaborate, projectName, false);
+        }
+    }
 
     public record SharedReader(long id, String username, String realName, Long expiresAt, boolean collaborate) {}
     public record SharedAccessRevoked(String sessionId, long userId) {}

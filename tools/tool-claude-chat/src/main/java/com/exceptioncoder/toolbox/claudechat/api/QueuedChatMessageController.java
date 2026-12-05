@@ -56,6 +56,9 @@ public class QueuedChatMessageController {
     @PostMapping
     public QueuedChatMessage save(@PathVariable String sessionId, @RequestBody SaveRequest request) {
         boolean shared = requireAccess(sessionId);
+        if (shared && chat.discussionEnabled(sessionId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "此共享会话已开启成员讨论，请刷新后使用 @AI");
+        }
         if (shared && (request.developerInstructions() != null || request.displayText() != null)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "共享会话仅接受消息原文与本会话附件");
         }

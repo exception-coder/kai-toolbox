@@ -4,7 +4,7 @@ import type { Engine, MessageAuthor } from './types'
 
 export interface SessionReader { id: number; username: string; realName: string | null }
 export interface SessionReaderGrant extends SessionReader { expiresAt: number | null; collaborate?: boolean }
-export interface SharedSession { id: string; title: string | null; engine: string | null; lastSeenAt: number; collaborate?: boolean; projectName?: string | null }
+export interface SharedSession { id: string; title: string | null; engine: string | null; lastSeenAt: number; collaborate?: boolean; projectName?: string | null; discussionEnabled?: boolean }
 export interface SharedMessage { id: string; kind: string; text: string | null; ts: number | null; engine?: Engine | null; author?: MessageAuthor | null }
 export interface SharedMember extends MessageAuthor { role: 'OWNER' | 'COLLABORATOR' | 'READER' }
 export interface SharedMessages {
@@ -27,6 +27,16 @@ export const getSharedMessages = (id: string, cursor?: string) => http<SharedMes
   `/claude-chat/shared-sessions/${encodeURIComponent(id)}/messages${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`)
 export const sharedSessionPath = (id: string) => `/tools/claude-chat/shared/${encodeURIComponent(id)}`
 export const collaborationPath = (id: string) => `/tools/claude-chat?${new URLSearchParams({ sessionId: id, collaboration: '1' })}`
+
+export interface DiscussionMessage { id: number; text: string; ts: number; author: MessageAuthor }
+export interface DiscussionPage { enabled: boolean; owner: boolean; items: DiscussionMessage[]; nextBefore: number | null }
+const discussionPath = (id: string) => `/claude-chat/shared-sessions/${encodeURIComponent(id)}/discussion`
+export const getDiscussion = (id: string, before?: number) =>
+  http<DiscussionPage>(`${discussionPath(id)}${before == null ? '' : `?before=${before}`}`)
+export const setDiscussionMode = (id: string, enabled: boolean) =>
+  http<void>(discussionPath(id), { method: 'PUT', body: JSON.stringify({ enabled }) }, 'empty')
+export const postDiscussion = (id: string, mention: boolean, input: { requestId: string; text: string; references: number[] }) =>
+  http<void>(discussionPath(id) + (mention ? '/mention' : ''), { method: 'POST', body: JSON.stringify(input) }, 'empty')
 
 /** Only the two share entry points can substitute a session grant for menu access. */
 export function resolveSharingRoute(pathname: string, search: string) {

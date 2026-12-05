@@ -8,6 +8,7 @@ import { ReceivedShareNavigation } from '../components/ReceivedShareNavigation'
 import { SharedConversationHeader } from '../components/SharedConversationHeader'
 import { SharedMemberAvatar } from '../components/SharedMemberAvatar'
 import { useWorkbenchPageTheme, useWorkbenchTheme } from '../lib/workbenchTheme'
+import { useSharedDiscussion } from '../hooks/useSharedDiscussion'
 import { collaborationPath, getSharedMessages, getSharedSession, type SharedMessage, type SharedSession } from '../sessionSharingApi'
 import { engineName } from '../components/chatStatus'
 
@@ -26,6 +27,10 @@ function SharedSessionContent({ sessionId }: { sessionId: string }) {
   const [error, setError] = useState('')
   const [denied, setDenied] = useState(false)
   const [warning, setWarning] = useState('')
+  const discussion = useSharedDiscussion(sessionId, session?.discussionEnabled !== undefined && !denied)
+  const visible = discussion.messages.length ? [...messages, ...discussion.messages.map(message => ({
+    ...message, id: `discussion-${message.id}`, kind: 'user', discussion: true, engine: undefined,
+  }))].sort((left, right) => (left.ts ?? 0) - (right.ts ?? 0)) : messages
   const generation = useRef(0)
   const load = useCallback(async (older?: string) => {
     const request = ++generation.current
@@ -65,12 +70,14 @@ function SharedSessionContent({ sessionId }: { sessionId: string }) {
         <Button variant="outline" className="min-h-11" onClick={() => void load()}>重新检查</Button></div>}
       {warning && <p role="status" className="mb-4 text-sm text-muted-foreground">{warning}</p>}
       {cursor && <Button variant="ghost" disabled={busy} onClick={() => void load(cursor)}>加载更早消息</Button>}
+      {discussion.cursor && <Button variant="ghost" disabled={discussion.loading} onClick={() => void discussion.older()}>更早的成员讨论</Button>}
       {busy && <p role="status" className="py-3 text-sm">正在读取…</p>}
-      {!busy && session && !messages.length && !cursor && !warning && <p className="py-5 text-sm text-muted-foreground">暂无已落盘的对话文字。</p>}
-      <ol className="space-y-3">{messages.map(message => <li key={message.id} className={`flex min-w-0 flex-col py-1 ${message.kind === 'user' ? 'items-end' : 'items-start'}`}>
+      {!busy && session && !visible.length && !cursor && !warning && <p className="py-5 text-sm text-muted-foreground">暂无已落盘的对话文字。</p>}
+      <ol className="space-y-3">{visible.map(message => <li key={message.id} className={`flex min-w-0 flex-col py-1 ${message.kind === 'user' ? 'items-end' : 'items-start'}`}>
         <div className="mb-1 flex max-w-full items-center gap-1.5 text-xs text-muted-foreground">
           {message.kind === 'user' && message.author && <SharedMemberAvatar userId={message.author.userId} />}
           <span className="min-w-0 truncate">{message.kind === 'user' ? message.author?.displayName ?? '用户' : message.engine ? engineName(message.engine) : '助手'}</span>
+          {'discussion' in message && <span className="shrink-0">成员讨论</span>}
           {message.ts && <time className="shrink-0">{new Date(message.ts).toLocaleString()}</time>}
         </div>
         <p className={`max-w-full whitespace-pre-wrap rounded-lg border px-3 py-2 text-sm leading-6 [overflow-wrap:anywhere] sm:max-w-[88%] ${message.kind === 'user' ? 'border-primary/10 bg-primary/10' : 'bg-background'}`}>{message.text}</p>

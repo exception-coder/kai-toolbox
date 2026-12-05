@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Plus, Send, Square } from 'lucide-react'
 import { Link, Navigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ApiError } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { ComposerTextarea } from '../components/ComposerTextarea'
@@ -14,11 +15,13 @@ import { SharedConversationHeader } from '../components/SharedConversationHeader
 import { SharedQueueControl } from '../components/SharedQueueControl'
 import { useComposerFileUpload } from '../hooks/useComposerFileUpload'
 import { useMobileViewport } from '../hooks/useMobileViewport'
+import { useSharedDiscussion } from '../hooks/useSharedDiscussion'
 import { useDraftAttachments, useDraftAttachmentUploads } from '../lib/attachmentDraftPref'
 import { useDraft } from '../lib/draftPref'
 import { useWorkbenchPageTheme, useWorkbenchTheme } from '../lib/workbenchTheme'
 import { useChatRuntime } from '../runtime/ChatRuntimeContext'
-import { getSharedSession, sharedSessionPath } from '../sessionSharingApi'
+import { getSharedSession, postDiscussion, sharedSessionPath } from '../sessionSharingApi'
+import type { ChatItem } from '../types'
 import '../styles/workbench-theme.css'
 import '../styles/mobile-workspace.css'
 import '../styles/mobile-composer.css'
@@ -33,6 +36,7 @@ export function SharedConversation({ sessionId }: { sessionId: string }) {
     queryKey: ['claude-chat-collaboration', user?.userId, sessionId],
     queryFn: () => getSharedSession(sessionId),
     retry: false,
+    refetchInterval: 10_000,
   })
   const recheckAccess = useCallback(() => { void refetch() }, [refetch])
   const current = chat?.sessionId === sessionId ? chat : null
@@ -41,21 +45,77 @@ export function SharedConversation({ sessionId }: { sessionId: string }) {
   const denied = current?.collaborationAccessLost || (session && session.id !== sessionId)
     || (accessError instanceof ApiError && [401, 403, 404].includes(accessError.status))
   const ready = canReply && !denied && current?.state === 'ready' && !current.reviewOnly
-  const [draft, setDraft] = useDraft(sessionId)
+  const discussion = useSharedDiscussion(sessionId, canReply && !denied && session?.discussionEnabled !== undefined)
+  const groupMode = discussion.enabled ?? session?.discussionEnabled ?? false
+  const [mention, setMention] = useState(false)
+  const [quotePicker, setQuotePicker] = useState(false)
+  const [quotes, setQuotes] = useState<Array<{ id: number; label: string }>>([])
+  const [posting, setPosting] = useState(false)
+  const [postNotice, setPostNotice] = useState<{ text: string; failed: boolean }>()
+  const retry = useRef<{ key: string; requestId: string } | null>(null)
+  const submitting = useRef(false)
+  const draftScope = groupMode ? `discussion:${sessionId}` : sessionId
+  const [draft, setDraft] = useDraft(draftScope)
+  useEffect(() => { setMention(false); setQuotes([]); setPostNotice(undefined) }, [groupMode])
   const [attachments, setAttachments] = useDraftAttachments(sessionId)
   const [uploading] = useDraftAttachmentUploads(sessionId)
   const { uploadFiles, error } = useComposerFileUpload({ sessionId, disabled: !ready, limit: 10 })
   const pending = current?.pending
   const shouldEnqueue = ready && (current.running || current.backgroundTasks.length > 0 || !!pending || current.queued.length > 0)
-  const items = useMemo(() => current?.items.filter(item => item.kind !== 'error'
-    && (item.kind !== 'warning' || item.code === 'SEND_NOT_DISPATCHED' && item.sourceMessageId)) ?? [], [current?.items])
-  const suggestion = ready && !current.running && current.backgroundTasks.length === 0 && !pending
+  const items = useMemo(() => {
+    const conversation = current?.items.filter(item => item.kind !== 'error'
+      && (item.kind !== 'warning' || item.code === 'SEND_NOT_DISPATCHED' && item.sourceMessageId)) ?? []
+    if (!discussion.messages.length) return conversation
+    const merged = conversation.slice() as ChatItem[]
+    for (const message of discussion.messages) {
+      const row: ChatItem = { ...message, kind: 'user', id: `discussion-${message.id}`, discussionId: message.id }
+      const next = merged.findIndex(item => item.ts != null && item.ts > message.ts)
+      merged.splice(next < 0 ? merged.length : next, 0, row)
+    }
+    return merged
+  }, [current?.items, discussion.messages])
+  const suggestion = !groupMode && ready && !current.running && current.backgroundTasks.length === 0 && !pending
     && current.currentEngine === (current.followUpPrediction?.engine ?? 'codex') && current.currentProviderKind !== 'thirdParty'
     && !attachments.length && !uploading && current.followUpPrediction?.sessionId === sessionId
     ? current.followUpPrediction.text : null
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  const quoteDiscussion = useCallback((item: (typeof discussion.messages)[number]) => {
+    setQuotes(previous => previous.length >= 5 || previous.some(quote => quote.id === item.id) ? previous : [
+      ...previous, { id: item.id, label: `${item.author.displayName} · ${item.text.slice(0, 60)}` },
+    ])
+    setMention(true)
+    setQuotePicker(false)
+  }, [])
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (groupMode) {
+      if (!canReply || denied || submitting.current || !draft.trim() || (mention && !ready)) return
+      const references = mention ? quotes.map(quote => quote.id) : []
+      const key = JSON.stringify([mention, draft, references])
+      const requestId = retry.current?.key === key ? retry.current.requestId : crypto.randomUUID()
+      retry.current = { key, requestId }
+      submitting.current = true
+      setPosting(true)
+      setPostNotice(undefined)
+      try {
+        await postDiscussion(sessionId, mention, { requestId, text: draft, references })
+        retry.current = null
+        setDraft('')
+        setMention(false)
+        setQuotes([])
+        if (mention) setPostNotice({ text: '已提交给 AI，可在发送记录核对进度。', failed: false })
+        else void discussion.refresh()
+      } catch {
+        setPostNotice({ text: '发送结果未确认。草稿已保留，可重试。', failed: true })
+        void refetch()
+        void discussion.refresh()
+      } finally {
+        submitting.current = false
+        setPosting(false)
+      }
+      return
+    }
     if (!current || !ready || uploading || (!draft.trim() && !attachments.length)) return
     const files = attachments.map(({ name, path, mime, previewUrl }) => ({ name, path, mime, url: previewUrl }))
     if (shouldEnqueue) {
@@ -82,18 +142,44 @@ export function SharedConversation({ sessionId }: { sessionId: string }) {
     <section className="cc-mobile-coding-workspace cc-shared-conversation flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background">
     <SharedConversationHeader title={canReply ? session.title : null} mode={canReply ? '可回复' : '正在核验'}
       session={canReply ? session : null} onAccessLost={recheckAccess} />
-    {canReply && current ? <div className="mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col"><MessageList sessionKey={sessionId} items={items} running={current.running}
-      engineLabel={session?.engine ?? undefined} connState={current.state} copyOnly mobileWorkspace showUserAuthors showExecutionDetails={false}
-      onLoadEarlier={() => void current.loadHistory(false)} onLoadLatest={() => current.loadHistory(true)}
-      loadingEarlier={current.historyLoading} exhausted={current.historyExhausted}
-      loadEarlierError={current.historyError ? '历史读取失败，点此重试' : null} /></div>
+    {canReply && (current || groupMode) ? <div className="mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col">
+      {discussion.cursor && <Button type="button" variant="ghost" className="min-h-11 self-start" disabled={discussion.loading}
+        onClick={() => void discussion.older()}>更早的成员讨论</Button>}
+      {discussion.error && <button type="button" className="min-h-11 px-2 text-left text-sm underline"
+        onClick={() => void discussion.refresh()}>讨论暂不可读，重新检查</button>}
+      <MessageList sessionKey={sessionId} items={items} running={current?.running ?? false}
+      engineLabel={session?.engine ?? undefined} connState={current?.state} copyOnly mobileWorkspace showUserAuthors showExecutionDetails={false}
+      getUserMessageBadge={item => item.discussionId != null ? { label: '成员讨论', tone: 'muted' } : null}
+      onLoadEarlier={current ? () => void current.loadHistory(false) : undefined} onLoadLatest={current ? () => current.loadHistory(true) : undefined}
+      loadingEarlier={current?.historyLoading} exhausted={current?.historyExhausted}
+      loadEarlierError={current?.historyError ? '历史读取失败，点此重试' : null} /></div>
       : <p role="status" className="flex-1 p-4 text-sm text-muted-foreground">正在连接共享会话…</p>}
     {canReply && current?.errorMessage && <p role="alert" className="shrink-0 border-t px-4 py-2 text-sm text-muted-foreground">{current.errorMessage}</p>}
-    {canReply && !ready && <p role="status" className="shrink-0 border-t px-4 py-2 text-sm text-muted-foreground">连接就绪后可以回复。</p>}
-    {ready && current && <div className="cc-focus-composer mx-auto w-full max-w-5xl shrink-0 border-t bg-background px-3 pb-[max(20px,env(safe-area-inset-bottom))]">
-      <SharedQueueControl key={sessionId} chat={current} mobile={mobile} />
+    {canReply && !ready && <p role="status" className="shrink-0 border-t px-4 py-2 text-sm text-muted-foreground">{groupMode ? 'AI 连接就绪后可以 @AI。' : '连接就绪后可以回复。'}</p>}
+    {(ready || canReply && groupMode) && <div className="cc-focus-composer mx-auto w-full max-w-5xl shrink-0 border-t bg-background px-3 pb-[max(20px,env(safe-area-inset-bottom))]">
+      {ready && current && <SharedQueueControl key={sessionId} chat={current} mobile={mobile} />}
       <form onSubmit={submit}>
-      {attachments.length > 0 && <div className="flex min-w-0 flex-wrap gap-1">
+      {groupMode && <>
+        {postNotice && <p role={postNotice.failed ? 'alert' : 'status'} className="px-2 text-sm text-muted-foreground">{postNotice.text}</p>}
+        {mention && <p className="px-2 text-xs text-muted-foreground">发给 AI，仅附上手动引用的成员消息</p>}
+        {mention && <Popover open={quotePicker} onOpenChange={setQuotePicker}>
+          <PopoverTrigger asChild><Button type="button" variant="ghost" className="min-h-11"
+            disabled={posting || quotes.length >= 5}>引用讨论</Button></PopoverTrigger>
+          <PopoverContent align="start" className="max-h-[48dvh] w-72 max-w-[calc(100vw-2rem)] overflow-y-auto p-1" aria-label="选择讨论"
+            onCloseAutoFocus={event => { event.preventDefault(); textarea.current?.focus() }}>
+            {!discussion.messages.length && <p className="p-3 text-sm text-muted-foreground">暂无可引用的讨论</p>}
+            {discussion.messages.slice().reverse().map(item => <Button key={item.id} type="button" variant="ghost"
+              className="min-h-11 w-full justify-start text-left" disabled={quotes.some(quote => quote.id === item.id) || quotes.length >= 5}
+              onClick={() => quoteDiscussion(item)}><span className="truncate">{item.author.displayName} · {item.text}</span></Button>)}
+          </PopoverContent>
+        </Popover>}
+        {mention && quotes.map(quote => <Button key={quote.id} type="button" variant="ghost" className="max-w-full min-h-11"
+          aria-label={`移除引用 ${quote.label}`} disabled={posting}
+          onClick={() => setQuotes(previous => previous.filter(item => item.id !== quote.id))}>
+          <span className="truncate">{quote.label}</span><span aria-hidden="true">×</span>
+        </Button>)}
+      </>}
+      {!groupMode && attachments.length > 0 && <div className="flex min-w-0 flex-wrap gap-1">
         {attachments.map(file => <Button key={file.id} type="button" variant="ghost" size="sm" className="min-w-0 max-w-full"
           aria-label={`移除附件 ${file.name}`} onClick={() => setAttachments(files => files.filter(item => item.id !== file.id))}>
           <span className="truncate">{file.name}</span><span aria-hidden="true">×</span>
@@ -101,15 +187,18 @@ export function SharedConversation({ sessionId }: { sessionId: string }) {
       </div>}
       {error && <p role="alert" className="mb-2 text-sm text-destructive">附件未能添加。请检查文件或网络后重试。</p>}
       <div className="mobile-composer-card cc-inline-composer flex min-w-0 items-end gap-1 rounded-xl border bg-background p-1 focus-within:ring-1 focus-within:ring-ring [&>.cc-composer-text]:flex-1 [&>.cc-composer-text]:self-center">
-        <label className="cc-composer-more relative inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-md focus-within:ring-2">
+        {groupMode ? <Button type="button" variant={mention ? 'secondary' : 'ghost'} className="min-h-11 shrink-0 px-2"
+          disabled={posting} aria-pressed={mention} onClick={() => { setMention(value => !value); textarea.current?.focus() }}>@AI</Button>
+        : <label className="cc-composer-more relative inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-md focus-within:ring-2">
           <Plus aria-hidden="true" className="size-5" />
           <input type="file" multiple aria-label="添加附件" disabled={!!uploading} className="sr-only" onChange={event => {
             void uploadFiles(event.target.files)
             event.target.value = ''
           }} />
-        </label>
+        </label>}
         <ComposerTextarea ref={textarea} aria-label="消息输入" value={draft} onChange={event => setDraft(event.target.value)}
-          compact={mobile} draftScope={sessionId} suggestion={suggestion}
+          readOnly={posting} maxLength={groupMode ? 6000 : undefined}
+          compact={mobile} draftScope={draftScope} suggestion={suggestion}
           onAcceptSuggestion={text => {
             if (draft || !suggestion) return
             setDraft(text)
@@ -122,12 +211,13 @@ export function SharedConversation({ sessionId }: { sessionId: string }) {
             event.preventDefault()
             if (!event.repeat) event.currentTarget.form?.requestSubmit()
           }}
-          onPaste={event => { if (event.clipboardData.files.length) { event.preventDefault(); void uploadFiles(event.clipboardData.files) } }}
-          rows={1} className="block max-h-32 min-h-11 w-full resize-none bg-transparent px-2 py-2.5 text-base leading-6 outline-none" placeholder="输入消息…" />
+          onPaste={event => { if (!groupMode && event.clipboardData.files.length) { event.preventDefault(); void uploadFiles(event.clipboardData.files) } }}
+          rows={1} className="block max-h-32 min-h-11 w-full resize-none bg-transparent px-2 py-2.5 text-base leading-6 outline-none" placeholder={groupMode ? mention ? '输入给 AI 的问题…' : '和成员讨论…' : '输入消息…'} />
         {current?.running && <Button type="button" variant="ghost" size="icon" className="size-11 shrink-0" disabled={current.interrupting}
           aria-label="停止当前回复" onClick={current.interrupt}><Square /></Button>}
-        <Button type="submit" size="icon" className="cc-composer-send size-11 shrink-0" disabled={!!uploading || (!draft.trim() && !attachments.length)}
-            aria-label={shouldEnqueue ? '加入待发送' : '发送'}>
+        <Button type="submit" size="icon" className="cc-composer-send size-11 shrink-0"
+            disabled={groupMode ? posting || !draft.trim() || mention && !ready : !!uploading || (!draft.trim() && !attachments.length)}
+            aria-label={groupMode ? mention ? '发送给 AI' : '发送给成员' : shouldEnqueue ? '加入待发送' : '发送'}>
           <Send />
         </Button>
       </div>

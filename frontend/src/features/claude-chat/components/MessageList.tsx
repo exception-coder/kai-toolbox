@@ -190,7 +190,8 @@ export const MessageList = memo(forwardRef<MessageListHandle, Props>(function Me
   const latestResultId = useMemo(() => {
     if (!dockPresentation || running) return null
     for (let index = items.length - 1; index >= 0; index--) {
-      if (items[index].kind === 'user') break
+      const item = items[index]
+      if (item.kind === 'user' && item.discussionId == null) break
       if (items[index].kind === 'result') return items[index].id
     }
     return null
@@ -200,7 +201,7 @@ export const MessageList = memo(forwardRef<MessageListHandle, Props>(function Me
     const ids: string[] = []
     for (let index = items.length - 1; index >= 0; index--) {
       const item = items[index]
-      if (item.kind === 'result' || item.kind === 'user') break
+      if (item.kind === 'result' || item.kind === 'user' && item.discussionId == null) break
       if (item.kind === 'assistant') ids.push(item.id)
     }
     return ids.join('\0')
@@ -248,7 +249,10 @@ export const MessageList = memo(forwardRef<MessageListHandle, Props>(function Me
     const map = new Map<string, string>()
     let buf: string[] = []
     for (const it of items) {
-      if (it.kind === 'user') { buf = []; continue }
+      if (it.kind === 'user') {
+        if (it.discussionId == null) buf = []
+        continue
+      }
       if (it.kind === 'assistant') { if (it.text.trim()) buf.push(it.text); continue }
       if (it.kind === 'result') { if (buf.length > 0) map.set(it.id, buf.join('\n\n')); buf = []; continue }
       // 'tool' / 'error'：不参与拼接，也不清空缓冲（工具调用打断文本不算新一轮）

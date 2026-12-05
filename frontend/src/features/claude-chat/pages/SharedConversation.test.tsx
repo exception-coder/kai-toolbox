@@ -1,21 +1,54 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
+import { VirtuosoMockContext } from 'react-virtuoso'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ConfirmProvider } from '@/components/ui/confirm-dialog'
 import { saveDrafts } from '../lib/draftPref'
 import { readWorkbenchTheme, setWorkbenchTheme } from '../lib/workbenchTheme'
 import { SharedConversation } from './SharedConversation'
 
-const runtime = vi.hoisted(() => ({ activate: vi.fn(), chat: null as unknown }))
+const runtime = vi.hoisted(() => ({ activate: vi.fn(), chat: null as unknown, discussion: undefined as boolean | undefined,
+  post: vi.fn() }))
 vi.mock('../runtime/ChatRuntimeContext', () => ({ useChatRuntime: () => runtime }))
 vi.mock('../sessionSharingApi', async importOriginal => ({
   ...(await importOriginal<typeof import('../sessionSharingApi')>()),
-  getSharedSession: async (id: string) => ({ id, title: '共享测试会话', projectName: '协作主工程', collaborate: true }),
+  getSharedSession: async (id: string) => ({ id, title: '共享测试会话', projectName: '协作主工程', collaborate: true,
+    discussionEnabled: runtime.discussion }),
   heartbeatSharedSession: async () => [],
+  getDiscussion: async () => ({ enabled: true, owner: false, nextBefore: null,
+    items: [{ id: 42, ts: 1, text: '这条可以引用', author: { userId: 8, displayName: '林工' } }] }),
+  postDiscussion: runtime.post,
 }))
 
-afterEach(() => { cleanup(); runtime.chat = null; saveDrafts({}); localStorage.clear(); vi.unstubAllGlobals() })
+const scrollBy = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollBy')
+afterEach(() => {
+  cleanup()
+  if (scrollBy) Object.defineProperty(HTMLElement.prototype, 'scrollBy', scrollBy)
+  else Reflect.deleteProperty(HTMLElement.prototype, 'scrollBy')
+  runtime.chat = null; runtime.discussion = undefined; runtime.post.mockReset(); saveDrafts({}); localStorage.clear(); vi.unstubAllGlobals()
+})
+
+it('has explicit AI intent and sends only selected discussion references', async () => {
+  Object.defineProperty(HTMLElement.prototype, 'scrollBy', { configurable: true, value: vi.fn() })
+  runtime.discussion = true
+  runtime.post.mockResolvedValue(undefined)
+  const { input, send, enqueue } = await renderComposer(false)
+  fireEvent.change(input, { target: { value: '复制的 @AI 文字' } })
+  fireEvent.click(screen.getByRole('button', { name: '发送给成员' }))
+  await waitFor(() => expect(runtime.post).toHaveBeenNthCalledWith(1, 'shared-keyboard', false,
+    expect.objectContaining({ text: '复制的 @AI 文字', references: [] })))
+  await waitFor(() => expect(input).toHaveValue(''))
+  fireEvent.click(screen.getByRole('button', { name: '@AI' }))
+  fireEvent.click(screen.getByRole('button', { name: '引用讨论' }))
+  fireEvent.click(await screen.findByRole('button', { name: '林工 · 这条可以引用' }))
+  fireEvent.change(input, { target: { value: '请核对这一条' } })
+  fireEvent.click(screen.getByRole('button', { name: '发送给 AI' }))
+  await waitFor(() => expect(runtime.post).toHaveBeenNthCalledWith(2, 'shared-keyboard', true,
+    expect.objectContaining({ text: '请核对这一条', references: [42] })))
+  expect(send).not.toHaveBeenCalled()
+  expect(enqueue).not.toHaveBeenCalled()
+})
 
 it.each([null, 'tokyo-night'] as const)('only overrides global appearance for a saved theme (%s)', async (savedTheme) => {
   if (savedTheme) setWorkbenchTheme(savedTheme)
@@ -194,7 +227,9 @@ async function renderComposer(running: boolean, background = false, prediction?:
     items: [], queued: [], send, enqueue, currentEngine: 'codex', currentProviderKind: 'official',
     followUpPrediction: prediction ? { sessionId: 'shared-keyboard', text: prediction } : null, dismissFollowUpPrediction: dismiss }
   render(<MemoryRouter><QueryClientProvider client={new QueryClient()}>
-    <SharedConversation sessionId="shared-keyboard" />
+    <VirtuosoMockContext.Provider value={{ viewportHeight: 300, itemHeight: 48 }}>
+      <SharedConversation sessionId="shared-keyboard" />
+    </VirtuosoMockContext.Provider>
   </QueryClientProvider></MemoryRouter>)
   expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
   const input = await screen.findByRole('textbox', { name: '消息输入' })
