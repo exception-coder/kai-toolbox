@@ -1,6 +1,8 @@
 package com.exceptioncoder.toolbox.claudechat.service.changes;
 
 import com.exceptioncoder.toolbox.claudechat.api.dto.GitRepoRefView;
+import com.exceptioncoder.toolbox.claudechat.api.TurnChangeController;
+import com.exceptioncoder.toolbox.claudechat.service.ClaudeChatSessionAccessPolicy;
 import com.exceptioncoder.toolbox.claudechat.repository.TurnChangeRepository;
 import com.exceptioncoder.toolbox.claudechat.service.SessionGitRepositoryService;
 import com.exceptioncoder.toolbox.common.git.GitLogService;
@@ -10,9 +12,11 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.web.server.ResponseStatusException;
 import java.nio.file.*;
 import java.util.*;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
 class TurnChangeServiceTest {
@@ -72,6 +76,34 @@ class TurnChangeServiceTest {
         service.finish("s1", "t3", "error");
         assertThat(records.find("s1", "t3").orElseThrow().state()).isEqualTo("PARTIAL");
         assertThat(records.find("s1", "t3").orElseThrow().warnings()).isNotEmpty();
+    }
+    @Test void confirmsOnlyTheCapturedStructuralSnapshotAndKeepsFirstReviewer() throws Exception {
+        service.begin("s1", "structure");
+        Files.writeString(root.resolve("NewService.java"), "class NewService {}");
+        service.finish("s1", "structure", "end_turn");
+        var record = service.list("s1", "", "structure", 0).getFirst();
+        assertThat(record.structureReviewStatus()).isEqualTo("PENDING");
+        assertThat(new ObjectMapper().valueToTree(record).path("structureReviewStatus").asText()).isEqualTo("PENDING");
+        assertThat(record.repositories().getFirst().files().getFirst().assetKind()).isEqualTo("CODE");
+        assertThatThrownBy(() -> service.confirmStructureReview("s1", "structure", record.endedAt() + 1, 10L))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> service.confirmStructureReview("s2", "structure", record.endedAt(), 10L))
+                .isInstanceOf(ResponseStatusException.class);
+        var review = service.confirmStructureReview("s1", "structure", record.endedAt(), 10L);
+        assertThat(service.confirmStructureReview("s1", "structure", record.endedAt(), 20L)).isEqualTo(review);
+        assertThat(service.list("s1", "", "structure", 0).getFirst().structureReview()).isEqualTo(review);
+        assertThat(review.reviewerId()).isEqualTo(10L);
+        records.finish("s1", record);
+        assertThat(records.find("s1", "structure").orElseThrow().structureReviewStatus()).isEqualTo("REVIEWED");
+    }
+    @Test void sharedCollaboratorMayReadButCannotConfirmStructure() {
+        var access = mock(ClaudeChatSessionAccessPolicy.class);
+        when(access.canInteractCurrentUser("s1")).thenReturn(true);
+        var controller = new TurnChangeController(service, access);
+        assertThat(controller.list("s1", "", "", 0)).isEmpty();
+        assertThatThrownBy(() -> controller.confirm("s1", "turn", new TurnChangeController.ReviewSnapshot(10)))
+                .isInstanceOfSatisfying(ResponseStatusException.class, error ->
+                        assertThat(error.getStatusCode().value()).isEqualTo(403));
     }
     @Test void paginatesLiteralSearchAndKeepsPreexistingCommitEvidence() throws Exception {
         Files.writeString(root.resolve("old.txt"), "dirty"); service.begin("s1", "t4");

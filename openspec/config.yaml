@@ -13,6 +13,10 @@ context: |
   not copy the same content across proposal, specs, design and tasks. A local
   bug fix that preserves behavior does not need a new change solely for process.
   Permissions, data safety, writer ownership and necessary acceptance remain.
+  Keep the smallest usable scope confirmed by the user. Preserve existing
+  protections. Extra features and new security capabilities outside the
+  confirmed scope require explicit user confirmation before inclusion or coding.
+  Judge structural changes from actual implementation at delivery.
   Honor each change's recorded schema. New changes default to forge-lite;
   its project-local templates own the outline. Do not restore the built-in
   four-document outline for forge-lite or remove required artifacts from

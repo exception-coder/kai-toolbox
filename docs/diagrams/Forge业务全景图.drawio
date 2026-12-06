@@ -80,7 +80,7 @@
         <mxCell id="delivery-title" value="交付证据与复核" vertex="1" parent="delivery-group" style="fontFamily=Microsoft YaHei,Arial;html=0;text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=27;fontColor=#14213D;fontStyle=1;whiteSpace=wrap;spacing=0;">
           <mxGeometry as="geometry" x="28.0" y="87.0" width="360" height="38" />
         </mxCell>
-        <mxCell id="delivery-body" value="查看代码差异、文档和预览&#10;核对测试与运行证据&#10;反馈后继续处理原需求" vertex="1" parent="delivery-group" style="fontFamily=Microsoft YaHei,Arial;html=0;text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=20;fontColor=#14213D;fontStyle=0;whiteSpace=wrap;spacing=0;">
+        <mxCell id="delivery-body" value="查看实际结构变更和预览&#10;核对测试、运行证据与结构&#10;确认交付或反馈给原会话" vertex="1" parent="delivery-group" style="fontFamily=Microsoft YaHei,Arial;html=0;text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=20;fontColor=#14213D;fontStyle=0;whiteSpace=wrap;spacing=0;">
           <mxGeometry as="geometry" x="28.0" y="135.0" width="360" height="88" />
         </mxCell>
         <mxCell id="project-to-requirement" edge="1" parent="1" source="project" target="requirement" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=block;endFill=1;strokeColor=#94A3B8;strokeWidth=2;exitX=1;exitY=0.5;entryX=0;entryY=0.5;">

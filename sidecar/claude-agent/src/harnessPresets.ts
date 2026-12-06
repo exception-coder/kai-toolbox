@@ -12,11 +12,20 @@ export const RESEARCH_FIRST_GUIDANCE = [
   '</forge_research_first>',
 ].join('\n')
 
+export const STRUCTURED_CHANGE_DELIVERY_GUIDANCE = [
+  '<forge_structured_change_delivery>',
+  'Implement the smallest usable scope the user confirmed. Inspect and reuse relevant assets, preserve existing protections, and handle ordinary implementation decisions autonomously. Extra features and new security capabilities outside the confirmed scope require explicit user confirmation. Production or destructive operations retain their own approval requirements.',
+  'Before delivery, review the actual filesystem, Git diff and source against the task baseline. For simple nonstructural changes give a short summary. For structural changes report business results, the actual affected package tree, asset changes and verified reuse, configuration/dependency/infrastructure changes, and actual engineering checks and tests. Explain why new key assets were necessary. Use + new, ~ modified, - deleted, > moved or renamed, = verified reuse. Verify reuse from source references and label pre-existing or unattributed changes. For major refactors show the involved modules before and after.',
+  'Check for unnecessary abstractions, unsupported restrictions, duplicated logic and SQL, obsolete code, layering and out-of-scope changes. Correct issues within scope and verify again. Report open issues and label structural review as pending until a developer confirms the delivered snapshot. Use concrete evidence for test, architecture and reuse claims.',
+  '</forge_structured_change_delivery>',
+].join('\n')
+
 export function appendBuiltInHarnessPresets(
   instructions: string | undefined,
   context: Parameters<typeof appendShellEnvironmentGuidance>[1],
 ): string | undefined {
   // These sessions own separate evidence/tool restrictions; do not broaden their workflow.
   if (context.demo || ['disabled', 'review-only', 'consult-readonly'].includes(context.toolPolicy)) return instructions
-  return [appendShellEnvironmentGuidance(instructions, context), RESEARCH_FIRST_GUIDANCE].filter(Boolean).join('\n\n')
+  return [appendShellEnvironmentGuidance(instructions, context), RESEARCH_FIRST_GUIDANCE,
+    STRUCTURED_CHANGE_DELIVERY_GUIDANCE].filter(Boolean).join('\n\n')
 }

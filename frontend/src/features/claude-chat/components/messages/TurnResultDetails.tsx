@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { ChatItem } from '../../types'
 import { abbr, cacheHitRate, fmtMs, parseUsage } from '../../lib/metrics'
 import { MessageCopyButton } from '../MessageCopyButton'
@@ -10,6 +10,7 @@ export function TurnResultDetails({ item, turnText, sessionId, showDiagnostics =
   item: Extract<ChatItem, { kind: 'result' }>; turnText?: string; sessionId?: string; showDiagnostics?: boolean
 }) {
   const [changesOpen, setChangesOpen] = useState(false)
+  const changesTrigger = useRef<HTMLButtonElement>(null)
   const usage = parseUsage(item.usage)
   const hit = cacheHitRate(item.usage)
   const failure = resultFailure(item)
@@ -20,7 +21,7 @@ export function TurnResultDetails({ item, turnText, sessionId, showDiagnostics =
     {showDiagnostics && hit != null && <p>缓存命中率 {Math.floor(hit * 100)}%</p>}
     {item.latencyMs != null && <p>耗时 {fmtMs(item.latencyMs)}{item.ttftMs != null ? ` · 首字 ${fmtMs(item.ttftMs)}` : ''}</p>}
     {turnText && <MessageCopyButton text={turnText} label="复制本轮" />}
-    {sessionId && item.turnId && <button type="button" className="min-h-11 px-2 underline" onClick={() => setChangesOpen(true)}>本轮变更</button>}
-    {changesOpen && sessionId && item.turnId && <TurnChangesDialog sessionId={sessionId} turnId={item.turnId} open onOpenChange={setChangesOpen} />}
+    {sessionId && item.turnId && <button ref={changesTrigger} type="button" className="min-h-11 px-2 underline" onClick={() => setChangesOpen(true)}>本轮变更</button>}
+    {changesOpen && sessionId && item.turnId && <TurnChangesDialog sessionId={sessionId} turnId={item.turnId} open onOpenChange={setChangesOpen} returnFocus={changesTrigger} />}
   </div>
 }

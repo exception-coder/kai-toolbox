@@ -29,6 +29,26 @@ describe('轮次变更记录', () => {
     fireEvent.click(screen.getByRole('button', { name: '重试' }))
     expect(await screen.findByText(/旧轮次不会/)).toBeInTheDocument()
   })
+  it('用实际路径生成结构树并确认原快照，审核后重新读取保存结果', async () => {
+    const pending: TurnChangeRecord = { ...record, structureReviewStatus: 'PENDING', repositories: [{ ...record.repositories[0], files: [
+      { path: 'src/main/java/visit/Visit.java', originalPath: 'src/main/java/old/Visit.java', status: 'R', source: 'COMMIT', assetKind: 'CODE' },
+      { path: 'pom.xml', originalPath: null, status: 'M', source: 'WORKSPACE', assetKind: 'DEPENDENCY' },
+    ] }] }
+    const reviewed: TurnChangeRecord = { ...pending, structureReviewStatus: 'REVIEWED', structureReview: { reviewedAt: 3000 } }
+    const fetcher = vi.fn().mockResolvedValueOnce({ ok: true, json: async () => [pending] })
+      .mockResolvedValueOnce({ ok: true, json: async () => reviewed.structureReview })
+      .mockResolvedValue({ ok: true, json: async () => [reviewed] })
+    vi.stubGlobal('fetch', fetcher)
+    mount('s1', 'turn-1')
+    expect(await screen.findByText('待结构审核')).toBeInTheDocument()
+    expect(screen.getByText('src/main/java/visit')).toBeInTheDocument()
+    expect(screen.getByText(/原路径 src\/main\/java\/old\/Visit.java/)).toBeInTheDocument()
+    expect(screen.getByText('依赖清单 1')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '确认本轮结构' }))
+    await screen.findByText(/结构已确认/)
+    expect(fetcher.mock.calls[1][0]).toContain('/sessions/s1/changes/turn-1/structure-review')
+    expect(fetcher.mock.calls[1][1]).toMatchObject({ method: 'POST', body: '{"endedAt":2000}' })
+  })
   it('搜索限定会话并分页，不使用全局 Git 当前状态', async () => {
     const fetcher = vi.fn().mockResolvedValue({ ok: true, json: async () => Array.from({ length: 21 }, (_, i) => ({ ...record, turnId: `turn-${i}` })) }); vi.stubGlobal('fetch', fetcher)
     mount('s2')

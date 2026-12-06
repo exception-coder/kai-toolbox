@@ -2004,7 +2004,7 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
                 agentRunning={chat.running}
                 onSupplementSpec={changeId => {
                   const target = changeId ? `补齐 OpenSpec change ${changeId}` : '根据本会话最近的目标与规划创建对应的 OpenSpec change'
-                  const prompt = `用户已确认${target}。先读取项目 openspec/config.yaml，核对已有规格、最近会话目标和未完成任务，只补缺失内容并复用现有文档。proposal 简述目标、范围和影响；delta specs 只写本次变化与必要验收场景；design 仅说明实际需要的实现决定、风险和验证，不补无关章节或重复概设详设；tasks 按可用功能组织，集中做最小充分验收，不按文件、接口或每个场景拆测试任务。保留权限、数据安全、必要主流程验证及人工事项，不为精简删除要求；运行规格严格校验。不要在这一轮执行代码任务或自行启动监督。仅在没有安全可逆方案的业务歧义时等待用户，否则记录暂定选择。规格补齐后结束本轮，Forge 会重新预检并按已确认的绑定继续。`
+                  const prompt = `用户已确认${target}。先读取项目 openspec/config.yaml，核对已有规格、最近会话目标和未完成任务，只补用户已确认范围内的最小可用内容，复用现有文档。proposal 简述目标、范围和影响；delta specs 只写本次变化与必要验收场景；design 仅说明实际需要的实现决定、风险和验证；tasks 按可用功能组织，集中做最小充分验收，不按文件、接口或每个场景拆测试任务。保留现有权限、数据安全、必要主流程验证及人工事项。范围外扩展和新增安全能力须取得用户明确确认才可纳入规格或任务；可逆的暂定选择仅限已有范围内的实现细节。交付时按实际代码核对结构，无需为普通编码增加前置确认。运行规格严格校验。不要在这一轮执行代码任务或自行启动监督。已确认范围的规格补齐后结束本轮，Forge 会重新预检并按已确认的绑定继续。`
                   if (chat.running) chat.enqueue(prompt, undefined, '补齐自动推进规格')
                   else chat.send(prompt, undefined, '补齐自动推进规格')
                 }}

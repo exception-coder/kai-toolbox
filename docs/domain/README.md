@@ -37,6 +37,7 @@ Forge 把项目、需求、AI 会话和交付证据放在同一个工作台，�
 - **需求与 PRD 通过关联字段连接。**已关联的 PRD 不重复显示；多个真实需求关联同一 PRD 时保留各需求；未关联项仍可管理。展示整合不改变业务记录。[文档依据](../../frontend/src/features/reqpool/README.md)、[实现依据](../../frontend/src/features/reqpool/lib/unifiedDeliveryModel.ts)
 - **咨询先定位授权项目，再读取证据。**当前源码从 `docs/INDEX.md`、`docs/domain/`、`openspec/specs/` 读取原文；无资料时保留缺口，不恢复公共知识仓。历史文档不当作当前 DDL，实时业务值仍需实际资源查询。[知识入口](../../sidecar/claude-agent/src/knowledgeQuery.ts)、[文件读取实现](../../sidecar/claude-agent/src/projectKnowledge.ts)
 - **过程状态不能代替结果。**需求登记、会话完成、代码提交与运行验收分别核对；Agent 的通用评测入口不自动证明某个候选版本可以发布。[交付中心](../../frontend/src/features/reqpool/README.md)、[评测边界](../../frontend/src/features/agent-management/README.md)
+- **结构变更在原会话中核对。**开发者可在「本轮变更」查看实际 Git 结构树、文件来源和统计，核对待审核快照并保存确认。目标版本的交互验收见[轮次交付记录](../../openspec/changes/record-session-turn-changes/tasks.md)。
 - **方案评审保留独立意见，汇总后由人确认。**各引擎按 Forge 内置协议分析同一版材料，可对照评价与原始证据。选择汇总引擎可提取差异和独有发现。保存的决策可引用到原会话草稿。原生适配、运行限制和待验收状态见[多引擎评审任务](../../openspec/changes/multi-engine-plan-review/tasks.md)。
 
 ## 待确认与验证边界

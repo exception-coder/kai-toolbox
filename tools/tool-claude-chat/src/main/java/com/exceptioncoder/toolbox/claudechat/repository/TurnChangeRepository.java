@@ -20,8 +20,19 @@ public class TurnChangeRepository {
     }
     /** 更新同一平台轮次的终态。 */
     public void finish(String sessionId, TurnChangeRecord record) {
-        jdbc.update("UPDATE claude_chat_turn_change SET payload=? WHERE session_id=? AND turn_id=?",
+        jdbc.update("""
+                UPDATE claude_chat_turn_change SET payload=?
+                WHERE session_id=? AND turn_id=? AND json_extract(payload,'$.endedAt') IS NULL
+                """,
                 encode(record), sessionId, record.turnId());
+    }
+    /** 首次确认胜出。并发确认只读取已保存回执。 */
+    public void confirmStructureReview(String sessionId, TurnChangeRecord record) {
+        jdbc.update("""
+                UPDATE claude_chat_turn_change SET payload=?
+                WHERE session_id=? AND turn_id=? AND json_extract(payload,'$.endedAt')=?
+                      AND json_extract(payload,'$.structureReview') IS NULL
+                """, encode(record), sessionId, record.turnId(), record.endedAt());
     }
     /** 获取精确轮次，供终态采集使用。 */
     public Optional<TurnChangeRecord> find(String sessionId, String turnId) {

@@ -513,6 +513,7 @@ function MsgHeader({ label, ts, align, authorId }: { label?: string; ts?: number
 /** 本轮状态条：成功弱化为 ✓，token（紫，可点开明细）+ 耗时（蓝）+ 时间 + 复制本轮完整回复。 */
 function TurnStatus({ item, turnText, sessionId, compactMobile, showExecutionDetails }: { item: Extract<ChatItem, { kind: 'result' }>; turnText?: string; sessionId?: string; compactMobile?: boolean; showExecutionDetails: boolean }) {
   const [changesOpen, setChangesOpen] = useState(false)
+  const changesTrigger = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   const ok = ['success', 'end_turn', 'completed', 'stop'].includes(item.stopReason.trim().toLowerCase())
   const u = parseUsage(item.usage)
@@ -526,12 +527,11 @@ function TurnStatus({ item, turnText, sessionId, compactMobile, showExecutionDet
       </summary>
       <div className="border-t py-3"><TurnResultDetails item={item} turnText={turnText} sessionId={sessionId} showDiagnostics={showExecutionDetails} /></div>
     </details>
-    {changesOpen && sessionId && item.turnId && <TurnChangesDialog sessionId={sessionId} turnId={item.turnId} open onOpenChange={setChangesOpen} />}
   </div>
   return (
     <div className="cc-turn-status my-1 flex flex-col items-center gap-1" data-turn-success={ok}>
-      {sessionId && item.turnId && <><button className="min-h-9 px-2 text-xs text-[var(--color-muted-foreground)] underline underline-offset-4" onClick={() => setChangesOpen(true)}>本轮变更</button>
-        {changesOpen && <TurnChangesDialog sessionId={sessionId} turnId={item.turnId} open onOpenChange={setChangesOpen} />}</>}
+      {sessionId && item.turnId && <><button ref={changesTrigger} className="min-h-9 px-2 text-xs text-[var(--color-muted-foreground)] underline underline-offset-4" onClick={() => setChangesOpen(true)}>本轮变更</button>
+        {changesOpen && <TurnChangesDialog sessionId={sessionId} turnId={item.turnId} open onOpenChange={setChangesOpen} returnFocus={changesTrigger} />}</>}
       <div className="flex flex-wrap items-center justify-center gap-1.5">
         <Chip tone={ok ? 'emerald' : 'rose'} icon={ok ? <Check className="size-3" /> : <AlertTriangle className="size-3" />} title={`本轮结束：${item.stopReason}`}>
           {ok ? <span className="cc-focus-only">本轮</span> : turnResultLabel(item)}

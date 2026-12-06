@@ -5,6 +5,8 @@ import com.exceptioncoder.toolbox.claudechat.service.SessionGitRepositoryService
 import com.exceptioncoder.toolbox.common.git.GitLogService;
 import com.exceptioncoder.toolbox.common.git.GitStatusEntry;
 import org.springframework.stereotype.Service;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import lombok.extern.slf4j.Slf4j;
 import java.nio.file.*;
 import java.security.MessageDigest;
@@ -97,7 +99,26 @@ public class TurnChangeService {
         return records.list(sessionId, query, turnId, offset).stream().map(record -> new TurnChangeRecord(record.turnId(),
                 record.startedAt(), record.endedAt(), record.stopReason(), record.state(), record.repositories().stream()
                 .map(repo -> new RepositoryChange(repo.selection(), repo.label(), repo.root(), repo.beforeHead(), repo.afterHead(),
-                        Map.of(), repo.files())).toList(), record.warnings())).toList();
+                        Map.of(), repo.files())).toList(), record.warnings(), record.structureReview())).toList();
+    }
+
+    /** 只确认调用方实际看到的已收口快照。 */
+    public StructureReview confirmStructureReview(String sessionId, String turnId, long endedAt, Long reviewerId) {
+        repositories.list(sessionId);
+        var record = records.find(sessionId, turnId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "未找到轮次证据"));
+        if (!Objects.equals(record.endedAt(), endedAt)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "轮次证据已变化，请刷新后核对");
+        }
+        if (record.structureReview() != null) return record.structureReview();
+        if (!"PENDING".equals(record.structureReviewStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "当前证据无需审核或尚不完整");
+        }
+        records.confirmStructureReview(sessionId, new TurnChangeRecord(record.turnId(), record.startedAt(), record.endedAt(),
+                record.stopReason(), record.state(), record.repositories(), record.warnings(),
+                new StructureReview(reviewerId, System.currentTimeMillis())));
+        return records.find(sessionId, turnId).map(TurnChangeRecord::structureReview)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "审核未保存，请刷新后重试"));
     }
     private Map<String, FileStamp> stamps(Path root, List<GitStatusEntry> entries, List<String> warnings) {
         Map<String, FileStamp> result = new LinkedHashMap<>();

@@ -4,7 +4,7 @@ import { appendBuiltInHarnessPresets, RESEARCH_FIRST_GUIDANCE } from './harnessP
 
 const context = { cwd: '/project', engine: 'codex', toolPolicy: 'default', demo: false }
 
-test('normal sessions receive both default presets without replacing existing instructions', () => {
+test('normal sessions receive default guidance without replacing existing instructions', () => {
   const previous = process.env.FORGE_SHELL_GUIDANCE_EXPERIMENT
   delete process.env.FORGE_SHELL_GUIDANCE_EXPERIMENT
   try {
@@ -12,6 +12,7 @@ test('normal sessions receive both default presets without replacing existing in
     assert.ok(result.startsWith('existing policy\n\n'))
     assert.ok(result.includes('preset="environment-default"'))
     assert.ok(result.includes('preset="research-first"'))
+    assert.ok(result.includes('<forge_structured_change_delivery>'))
     assert.ok(result.includes('Execution shell type/version: not reported'))
     process.env.FORGE_SHELL_GUIDANCE_EXPERIMENT = '0'
     const optedOut = appendBuiltInHarnessPresets(undefined, context)!
