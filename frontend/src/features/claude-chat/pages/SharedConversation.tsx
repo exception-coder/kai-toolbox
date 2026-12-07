@@ -163,12 +163,21 @@ export function SharedConversation({ sessionId }: { sessionId: string }) {
       loadEarlierError={current?.historyError ? '历史读取失败，点此重试' : null} /></div>
       : <p role="status" className="flex-1 p-4 text-sm text-muted-foreground">正在连接共享会话…</p>}
     {canReply && current?.errorMessage && <p role="alert" className="shrink-0 border-t px-4 py-2 text-sm text-muted-foreground">{current.errorMessage}</p>}
-    {canReply && !ready && <p role="status" className="shrink-0 border-t px-4 py-2 text-sm text-muted-foreground">{groupMode ? 'AI 连接就绪后可以 @AI。' : '连接就绪后可以回复。'}</p>}
+    {canReply && !ready && <p role="status" className="shrink-0 border-t px-4 py-2 text-sm text-muted-foreground">{groupMode ? 'AI 连接就绪后可以请 AI 回复。' : '连接就绪后可以回复。'}</p>}
     {(ready || canReply && groupMode) && <div className="cc-focus-composer mx-auto w-full max-w-5xl shrink-0 border-t bg-background px-3 pb-[max(20px,env(safe-area-inset-bottom))]">
       {ready && current && <SharedQueueControl key={sessionId} chat={current} mobile={mobile} />}
       <form onSubmit={submit}>
       {groupMode && <>
         {postNotice && <p role={postNotice.failed ? 'alert' : 'status'} className="px-2 text-sm text-muted-foreground">{postNotice.text}</p>}
+        <div className="flex flex-wrap items-center justify-between gap-x-2 px-2">
+          <span role="status" className={mention ? 'text-sm font-medium text-foreground' : 'text-sm text-muted-foreground'}>
+            {mention ? '本条发送给 AI' : '本条发送给成员'}
+          </span>
+          <Button type="button" variant={mention ? 'secondary' : 'ghost'} className="min-h-11 px-2" disabled={posting}
+            onClick={() => { setMention(value => !value); textarea.current?.focus() }}>
+            {mention ? '改发给成员' : '请 AI 回复'}
+          </Button>
+        </div>
         {mention && <p className="px-2 text-xs text-muted-foreground">AI 只接收本条消息、所选图片及手动引用</p>}
         {mention && <Popover open={quotePicker} onOpenChange={setQuotePicker}>
           <PopoverTrigger asChild><Button type="button" variant="ghost" className="min-h-11"
@@ -204,8 +213,6 @@ export function SharedConversation({ sessionId }: { sessionId: string }) {
             event.target.value = ''
           }} />
         </label>}
-        {groupMode && <Button type="button" variant={mention ? 'secondary' : 'ghost'} className="min-h-11 shrink-0 px-2"
-          disabled={posting} aria-pressed={mention} onClick={() => { setMention(value => !value); textarea.current?.focus() }}>@AI</Button>}
         <ComposerTextarea ref={textarea} aria-label="消息输入" value={draft} onChange={event => setDraft(event.target.value)}
           readOnly={posting} maxLength={groupMode ? 6000 : undefined}
           compact={mobile} draftScope={draftScope} suggestion={suggestion}
