@@ -9,10 +9,11 @@ import { SharedConversationHeader } from '../components/SharedConversationHeader
 import { SharedMemberAvatar } from '../components/SharedMemberAvatar'
 import { useWorkbenchPageTheme, useWorkbenchTheme } from '../lib/workbenchTheme'
 import { useSharedDiscussion } from '../hooks/useSharedDiscussion'
-import { collaborationPath, getSharedMessages, getSharedSession, type SharedMessage, type SharedSession } from '../sessionSharingApi'
+import { attachmentRequestUrl } from '../lib/attachmentAccess'
+import { collaborationPath, discussionImages, getSharedMessages, getSharedSession, type SharedMessage, type SharedSession } from '../sessionSharingApi'
 import { engineName } from '../components/chatStatus'
 
-/** 纯文字只读投影，不挂载 ChatPage / WebSocket / Markdown 可执行操作。 */
+/** 只读投影，讨论图片按会话授权读取。 */
 export function SharedSessionPage() {
   useWorkbenchPageTheme(useWorkbenchTheme())
   const { sessionId = '' } = useParams()
@@ -28,8 +29,10 @@ function SharedSessionContent({ sessionId }: { sessionId: string }) {
   const [denied, setDenied] = useState(false)
   const [warning, setWarning] = useState('')
   const discussion = useSharedDiscussion(sessionId, session?.discussionEnabled !== undefined && !denied)
-  const visible = discussion.messages.length ? [...messages, ...discussion.messages.map(message => ({
+  const visible: (SharedMessage & { discussion?: boolean; attachments?: ReturnType<typeof discussionImages> })[] =
+    discussion.messages.length ? [...messages, ...discussion.messages.map(message => ({
     ...message, id: `discussion-${message.id}`, kind: 'user', discussion: true, engine: undefined,
+    attachments: discussionImages(sessionId, message),
   }))].sort((left, right) => (left.ts ?? 0) - (right.ts ?? 0)) : messages
   const generation = useRef(0)
   const load = useCallback(async (older?: string) => {
@@ -77,10 +80,14 @@ function SharedSessionContent({ sessionId }: { sessionId: string }) {
         <div className="mb-1 flex max-w-full items-center gap-1.5 text-xs text-muted-foreground">
           {message.kind === 'user' && message.author && <SharedMemberAvatar userId={message.author.userId} />}
           <span className="min-w-0 truncate">{message.kind === 'user' ? message.author?.displayName ?? '用户' : message.engine ? engineName(message.engine) : '助手'}</span>
-          {'discussion' in message && <span className="shrink-0">成员讨论</span>}
+          {message.discussion && <span className="shrink-0">成员讨论</span>}
           {message.ts && <time className="shrink-0">{new Date(message.ts).toLocaleString()}</time>}
         </div>
-        <p className={`max-w-full whitespace-pre-wrap rounded-lg border px-3 py-2 text-sm leading-6 [overflow-wrap:anywhere] sm:max-w-[88%] ${message.kind === 'user' ? 'border-primary/10 bg-primary/10' : 'bg-background'}`}>{message.text}</p>
+        {!!message.attachments?.length && <div className="flex max-w-full flex-wrap justify-end gap-2">
+          {message.attachments.map(image => <img key={image.url} src={attachmentRequestUrl(image.url)}
+            loading="lazy" alt={image.name} className="max-h-64 max-w-full rounded-lg object-contain" />)}
+        </div>}
+        {message.text && <p className={`max-w-full whitespace-pre-wrap rounded-lg border px-3 py-2 text-sm leading-6 [overflow-wrap:anywhere] sm:max-w-[88%] ${message.kind === 'user' ? 'border-primary/10 bg-primary/10' : 'bg-background'}`}>{message.text}</p>}
         {message.text && <MessageCopyButton text={message.text} label="复制消息" />}
       </li>)}</ol>
       </div>

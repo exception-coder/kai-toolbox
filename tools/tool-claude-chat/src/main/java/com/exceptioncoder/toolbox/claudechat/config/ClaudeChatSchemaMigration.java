@@ -61,6 +61,16 @@ public class ClaudeChatSchemaMigration {
     }
 
     @EventListener(ApplicationReadyEvent.class)
+    @Order(Ordered.HIGHEST_PRECEDENCE)
+    public void addDiscussionAttachmentColumn() {
+        boolean present = jdbc.queryForList("PRAGMA table_info(claude_chat_discussion_message)").stream()
+                .anyMatch(column -> "attachment_ids".equals(column.get("name")));
+        if (!present) {
+            jdbc.execute("ALTER TABLE claude_chat_discussion_message ADD COLUMN attachment_ids TEXT NOT NULL DEFAULT '[]'");
+        }
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
     public void addEngineColumn() {
         try {
             jdbc.execute("ALTER TABLE claude_chat_session ADD COLUMN engine TEXT DEFAULT 'claude'");

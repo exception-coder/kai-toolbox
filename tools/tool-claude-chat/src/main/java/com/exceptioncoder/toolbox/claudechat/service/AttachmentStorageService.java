@@ -40,7 +40,7 @@ public class AttachmentStorageService {
             "exe", "bat", "cmd", "com", "scr", "msi", "sh", "ps1", "jar", "dll");
     private static final Set<String> IMAGE_MIME_TYPES = Set.of(
             "image/png", "image/jpeg", "image/gif", "image/webp");
-    private static final long MAX_TOTAL_IMAGE_INPUT_BYTES = 25L * 1024 * 1024;
+    static final long MAX_TOTAL_IMAGE_INPUT_BYTES = 25L * 1024 * 1024;
 
     private final ClaudeChatProperties props;
     private final ClaudeChatSessionRepository repo;
@@ -83,12 +83,12 @@ public class AttachmentStorageService {
 
         Path dir = Path.of(cwd, ATTACH_DIR, sessionId);
         Files.createDirectories(dir);
-        Path target = dir.resolve(System.currentTimeMillis() + "-" + name);
+        String attachmentId = "att_" + UUID.randomUUID();
+        Path target = dir.resolve(attachmentId + "-" + name);
         file.transferTo(target.toFile());
 
         String mime = file.getContentType() != null ? file.getContentType()
                 : Files.probeContentType(target);
-        String attachmentId = "att_" + UUID.randomUUID();
         long createdAt = System.currentTimeMillis();
         if (attachmentRepository == null) {
             throw new IllegalStateException("附件元数据仓储未初始化");
@@ -104,8 +104,12 @@ public class AttachmentStorageService {
     public boolean isSessionAttachment(String sessionId, Path file) throws IOException {
         var session = repo.findById(sessionId).orElse(null);
         if (session == null || session.getCwd() == null || !Files.isRegularFile(file)) return false;
-        Path root = Path.of(session.getCwd(), ATTACH_DIR, sessionId).toAbsolutePath().normalize();
-        Path realRoot = Path.of(session.getCwd()).toRealPath().resolve(ATTACH_DIR).resolve(sessionId);
+        return isSessionAttachmentPath(Path.of(session.getCwd()), sessionId, file);
+    }
+
+    private boolean isSessionAttachmentPath(Path cwd, String sessionId, Path file) throws IOException {
+        Path root = cwd.resolve(ATTACH_DIR).resolve(sessionId).toAbsolutePath().normalize();
+        Path realRoot = cwd.toRealPath().resolve(ATTACH_DIR).resolve(sessionId);
         return root.equals(file.getParent()) && file.toRealPath().getParent().equals(realRoot);
     }
 
@@ -172,8 +176,13 @@ public class AttachmentStorageService {
     private ArchivedAttachment resolveArchived(ClaudeChatAttachment attachment, String cwd) {
         Path root = Path.of(cwd, ATTACH_DIR, attachment.sessionId()).toAbsolutePath().normalize();
         Path file = root.resolve(attachment.storagePath()).toAbsolutePath().normalize();
-        if (!file.startsWith(root) || !Files.isRegularFile(file) || !Files.isReadable(file)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "ATTACHMENT_FILE_MISSING");
+        try {
+            if (!root.equals(file.getParent()) || !Files.isRegularFile(file) || !Files.isReadable(file)
+                    || !isSessionAttachmentPath(Path.of(cwd), attachment.sessionId(), file)) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "ATTACHMENT_FILE_MISSING");
+            }
+        } catch (IOException error) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "ATTACHMENT_FILE_MISSING", error);
         }
         String mime = imageMime(file, attachment.mime());
         if (mime == null) {

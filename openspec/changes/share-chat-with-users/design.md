@@ -63,4 +63,6 @@
 
 普通成员消息存于 Forge，短轮询增量显示近期记录，更早讨论独立分页。只读及可回复成员分别沿用具名查看与协作权限。显式提及由独立后端入口接单，按本会话确定的消息标识装配最多五条手动引用，和新提问一起作为普通用户内容进入原引擎与队列。会话原有 AI 上下文按引擎续接。普通讨论不进入 AI 历史、任务队列或续问。兼容旧客户端时在服务端拒绝成员讨论模式下的普通协作执行入口，普通开发工作台继续使用既有入口。
 
-成员讨论和提及首版使用文字。成员请求以会话、账号及请求 ID 去重；AI 提及沿用持久接单记录。设计参考 [Microsoft Teams 按提及触发](https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/conversations/channel-and-group-conversations)，适用于保持普通讨论与 AI 投递的边界。Forge 复用具名授权和自己的执行队列。
+成员请求以会话、账号及请求 ID 去重；AI 提及沿用持久接单记录。设计参考 [Microsoft Teams 按提及触发](https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/conversations/channel-and-group-conversations)，适用于保持普通讨论与 AI 投递的边界。Forge 复用具名授权和自己的执行队列。
+
+成员讨论在原输入区增加图片选择与粘贴，支持纯图片和图文。图片沿用现有会话附件存储，讨论记录在同一条写入保存图片 ID，老记录默认无图。图片读取同时校验具名会话访问和讨论消息归属，只读成员可查看已发布图片。显式 @AI 仅提交本条图片和手动引用的讨论内容。普通讨论附件草稿与常规 AI 输入隔离，发送失败保留草稿和请求 ID。适用 OBJ-01、CTX-01、FEED-01、AI-01、IDEM-01，沿用原共享页、键盘文件选择及移动系统相册，无新增导航。

@@ -118,12 +118,12 @@ flowchart LR
   Submission -->|"派发轮次"| Engine["原生引擎执行及历史"]
   Engine -->|"确定的原生消息标识"| Submission
   Submission -->|"实时消息与可验证署名"| UI
-  UI -->|"成员讨论"| Discussion["Forge 成员讨论存储"]
+  UI -->|"成员讨论及已选图片"| Discussion["Forge 成员讨论存储与会话附件引用"]
   UI -->|"显式 @AI"| Submission
   Discussion -->|"按标识读取手动引用"| Submission
 ```
 
-成员讨论按共享会话持久化。服务端验证显式 `@AI` 投递及引用归属，把新问题和选中的讨论转入已有接单与队列。成员普通发言留在共享投影。
+成员讨论按共享会话持久化。图片复用会话附件，消息保存附件 ID，图片读取同时核对具名会话权限和消息归属。服务端验证显式 `@AI` 投递及引用归属，把本条问题、所选图片和手动引用转入已有接单与队列。成员普通图文留在共享投影。
 
 [可编辑运行架构 draw.io](diagrams/ForgeVibeCoding运行架构.drawio) · [运行分层预览](diagrams/ForgeVibeCoding运行架构-运行分层.png) · [附加能力预览](diagrams/ForgeVibeCoding运行架构-附加能力.png)。这是 2026-11-03 的源码视图，补充上图的运行分层，不代表所有功能均已加载到在线进程。预览由 draw.io Desktop 从同一源图导出；图元、文字和连接器保留原生 XML。
 

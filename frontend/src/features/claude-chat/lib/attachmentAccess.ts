@@ -11,5 +11,6 @@ export function storedMessageAttachment(name: string, path: string, mime?: strin
 
 /** Attach credentials only when requesting a same-origin session attachment. */
 export function attachmentRequestUrl(url: string): string {
-  return url.startsWith('/api/claude-chat/attachments/file?') ? withAuthToken(url) : url
+  const discussionImage = /^\/api\/claude-chat\/shared-sessions\/[^/]+\/discussion\/\d+\/images\/att_[a-zA-Z0-9-]+$/.test(url)
+  return url.startsWith('/api/claude-chat/attachments/file?') || discussionImage ? withAuthToken(url) : url
 }

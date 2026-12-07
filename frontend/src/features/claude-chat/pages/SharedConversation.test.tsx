@@ -5,18 +5,23 @@ import { VirtuosoMockContext } from 'react-virtuoso'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ConfirmProvider } from '@/components/ui/confirm-dialog'
 import { saveDrafts } from '../lib/draftPref'
+import { setAttachmentsFor } from '../lib/attachmentDraftPref'
 import { readWorkbenchTheme, setWorkbenchTheme } from '../lib/workbenchTheme'
 import { SharedConversation } from './SharedConversation'
 
 const runtime = vi.hoisted(() => ({ activate: vi.fn(), chat: null as unknown, discussion: undefined as boolean | undefined,
-  post: vi.fn() }))
+  post: vi.fn(), upload: vi.fn() }))
+vi.mock('../api', async importOriginal => ({
+  ...(await importOriginal<typeof import('../api')>()),
+  uploadAttachment: runtime.upload,
+}))
 vi.mock('../runtime/ChatRuntimeContext', () => ({ useChatRuntime: () => runtime }))
 vi.mock('../sessionSharingApi', async importOriginal => ({
   ...(await importOriginal<typeof import('../sessionSharingApi')>()),
   getSharedSession: async (id: string) => ({ id, title: '共享测试会话', projectName: '协作主工程', collaborate: true,
     discussionEnabled: runtime.discussion }),
   heartbeatSharedSession: async () => [],
-  getDiscussion: async () => ({ enabled: true, owner: false, nextBefore: null,
+  getDiscussion: async () => ({ enabled: true, owner: false, nextBefore: null, imagesSupported: true,
     items: [{ id: 42, ts: 1, text: '这条可以引用', author: { userId: 8, displayName: '林工' } }] }),
   postDiscussion: runtime.post,
 }))
@@ -26,7 +31,9 @@ afterEach(() => {
   cleanup()
   if (scrollBy) Object.defineProperty(HTMLElement.prototype, 'scrollBy', scrollBy)
   else Reflect.deleteProperty(HTMLElement.prototype, 'scrollBy')
-  runtime.chat = null; runtime.discussion = undefined; runtime.post.mockReset(); saveDrafts({}); localStorage.clear(); vi.unstubAllGlobals()
+  runtime.chat = null; runtime.discussion = undefined; runtime.post.mockReset(); runtime.upload.mockReset()
+  setAttachmentsFor('discussion:shared-keyboard:', [])
+  saveDrafts({}); localStorage.clear(); vi.unstubAllGlobals()
 })
 
 it('has explicit AI intent and sends only selected discussion references', async () => {
@@ -48,6 +55,27 @@ it('has explicit AI intent and sends only selected discussion references', async
     expect.objectContaining({ text: '请核对这一条', references: [42] })))
   expect(send).not.toHaveBeenCalled()
   expect(enqueue).not.toHaveBeenCalled()
+})
+
+it('sends a picture-only discussion while the engine is disconnected and keeps the image on retry', async () => {
+  Object.defineProperty(HTMLElement.prototype, 'scrollBy', { configurable: true, value: vi.fn() })
+  runtime.discussion = true
+  runtime.upload.mockResolvedValue({ id: 'att_example', name: '截图.png', mime: 'image/png', path: 'server-only', size: 15 })
+  runtime.post.mockRejectedValueOnce(new Error('断开')).mockResolvedValueOnce(undefined)
+  render(<MemoryRouter><QueryClientProvider client={new QueryClient()}><SharedConversation sessionId="shared-keyboard" />
+  </QueryClientProvider></MemoryRouter>)
+  const upload = await screen.findByLabelText('添加图片')
+  fireEvent.change(upload, { target: { files: [new File(['picture'], '截图.png')] } })
+  expect(await screen.findByRole('button', { name: '移除附件 截图.png' })).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: '发送给成员' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('草稿已保留')
+  fireEvent.click(screen.getByRole('button', { name: '发送给成员' }))
+  await waitFor(() => expect(runtime.post).toHaveBeenCalledTimes(2))
+  expect(runtime.post).toHaveBeenCalledWith('shared-keyboard', false, {
+    requestId: expect.any(String), text: '', references: [], attachmentIds: ['att_example'],
+  })
+  expect(runtime.post.mock.calls[1]).toEqual(runtime.post.mock.calls[0])
+  await waitFor(() => expect(screen.queryByRole('button', { name: '移除附件 截图.png' })).not.toBeInTheDocument())
 })
 
 it.each([null, 'tokyo-night'] as const)('only overrides global appearance for a saved theme (%s)', async (savedTheme) => {

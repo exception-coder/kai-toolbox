@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS claude_chat_discussion_message (
     user_id INTEGER NOT NULL,
     display_name TEXT NOT NULL,
     text TEXT NOT NULL,
+    attachment_ids TEXT NOT NULL DEFAULT '[]',
     created_at INTEGER NOT NULL,
     UNIQUE(session_id, user_id, request_id)
 );

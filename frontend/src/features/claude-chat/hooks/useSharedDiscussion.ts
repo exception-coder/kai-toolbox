@@ -31,5 +31,5 @@ export function useSharedDiscussion(sessionId: string, enabled: boolean) {
     ? Array.from(new Map([...(earlier?.items ?? []), ...latest.data.items].map(message => [message.id, message])).values())
     : [], [enabled, latest.data, latest.error, earlier])
   return { messages, cursor, older, loading, error: error || Boolean(latest.error), refresh: latest.refetch,
-    enabled: latest.data?.enabled }
+    enabled: latest.data?.enabled, imagesSupported: latest.data?.imagesSupported === true }
 }

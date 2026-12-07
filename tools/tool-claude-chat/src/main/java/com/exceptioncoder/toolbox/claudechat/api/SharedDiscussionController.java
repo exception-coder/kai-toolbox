@@ -2,6 +2,11 @@ package com.exceptioncoder.toolbox.claudechat.api;
 
 import com.exceptioncoder.toolbox.claudechat.service.SharedDiscussionService;
 import org.springframework.http.HttpStatus;
+import org.springframework.core.io.PathResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -21,6 +26,15 @@ public class SharedDiscussionController {
     @GetMapping
     public SharedDiscussionService.Page read(@PathVariable String id, @RequestParam(required = false) Long before) {
         return discussion.read(id, before);
+    }
+
+    @GetMapping("/{messageId}/images/{attachmentId}")
+    public ResponseEntity<Resource> image(@PathVariable String id, @PathVariable long messageId,
+                                          @PathVariable String attachmentId) {
+        var image = discussion.image(id, messageId, attachmentId);
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType(image.mime()))
+                .cacheControl(CacheControl.noStore()).header("X-Content-Type-Options", "nosniff")
+                .body(new PathResource(image.file()));
     }
 
     @PutMapping

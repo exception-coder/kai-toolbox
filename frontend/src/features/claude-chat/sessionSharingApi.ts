@@ -28,15 +28,19 @@ export const getSharedMessages = (id: string, cursor?: string) => http<SharedMes
 export const sharedSessionPath = (id: string) => `/tools/claude-chat/shared/${encodeURIComponent(id)}`
 export const collaborationPath = (id: string) => `/tools/claude-chat?${new URLSearchParams({ sessionId: id, collaboration: '1' })}`
 
-export interface DiscussionMessage { id: number; text: string; ts: number; author: MessageAuthor }
-export interface DiscussionPage { enabled: boolean; owner: boolean; items: DiscussionMessage[]; nextBefore: number | null }
+export interface DiscussionMessage { id: number; text: string; ts: number; author: MessageAuthor; images?: { id: string; name: string }[] }
+export interface DiscussionPage { enabled: boolean; owner: boolean; items: DiscussionMessage[]; nextBefore: number | null; imagesSupported?: boolean }
 const discussionPath = (id: string) => `/claude-chat/shared-sessions/${encodeURIComponent(id)}/discussion`
 export const getDiscussion = (id: string, before?: number) =>
   http<DiscussionPage>(`${discussionPath(id)}${before == null ? '' : `?before=${before}`}`)
 export const setDiscussionMode = (id: string, enabled: boolean) =>
   http<void>(discussionPath(id), { method: 'PUT', body: JSON.stringify({ enabled }) }, 'empty')
-export const postDiscussion = (id: string, mention: boolean, input: { requestId: string; text: string; references: number[] }) =>
+export const postDiscussion = (id: string, mention: boolean, input: { requestId: string; text: string; references: number[]; attachmentIds: string[] }) =>
   http<void>(discussionPath(id) + (mention ? '/mention' : ''), { method: 'POST', body: JSON.stringify(input) }, 'empty')
+
+export const discussionImages = (id: string, message: DiscussionMessage) =>
+  (message.images ?? []).map(image => ({ name: image.name, mime: 'image/*',
+    url: `/api${discussionPath(id)}/${message.id}/images/${encodeURIComponent(image.id)}` }))
 
 /** Only the two share entry points can substitute a session grant for menu access. */
 export function resolveSharingRoute(pathname: string, search: string) {
