@@ -48,6 +48,24 @@ afterEach(() => {
 })
 
 describe('session project navigation', () => {
+  it('labels alternate Codex directories without showing their parent paths', () => {
+    renderList([
+      session('implicit', 'D:/work/Alpha'),
+      { ...session('main', 'D:/work/Alpha'), codexHome: 'C:/Users/example/.CODEX/' },
+      { ...session('alternate', 'D:/work/Alpha'), codexHome: 'C:\\Users\\example\\.codex-account-yq\\' },
+      { ...session('custom', 'D:/work/Alpha'), codexHome: '/home/example/.codex-team' },
+      { ...session('switched', 'D:/work/Alpha'), engine: 'claude', engines: 'claude,codex', codexHome: '/home/example/.codex-account-yq' },
+    ])
+    fireEvent.click(screen.getByRole('button', { name: '打开项目 Alpha，工作目录 D:/work/Alpha' }))
+
+    const row = (id: string) => within(screen.getByRole('button', { name: new RegExp(`^任务 ${id}`) }))
+    expect(row('implicit').getByText('Codex')).toBeInTheDocument()
+    expect(row('main').getByText('Codex')).toBeInTheDocument()
+    expect(row('alternate').getByText('Codex · yq')).toHaveAttribute('title', 'Codex · yq')
+    expect(row('custom').getByText('Codex · .codex-team')).toBeInTheDocument()
+    expect(row('switched').getByText('Claude · Codex')).toBeInTheDocument()
+  })
+
   it('shows multi-engine mode independently of the recorded engines', () => {
     renderList([
       { ...session('multi', 'D:/work/Alpha'), multiEngine: true },

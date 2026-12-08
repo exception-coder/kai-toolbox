@@ -25,7 +25,7 @@ describe('recent session navigation', () => {
     const rows: ClaudeChatSessionView[] = [
       { ...session('a', 'D:/Alpha', 300), title: '任务 a', engine: 'claude', live: true, multiEngine: true,
         engines: 'codex,antigravity,claude', successfulEngines: ['codex', 'antigravity'] },
-      { ...session('b', 'D:/Alpha', 200), title: '任务 b', live: true },
+      { ...session('b', 'D:/Alpha', 200), title: '任务 b', live: true, codexHome: '/home/example/.codex-account-yq' },
       { ...session('c', 'D:/Alpha', 100), title: '任务 c' },
       { ...session('other', 'D:/Beta', 500), title: '任务 other' },
     ]
@@ -42,6 +42,7 @@ describe('recent session navigation', () => {
     expect(order()).toEqual(['任务 other', '任务 a', '任务 b', '任务 c'])
     const claude = within(within(scroll).getByRole('button', { name: /^任务 a/ }))
     const codex = within(within(scroll).getByRole('button', { name: /^任务 b/ }))
+    expect(codex.getByText('Codex · yq')).toBeInTheDocument()
     const offline = within(within(scroll).getByRole('button', { name: /^任务 c/ }))
     expect(claude.getByRole('img', { name: '已成功运行：Codex、Antigravity' }).querySelectorAll('svg')).toHaveLength(2)
     expect(claude.getByText('Claude')).toBeInTheDocument()

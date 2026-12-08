@@ -171,7 +171,7 @@ export function RecentSessions({ currentSessionId, onSwitch, onDuplicate, onShar
         {recent.map(session => {
           const isActive = session.id === currentSessionId
           const title = sessionDisplayName(session)
-          const engineLabel = engineDisplayName(session.engine ?? 'claude', session.providerKind)
+          const engineLabel = engineDisplayName(session.engine ?? 'claude', session.providerKind, session.codexHome)
           const isEditing = editingId === session.id
           const linkedPrd = prdLinks[session.id]
           const isRunning = session.status === 'RUNNING' && session.live
@@ -259,7 +259,7 @@ export function RecentSessions({ currentSessionId, onSwitch, onDuplicate, onShar
                     isActive ? 'text-[var(--color-primary)]/60' : 'text-[var(--color-muted-foreground)]',
                   )}>
                     <SessionMultiEngineBadge multiEngine={session.multiEngine} />
-                    <span className="shrink-0 rounded bg-[var(--color-muted)] px-1 py-0.5 text-[10px]">{engineLabel}</span>
+                    <span className="max-w-full truncate rounded bg-[var(--color-muted)] px-1 py-0.5 text-[10px]" title={engineLabel.includes(' · ') ? engineLabel : undefined}>{engineLabel}</span>
                     <span className="max-w-32 truncate" title={session.cwd}>{sessionWorkspaceLabel(session.cwd || '')}</span>
                     <SessionImportBadge session={session} />
                     <SessionSharedBadge shared={session.shared} />

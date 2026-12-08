@@ -468,7 +468,9 @@ export function SessionList({ currentSessionId, onSwitch, onDuplicate, onShare, 
       const thirdPartyClaude = s.providerKind === 'thirdParty'
       const host = providerHost(s.providerBaseUrl)
       const label = order
-        .map(e => engineDisplayName(e, e === 'claude' && thirdPartyClaude ? 'thirdParty' : 'official'))
+        .map(e => engineDisplayName(e,
+          e === 'claude' && thirdPartyClaude ? 'thirdParty' : 'official',
+          e === s.engine && !thirdPartyClaude ? s.codexHome : undefined))
         .join(' · ')
       const multi = order.length > 1
       return (
@@ -476,10 +478,10 @@ export function SessionList({ currentSessionId, onSwitch, onDuplicate, onShare, 
           title={
             thirdPartyClaude
               ? `Claude 使用第三方网关：${host ?? s.providerBaseUrl ?? '未知'}${multi ? `；本会话用过这些 agent：${label}` : ''}`
-              : multi ? `本会话用过这些 agent（切回为续接，非新建）：${label}` : undefined
+              : multi ? `本会话用过这些 agent（切回为续接，非新建）：${label}` : label.includes(' · ') ? label : undefined
           }
           className={cn(
-            'shrink-0 rounded px-1 py-0.5 text-[10px] opacity-50',
+            'max-w-full truncate rounded px-1 py-0.5 text-[10px] opacity-50',
             thirdPartyClaude
               ? 'border border-amber-400 bg-amber-50 text-amber-700 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-300'
               : multi

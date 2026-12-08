@@ -1,7 +1,7 @@
 # codex-auth-directory-switch Specification
 
 ## Purpose
-TBD - created by archiving change switch-codex-auth-directory. Update Purpose after archive.
+Allow users to identify the Codex authorization directory bound to a session and continue in a new session under another directory while preserving session identity.
 
 ## Requirements
 
@@ -23,6 +23,12 @@ The system SHALL list direct child directories of the runtime user's home whose 
 - **WHEN** the user reopens session configuration after an authorization directory was removed
 - **THEN** the interface rechecks discovery and lists only current results
 - **AND** historical session bindings and remembered preferences do not reintroduce removed options or mutate the current session
+
+#### Scenario: Identify an alternate Codex authorization directory in session lists
+- **WHEN** the recent or project session list displays a session currently using official Codex
+- **THEN** a non-default directory bound to that session appears as a short suffix on the engine label
+- **AND** an implicit default or the standard `.codex` directory displays the engine name without a suffix
+- **AND** the label shows no parent directory or credential data and remains based on the saved binding even when directory discovery is unavailable
 
 ### Requirement: Authorization switching preserves identity boundaries
 

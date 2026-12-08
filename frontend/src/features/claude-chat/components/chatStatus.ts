@@ -38,10 +38,15 @@ export function engineName(e: Engine): string {
           : 'Claude'
 }
 
-/** 引擎 + 服务商显示名：走第三方网关的引擎（Claude/Codex）显式标「· 第三方」，避免与官方登录混淆。 */
-export function engineDisplayName(e: Engine, providerKind?: ProviderKind): string {
+/** 显示服务商或会话绑定的非默认 Codex 授权目录后缀。 */
+export function engineDisplayName(e: Engine, providerKind?: ProviderKind, codexHome?: string | null): string {
   const base = engineName(e)
-  return providerKind === 'thirdParty' ? `${base} · 第三方` : base
+  if (providerKind === 'thirdParty') return `${base} · 第三方`
+  if (e !== 'codex' || !codexHome) return base
+  const directory = codexHome.trim().split(/[\\/]/).filter(Boolean).at(-1)
+  if (!directory || directory.toLowerCase() === '.codex') return base
+  const suffix = directory.replace(/^\.codex-account-(?=.)/i, '')
+  return `${base} · ${suffix}`
 }
 
 /** 从第三方网关 baseURL 提取短 host；URL 非法时回退原字符串。 */
