@@ -1,6 +1,7 @@
 package com.exceptioncoder.toolbox.claudechat.api;
 
 import com.exceptioncoder.toolbox.claudechat.service.VibeConnectService;
+import com.exceptioncoder.toolbox.claudechat.service.attachments.VibeConnectAttachments.Upload;
 import com.exceptioncoder.toolbox.common.exception.GlobalExceptionHandler;
 import com.exceptioncoder.toolbox.llm.spi.AgentOneShotRunner;
 import com.exceptioncoder.toolbox.llm.spi.AgentOneShotRunner.ExecutionRequest;
@@ -14,6 +15,9 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -40,7 +44,7 @@ class VibeConnectControllerTest {
     @BeforeEach
     void setUp() {
         when(runner.supportedEngines()).thenReturn(Set.of("claude", "codex", "opencode"));
-        mvc = MockMvcBuilders.standaloneSetup(new VibeConnectController(new VibeConnectService(runner, json),
+        mvc = MockMvcBuilders.standaloneSetup(new VibeConnectController(new VibeConnectService(runner, json), json,
                         "203.0.113.7,2001:db8::7"))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
@@ -52,7 +56,9 @@ class VibeConnectControllerTest {
             mvc.perform(from(get(BASE + "/capabilities"), ip))
                     .andExpect(status().isOk())
                     .andExpect(header().string("Cache-Control", "no-store"))
-                    .andExpect(jsonPath("$.length()").value(2));
+                    .andExpect(jsonPath("$.length()").value(10))
+                    .andExpect(jsonPath("$[?(@.engine == 'antigravity')].connectEnabled").value(false))
+                    .andExpect(jsonPath("$[?(@.engine == 'codex')].inputTypes[2]").value("image"));
         }
         for (String ip : Set.of("127.0.0.1", "::1", "203.0.113.8", "172.32.0.1", "169.254.0.4")) {
             mvc.perform(from(get(BASE + "/capabilities"), ip)
@@ -88,8 +94,35 @@ class VibeConnectControllerTest {
         mvc.perform(turn("29e30147-41a5-404d-9898-549952c7a1a5", "codex", "text", "工作台 ID"))
                 .andExpect(status().isNotFound());
         mvc.perform(turn(null, "codex", "shell", "未知能力")).andExpect(status().isBadRequest());
-        mvc.perform(turn(null, "opencode", "text", "未开放引擎")).andExpect(status().isBadRequest());
+        mvc.perform(turn(null, "unknown", "text", "未知引擎")).andExpect(status().isBadRequest());
+        mvc.perform(turn(null, "antigravity", "text", "未开放引擎")).andExpect(status().isServiceUnavailable());
         verify(runner, times(2)).runOnce(any(ExecutionRequest.class));
+    }
+
+    @Test
+    void submitsFileContentAndImageToTheSelectedEngine() throws Exception {
+        byte[] image = Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO/aMh8AAAAASUVORK5CYII=");
+        Upload file = new Upload("提纲.md", "附件实际文字".getBytes(StandardCharsets.UTF_8));
+        Upload picture = new Upload("像素.png", image);
+        when(runner.runObserved(any(ExecutionRequest.class), any())).thenAnswer(invocation -> {
+            ExecutionRequest request = invocation.getArgument(0);
+            assertThat(request.engine()).isEqualTo("copilot");
+            assertThat(json.readTree(request.userPrompt()).path("documents").get(0).path("text").asText())
+                    .isEqualTo("附件实际文字");
+            List<AgentOneShotRunner.ImageInput> images = invocation.getArgument(1);
+            assertThat(images).containsExactly(new AgentOneShotRunner.ImageInput(Base64.getEncoder().encodeToString(image), "image/png"));
+            return new AgentOneShotRunner.ObservedResult("结果", null, null, null, null);
+        });
+        mvc.perform(turn(new VibeConnectController.TurnRequest(null, "copilot", "text", "阅读附件", List.of(file, picture))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.engine").value("copilot"));
+        mvc.perform(turn(new VibeConnectController.TurnRequest(null, "qwen", "text", "读取图片", List.of(picture))))
+                .andExpect(status().isUnsupportedMediaType());
+        mvc.perform(turn(new VibeConnectController.TurnRequest(null, "claude", "text", "读取假图片",
+                List.of(new Upload("fake.png", file.data()))))).andExpect(status().isUnsupportedMediaType());
+        mvc.perform(turn(new VibeConnectController.TurnRequest(null, "claude", "text", "超限",
+                List.of(new Upload("large.txt", new byte[3 * 1024 * 1024 + 1])))))
+                .andExpect(status().isPayloadTooLarge());
+        verify(runner, times(1)).runObserved(any(ExecutionRequest.class), any());
     }
 
     @Test
@@ -131,7 +164,10 @@ class VibeConnectControllerTest {
     }
 
     private MockHttpServletRequestBuilder turn(String id, String engine, String capability, String message) throws Exception {
-        var data = new VibeConnectController.TurnRequest(id, engine, capability, message);
+        return turn(new VibeConnectController.TurnRequest(id, engine, capability, message, null));
+    }
+
+    private MockHttpServletRequestBuilder turn(VibeConnectController.TurnRequest data) throws Exception {
         return from(post(BASE + "/turns").contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsBytes(data)), "10.0.0.7");
     }

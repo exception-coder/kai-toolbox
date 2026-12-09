@@ -1,6 +1,6 @@
 # Vibe Coding 直连接口
 
-同事可从脚本或应用调用 Claude、Codex，拿到完整文本后用会话 ID 继续提问。接入前请向 Forge 管理员取得后端地址。第一版能力名为 `text`，适合问答、总结和根据粘贴的代码给出建议。
+同事可从脚本或应用选择 Vibe Coding 引擎，附加文件或图片，拿到完整文本后用会话 ID 继续提问。接入前请向 Forge 管理员取得后端地址。能力名 `text` 表示返回文本。
 
 ## 第一次调用
 
@@ -21,7 +21,28 @@ Invoke-RestMethod "$base/turns" -Method Post -ContentType 'application/json; cha
   -Body ($request | ConvertTo-Json -Compress)
 ```
 
-`GET /capabilities` 返回 `{engine, capability}` 数组，反映已实现的组合。`POST /turns` 同步返回 `{sessionId, engine, capability, text}`。`message` 上限为 8000 字符。引擎在会话创建后固定。上下文使用最近四轮成功记录，每轮最多保留答复前 8000 字符。会话 ID 应仅在调用方内部保存。连续 30 分钟无成功轮次或后端重启后，会话失效。
+`GET /capabilities` 返回 `engine`、`capability`、`connectEnabled`、`inputTypes` 和可选的 `reason`，不探测账号登录状态。`POST /turns` 同步返回 `{sessionId, engine, capability, text}`。`message` 上限为 8000 字符。引擎在会话创建后固定。上下文使用最近四轮成功记录，包括文本文件内容和每轮答复前 8000 字符。图片只随上传当轮发送，追问需要原图时请重新附上。调用方应妥善保存会话 ID。连续 30 分钟无成功轮次或后端重启后，会话失效。
+
+## 发送附件
+
+给同一个 JSON 请求加 `attachments`。每项为 `{name, data}`，`data` 是文件字节的 Base64 字符串。
+
+```powershell
+$request.attachments = @(@{
+  name = '记录.md'
+  data = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path './记录.md').Path))
+})
+Invoke-RestMethod "$base/turns" -Method Post -ContentType 'application/json; charset=utf-8' `
+  -Body ($request | ConvertTo-Json -Depth 5 -Compress)
+```
+
+每轮最多 4 个附件，原始字节合计最多 3 MiB，提取的文件文本合计最多 16000 字符。文件支持 UTF-8 的 TXT、Markdown、CSV、JSON、YAML、日志及常用源码格式。图片支持 PNG 和 JPEG。Word、Excel、PDF 目前需要先转成支持的文本格式。附件解析只读取请求内容。
+
+| 引擎 | 可用输入 |
+|---|---|
+| Claude、Codex、Pi、Copilot、DeepSeek Harness、Hermes、OpenCode | 文本、文件、图片。图片要求当前原生模型或运行时支持视觉 |
+| Qwen、ZCode | 文本、文件 |
+| Antigravity | 能力清单列出，暂未开放直连 |
 
 | 状态 | 处理方式 |
 |---|---|
@@ -29,8 +50,10 @@ Invoke-RestMethod "$base/turns" -Method Post -ContentType 'application/json; cha
 | `403` | 检查直连地址或请管理员核对公网出口 IP |
 | `404` | 会话不存在或已过期，省略 `sessionId` 重新开始 |
 | `409` | 等当前轮次完成，或新建会话切换引擎 |
+| `413` / `415` | 减少附件大小或数量，或改用当前引擎支持的输入格式 |
 | `429` | 当前执行或会话容量已满，稍后提交 |
 | `502` / `504` | 引擎失败或超时。如果连接先断开，调用方无法判断处理结果，避免自动重发 |
+| `503` | 当前引擎未开放直连 |
 
 ## 配置网络入口
 

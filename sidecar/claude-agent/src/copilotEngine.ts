@@ -18,6 +18,7 @@ export function copilotSessionConfig(ctx: EmbeddedEngineContext, onLimit: () => 
   return {
     model: ctx.model || undefined, workingDirectory: ctx.cwd, streaming: true,
     enableConfigDiscovery: false,
+    ...(ctx.toolsDisabled ? { availableTools: [], mcpServers: {} } : {}),
     // SDK 要求续接时重新提供；新建与续接共用这份配置。
     ...(ctx.additionalDirectories?.length ? { additionalDirectories: [...new Set(ctx.additionalDirectories)] } : {}),
     ...(ctx.apiBaseUrl ? { provider: { type: 'openai', wireApi: 'completions', baseUrl: ctx.apiBaseUrl, apiKey: ctx.authToken } } : {}),
@@ -80,7 +81,9 @@ export async function runCopilotTurn(ctx: EmbeddedEngineContext): Promise<void> 
     })
     ctx.signal.addEventListener('abort', onAbort, { once: true })
     ctx.signal.throwIfAborted()
-    const response = await session.sendAndWait({ prompt: ctx.text }, TURN_TIMEOUT_MS)
+    const response = await session.sendAndWait({ prompt: ctx.text, ...(ctx.images?.length ? {
+      attachments: ctx.images.map(image => ({ type: 'blob' as const, mimeType: image.mediaType, data: image.data })),
+    } : {}) }, TURN_TIMEOUT_MS)
     if (failure) throw new Error(failure)
     if (!output && response?.data.content) { ctx.emit({ type: 'assistantDelta', text: response.data.content }); output = true }
     if (!output && !ctx.signal.aborted) throw new Error('Copilot 本轮没有返回回复。请检查账号或第三方模型配置。')

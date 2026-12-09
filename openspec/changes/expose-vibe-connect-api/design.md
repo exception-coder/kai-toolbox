@@ -1,8 +1,10 @@
 ## 入口与执行边界
 
-`GET /api/vibe-connect/v1/capabilities` 返回声明支持的引擎与能力，`POST /api/vibe-connect/v1/turns` 接收 `sessionId`、`engine`、`capability` 和 `message`，同步返回完整文本。首版只有 `text`，引擎为 `claude` 和 `codex`。Java 维护短期、进程内的对话上下文，复用现有 `AgentOneShotRunner`、Sidecar 和更新期间的接单门槛。首次成功后返回随机会话 ID，固定引擎与能力。单会话一次一轮，失败不写入上下文，服务不自动重放请求。
+`GET /api/vibe-connect/v1/capabilities` 返回声明支持的引擎、输入类型与接入限制。`POST /api/vibe-connect/v1/turns` 额外接受可选 `attachments`，同步返回 `text`。Java 校验请求体、数量及总量，将 UTF-8 文件解析为内容数据，图片以原生图片块交给所选引擎。首次成功后返回随机会话 ID，固定引擎与能力。会话仅在内存保存最近四轮文本、截取后的答复和文件提取文本。图片只用于上传当轮。单会话一次一轮，失败不写入上下文，服务不自动重放请求。[OWASP 文件上传约束](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html)
 
-Codex 复用现有纯文本配置和原生 App Server，使用临时空目录、只读沙箱和禁止 MCP 的配置。Claude 复用禁用工具和设置源的 SDK 路径，同样使用临时空目录。工作台会话、工具、工作目录以及账号参数均不通过接口开放。现有开发会话的授权合同继续生效。参见 [OWASP Agent 工具最小权限](https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html#1-tool-security-least-privilege)。
+复用 `AgentOneShotRunner`、Sidecar 和接单门槛。Codex 使用原生 App Server 和只读沙箱，Claude 禁用工具及设置源，其余复用既有无工具适配。图片仅向支持原生图片输入的引擎发送，实际可用性取决于本机运行时和所选模型。Antigravity 的工作台适配缺少经过验证的无工具运行模式，在能力清单标为未开放。专用 Sidecar 消息类型防止旧版运行时误走普通执行。工作台会话、工具、工作目录及账号参数均不通过接口开放。[OWASP Agent 工具最小权限](https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html#1-tool-security-least-privilege)、[Antigravity CLI 权限](https://antigravity.google/docs/cli-permissions/)
+
+当前固定版本的 Qwen SDK 流式消息入口提取文本后发给引擎。ZCode 受限评审适配的原生请求使用字符串正文。两者在直连入口拒绝图片，避免成功返回但遗漏附件。
 
 ## 客户端 IP
 

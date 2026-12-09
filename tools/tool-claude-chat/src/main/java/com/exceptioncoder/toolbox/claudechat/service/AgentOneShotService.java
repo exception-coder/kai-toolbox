@@ -33,6 +33,8 @@ public class AgentOneShotService implements AgentOneShotRunner {
 
     private static final String PREFIX = "oneshot:";
     private static final Set<String> SUPPORTED_ENGINES = Set.of(DEFAULT_ENGINE, "codex");
+    static final Set<String> CONNECT_ENGINES = Set.of("claude", "codex", "pi", "copilot", "deepseekHarness",
+            "zcode", "hermes", "qwen", "opencode");
     private static final long CONNECT_TIMEOUT_MS = TimeUnit.MINUTES.toMillis(2);
 
     private final SidecarProcessRegistry processRegistry;
@@ -167,12 +169,13 @@ public class AgentOneShotService implements AgentOneShotRunner {
         if (request == null || request.userPrompt() == null || request.userPrompt().isBlank()) {
             throw new IllegalArgumentException("一次性 Agent 任务的 userPrompt 不能为空");
         }
-        String id = managedId == null ? PREFIX + UUID.randomUUID() : managedId;
-        String engine = normalizeEngine(request.engine());
+        boolean connect = TOOL_POLICY_CONNECT_TEXT.equals(request.toolPolicy());
+        String id = managedId == null ? PREFIX + (connect ? "connect:" : "") + UUID.randomUUID() : managedId;
+        String engine = normalizeEngine(request.engine(), connect ? CONNECT_ENGINES : SUPPORTED_ENGINES);
         AgentRunMetadata metadata = AgentRunMetadata.generic(
                 "agent-oneshot", id, engine, request.model());
         AgentSpan span = telemetry.start("agent.oneshot", metadata);
-        Call call = new Call(onDelta, managedId != null);
+        Call call = new Call(onDelta, managedId != null, connect);
         call.onThreadId = onThreadId;
         // Registration and drain acquisition use the same lock. Once a drain lease is acquired,
         // no one-shot can slip in after the updater's final idle snapshot.
@@ -237,17 +240,17 @@ public class AgentOneShotService implements AgentOneShotRunner {
         }
     }
 
-    private static String normalizeEngine(String engine) {
+    private static String normalizeEngine(String engine, Set<String> supportedEngines) {
         if (engine == null || engine.isBlank()) {
             return DEFAULT_ENGINE;
         }
-        for (String supported : SUPPORTED_ENGINES) {
+        for (String supported : supportedEngines) {
             if (supported.equalsIgnoreCase(engine.strip())) {
                 return supported;
             }
         }
         throw new IllegalArgumentException("不支持的一次性 Agent 引擎: " + engine
-                + "，支持的引擎: " + SUPPORTED_ENGINES);
+                + "，支持的引擎: " + supportedEngines);
     }
 
     /** 当前尚未返回终态的一次性 Agent 调用数；只读快照，供自动重启安全门使用。 */
@@ -275,7 +278,7 @@ public class AgentOneShotService implements AgentOneShotRunner {
             case "assistantDelta" -> {
                 String text = node.path("text").asText("");
                 if (!text.isEmpty()) {
-                    if (call.managed && (call.error != null || call.text.length() + text.length() > 48000)) {
+                    if ((call.managed || call.connect) && (call.error != null || call.text.length() + text.length() > 48000)) {
                         rejectOversizedManagedOutput(requestId, call);
                         return;
                     }
@@ -302,7 +305,7 @@ public class AgentOneShotService implements AgentOneShotRunner {
                 }
             }
             case "assistantSnapshot" -> {
-                if (call.managed && (call.error != null || node.path("text").asText("").length() > 48000)) {
+                if ((call.managed || call.connect) && (call.error != null || node.path("text").asText("").length() > 48000)) {
                     rejectOversizedManagedOutput(requestId, call);
                     return;
                 }
@@ -317,6 +320,9 @@ public class AgentOneShotService implements AgentOneShotRunner {
                     call.future.completeExceptionally(new ConversationTurnStoppedException());
                 } else if (call.managed && (call.error != null || !"end_turn".equals(node.path("stopReason").asText()))) {
                     call.future.completeExceptionally(new IllegalStateException("受管分析引擎未正常完成"));
+                } else if (call.connect && (call.error != null || !Set.of("end_turn", "success", "completed", "stop")
+                        .contains(node.path("stopReason").asText()))) {
+                    call.future.completeExceptionally(new IllegalStateException("直连引擎未正常完成"));
                 } else {
                     call.future.complete(new ObservedResult(call.text.toString(), node.path("traceId").asText(null),
                             node.get("evidence"), node.get("trajectory"), requestId));
@@ -324,8 +330,15 @@ public class AgentOneShotService implements AgentOneShotRunner {
             }
             case "error" -> {
                 String message = node.path("message").asText("Claude Agent 执行失败");
-                if (call.managed) call.error = message;
+                if (call.managed || call.connect) call.error = message;
                 else call.future.completeExceptionally(new RuntimeException("高质量引擎失败：" + message));
+            }
+            case "toolUse", "permissionRequest", "toolActivity" -> {
+                if (call.connect && call.error == null && (!"toolActivity".equals(type)
+                        || "inProgress".equals(node.path("status").asText()))) {
+                    call.error = "直连引擎请求了工具";
+                    sidecar.interrupt(requestId);
+                }
             }
             default -> {
                 // init / models / toolUse 等忽略：oneShot 不涉及工具与会话生命周期。
@@ -356,13 +369,15 @@ public class AgentOneShotService implements AgentOneShotRunner {
         final StringBuilder text = new StringBuilder();
         final Consumer<String> onDelta;
         final boolean managed;
+        final boolean connect;
         volatile String error;
         Consumer<String> onThreadId;
         final CompletableFuture<ObservedResult> future = new CompletableFuture<>();
 
-        Call(Consumer<String> onDelta, boolean managed) {
+        Call(Consumer<String> onDelta, boolean managed, boolean connect) {
             this.onDelta = onDelta;
             this.managed = managed;
+            this.connect = connect;
         }
     }
 }

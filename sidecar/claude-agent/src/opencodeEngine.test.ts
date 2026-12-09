@@ -20,17 +20,20 @@ test('OpenCode review disables every native tool, fails closed on inventory erro
     let closed = false, prompted = false
     const events: Record<string, unknown>[] = []
     const signal = new AbortController().signal
-    await runOpencodeTurn({ text: 'material', cwd: '.', signal, toolPolicy: 'disabled', permissionMode: 'default',
+    await runOpencodeTurn({ text: 'material', images: [{ mediaType: 'image/png', data: 'aW1hZ2U=' }],
+      cwd: '.', signal, toolPolicy: 'disabled', permissionMode: 'default',
       autoApprove: true, emit: event => events.push(event), setSdkSessionId() {} }, (async (options: { config: { tools: unknown } }) => {
       assert.deepEqual(options.config.tools, { '*': false })
       return { server: { close() { closed = true } }, client: {
         event: { subscribe: ({ signal }: { signal: AbortSignal }) => new Promise(resolve => signal.addEventListener('abort', () => resolve({ stream: [] }), { once: true })) },
         tool: { ids: async () => inventoryError ? { error: 'unavailable' } : { data: ['bash', 'read', 'mcp__custom'] } },
         session: { create: async () => ({ data: { id: 'independent-review' } }),
-          prompt: async (request: { signal: AbortSignal; body: { tools: unknown } }) => {
+          prompt: async (request: { signal: AbortSignal; body: { tools: unknown; parts: unknown[] } }) => {
             prompted = true
             assert.equal(request.signal, signal)
             assert.deepEqual(request.body.tools, { bash: false, read: false, mcp__custom: false })
+            assert.deepEqual(request.body.parts, [{ type: 'text', text: 'material' },
+              { type: 'file', mime: 'image/png', url: 'data:image/png;base64,aW1hZ2U=' }])
             return { data: { parts: [{ type: 'text', id: 'text', text: 'opinion' }] } }
           } },
       } }

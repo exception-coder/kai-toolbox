@@ -6,6 +6,7 @@ import { prependWindowsExecutionInstructions } from './windowsExecution.js'
 import { appendSqlDdlFallbackRule } from './pendingSqlPolicy.js'
 import { FORGE_OPENCODE_PROVIDER, opencodeGatewayOptions } from './engine/opencodeGateway.js'
 import { safeEngineError } from './engine/embeddedEngineContext.js'
+import type { EngineImageInput } from './engine/engineContract.js'
 
 /**
  * OpenCode 引擎：把 opencode（多 provider 的 agent）接成一种引擎，专供第三方 API 模型使用。
@@ -20,6 +21,7 @@ import { safeEngineError } from './engine/embeddedEngineContext.js'
  */
 export interface OpencodeTurnCtx {
   text: string
+  images?: readonly EngineImageInput[]
   apiBaseUrl?: string
   authToken?: string
   /** Forge 后端生成的可信会话级项目上下文。 */
@@ -310,7 +312,11 @@ async function executeOpencodeTurn(ctx: OpencodeTurnCtx, client: OpencodeClient)
         ...(disabledTools ? { tools: disabledTools } : {}),
         ...(model ? { model } : {}),
         ...(ctx.developerInstructions ? { system: ctx.developerInstructions } : {}),
-        parts: [{ type: 'text', text: prependWindowsExecutionInstructions(appendSqlDdlFallbackRule(ctx.text)) }],
+        parts: [
+          { type: 'text', text: ctx.toolPolicy === 'disabled' ? ctx.text : prependWindowsExecutionInstructions(appendSqlDdlFallbackRule(ctx.text)) },
+          ...(ctx.images ?? []).map(image => ({ type: 'file' as const, mime: image.mediaType,
+            url: `data:${image.mediaType};base64,${image.data}` })),
+        ],
       },
     })
     if (res.error) {

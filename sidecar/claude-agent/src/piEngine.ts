@@ -44,10 +44,12 @@ export async function runPiTurn(ctx: EmbeddedEngineContext): Promise<void> {
     const model = ctx.apiBaseUrl ? runtime.getModel('forge', ctx.model!)
       : ctx.model ? available.find(m => `${m.provider}/${m.id}` === ctx.model) : available[0]
     if (!model) throw new Error('Pi 没有可用模型。请在运行 Forge 的账户下运行 pi，通过 /login 配置认证后同步模型。')
+    if (ctx.images?.length && !model.input.includes('image')) throw new Error('Pi 当前模型不支持图片输入')
     if (ctx.sdkSessionId && !existsSync(ctx.sdkSessionId)) throw new Error('Pi 原生会话文件不存在，无法安全恢复。请新建会话。')
     const settingsManager = SettingsManager.inMemory({ retry: { enabled: false } })
     const loader = new DefaultResourceLoader({ cwd: ctx.cwd, agentDir: AGENT_DIR, settingsManager,
       noExtensions: true, noPromptTemplates: true, noThemes: true,
+      ...(ctx.toolsDisabled ? { noSkills: true, noContextFiles: true } : {}),
       appendSystemPrompt: ctx.developerInstructions ? [ctx.developerInstructions] : [],
       extensionFactories: [pi => {
         pi.on('tool_call', async event => {
@@ -65,9 +67,10 @@ export async function runPiTurn(ctx: EmbeddedEngineContext): Promise<void> {
         })
       }] })
     await loader.reload()
-    const manager = ctx.sdkSessionId ? SessionManager.open(ctx.sdkSessionId, undefined, ctx.cwd) : SessionManager.create(ctx.cwd)
+    const manager = ctx.toolsDisabled ? SessionManager.inMemory(ctx.cwd)
+      : ctx.sdkSessionId ? SessionManager.open(ctx.sdkSessionId, undefined, ctx.cwd) : SessionManager.create(ctx.cwd)
     ;({ session } = await createAgentSession({ cwd: ctx.cwd, modelRuntime: runtime, model,
-      settingsManager, resourceLoader: loader, sessionManager: manager }))
+      settingsManager, resourceLoader: loader, sessionManager: manager, ...(ctx.toolsDisabled ? { tools: [] } : {}) }))
     const handle = manager.getSessionFile()
     if (handle) ctx.setSdkSessionId(handle)
     unsubscribe = session.subscribe(event => {
@@ -83,7 +86,7 @@ export async function runPiTurn(ctx: EmbeddedEngineContext): Promise<void> {
     })
     ctx.signal.addEventListener('abort', onAbort, { once: true })
     ctx.signal.throwIfAborted()
-    await session.prompt(ctx.text)
+    await session.prompt(ctx.text, { images: ctx.images?.map(image => ({ type: 'image', mimeType: image.mediaType, data: image.data })) })
     if (failure) throw new Error(failure)
     if (!output && !ctx.signal.aborted) throw new Error('Pi 本轮没有返回可显示的回复。请检查模型配置。')
     ctx.emit({ type: 'result', usage: {}, stopReason: ctx.signal.aborted ? 'interrupted' : 'end_turn' })

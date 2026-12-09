@@ -41,7 +41,7 @@ class SidecarClientConnectionTest {
         client.oneShot("oneshot:external", request, "codex", List.of());
         var message = org.mockito.ArgumentCaptor.forClass(TextMessage.class);
         verify(connection).sendMessage(message.capture());
-        assertThat(mapper.readTree(message.getValue().getPayload()).path("type").asText()).isEqualTo("vibeConnectText");
+        assertThat(mapper.readTree(message.getValue().getPayload()).path("type").asText()).isEqualTo("vibeConnectInput");
     }
 
     @Test

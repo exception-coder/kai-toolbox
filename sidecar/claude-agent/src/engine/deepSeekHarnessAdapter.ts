@@ -169,7 +169,8 @@ export class DeepSeekHarnessAdapter implements AgentEngineAdapter {
 
   async runTurn(request: EngineTurnRequest): Promise<void> {
     if (this.running) throw new Error('DeepSeek Harness adapter already owns an active turn')
-    const review = request.sessionId.startsWith('plan-review:') && request.toolPolicy === 'disabled'
+    const direct = request.sessionId.startsWith('oneshot:connect:') && request.toolPolicy === 'disabled'
+    const review = direct || (request.sessionId.startsWith('plan-review:') && request.toolPolicy === 'disabled')
     if (request.demo || (!review && request.toolPolicy && request.toolPolicy !== 'default')
       || (request.permissionMode && request.permissionMode !== 'default')) {
       throw new Error('DeepSeek Harness 当前仅支持普通开发会话的原生工作区权限；咨询、评审、演示及其他权限模式尚未开放')
@@ -193,7 +194,7 @@ export class DeepSeekHarnessAdapter implements AgentEngineAdapter {
         throw new Error(`DeepSeek Harness is not ready: ${readiness.detail ?? readiness.status}`)
       }
       const client = this.ensureClient()
-      if (this.boundSession !== request.sessionId) {
+      if (this.boundSession !== request.sessionId && !direct) {
         await bindHarnessSession(client, this.config.home ?? harnessHome(), request.sessionId, this.config.cwd)
         this.boundSession = request.sessionId
       } else if (!sameWorkspace(await client.getWorkingDirectory(request.sessionId), this.config.cwd)) {

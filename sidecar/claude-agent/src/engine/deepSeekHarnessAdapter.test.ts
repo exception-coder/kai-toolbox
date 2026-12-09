@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { mkdtempSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { SdkPromptContentBlock, HarnessClientOptions, HarnessNotification, NotificationSubscription } from '@deepseek-ai/dsh-sdk-client'
@@ -171,6 +171,29 @@ test('adapter streams normalized events and completes only after the authoritati
     'turn.completed',
   ])
   assert.equal(events.find(event => event.type === 'assistant.delta')?.payload.text, 'Reviewed')
+  await adapter.dispose()
+})
+
+test('direct turns use a tool-free temporary Harness home without creating a durable session binding', async t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'forge-direct-harness-'))
+  const home = join(cwd, 'normal-home')
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  const sessionId = 'oneshot:connect:fixture'
+  const events: AgentEvent[] = []
+  const deps = dependencies({ notifications: [
+    { method: 'session.event', params: { sessionId, event: { type: 'agent/inbox/spliced', data: { inserted: [{ id: 'message-1' }] } } } },
+    { method: 'session.event', params: { sessionId, event: { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: 'Answer' }] } } } } },
+    { method: 'session.event', params: { sessionId, event: { type: 'turn/end', data: { reason: { kind: 'completed' } } } } },
+    { method: 'session.status', params: { sessionId, status: 'idle' } },
+  ] })
+  const adapter = new DeepSeekHarnessAdapter(config({ cwd, home }), { ...deps, createClient(options) {
+    assert.equal(options.profile, 'sdk-minimal')
+    assert.equal(options.dshHome, join(cwd, '.harness-review'))
+    return { ...deps.createClient(options), getWorkingDirectory: async () => cwd }
+  } })
+  await adapter.runTurn({ ...turn(events), cwd, sessionId, toolPolicy: 'disabled', permissionMode: 'default' })
+  assert.equal(existsSync(home), false)
+  assert.equal(events.at(-1)?.type, 'turn.completed')
   await adapter.dispose()
 })
 

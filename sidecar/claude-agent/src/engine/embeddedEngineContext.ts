@@ -1,3 +1,5 @@
+import type { EngineImageInput } from './engineContract.js'
+
 export interface EmbeddedEngineContext {
   text: string
   cwd: string
@@ -6,6 +8,8 @@ export interface EmbeddedEngineContext {
   authToken?: string
   sdkSessionId?: string
   developerInstructions?: string
+  toolsDisabled?: boolean
+  images?: readonly EngineImageInput[]
   /** 会话关联的附加项目目录；仅支持原生附加目录的引擎使用，受限会话由 Session 清空。 */
   additionalDirectories?: readonly string[]
   signal: AbortSignal

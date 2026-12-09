@@ -874,7 +874,7 @@ public class SidecarClient implements ReviewThreadForkGateway {
         Map<String, Object> payload = new LinkedHashMap<>();
         // Older sidecars must ignore this request instead of executing it with their default tool policy.
         payload.put("type", AgentOneShotRunner.TOOL_POLICY_CONNECT_TEXT.equals(request.toolPolicy())
-                ? "vibeConnectText" : "oneShot");
+                ? "vibeConnectInput" : "oneShot");
         payload.put("sessionId", sessionId);
         payload.put("systemPrompt", nz(request.systemPrompt()));
         payload.put("userPrompt", nz(request.userPrompt()));

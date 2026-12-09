@@ -2,7 +2,7 @@
 
 ### Requirement: Independent Vibe Coding text API
 
-Forge SHALL provide versioned capability discovery and synchronous text turns for Claude and Codex. Omitting the session ID starts a new API conversation; subsequent turns use the returned identifier and the original engine and capability. API conversations MUST use only their own bounded history, with no workspace access or executable tools.
+Forge SHALL provide versioned capability discovery and synchronous text answers. Discovery lists each Vibe Coding engine and its supported input types. Omitting the session ID starts a new API conversation; subsequent turns use the returned identifier and the original engine and capability. API conversations MUST use only their own bounded history, with no workspace access or executable tools.
 
 #### Scenario: Start and continue an API conversation
 - **WHEN** an authorized caller requests a supported text turn without a session ID and then submits a follow-up with the returned ID
@@ -15,6 +15,14 @@ Forge SHALL provide versioned capability discovery and synchronous text turns fo
 #### Scenario: Workbench session ID
 - **WHEN** a caller supplies a Forge workbench session ID
 - **THEN** Forge rejects it without exposing workbench history, project resources, or execution controls
+
+#### Scenario: Upload a file or an image
+- **WHEN** an authorized caller includes a supported UTF-8 file or PNG/JPEG image in a turn
+- **THEN** Forge validates size and format, passes text file contents or native image input to the selected engine, and returns its text answer
+
+#### Scenario: Unsupported engine, format, or image input
+- **WHEN** the engine is listed as unavailable for direct access, or the requested input format is unavailable for that engine
+- **THEN** Forge returns an explicit failure and does not silently omit content or choose a different engine
 
 ### Requirement: Direct API network authorization
 

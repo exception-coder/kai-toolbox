@@ -1,6 +1,9 @@
 package com.exceptioncoder.toolbox.claudechat.api;
 
 import com.exceptioncoder.toolbox.claudechat.service.VibeConnectService;
+import com.exceptioncoder.toolbox.claudechat.service.attachments.VibeConnectAttachments.Upload;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
@@ -10,11 +13,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.io.IOException;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.util.Arrays;
@@ -26,12 +29,15 @@ import java.util.stream.Collectors;
 @RequestMapping("/api/vibe-connect/v1")
 @ConditionalOnProperty(name = "toolbox.vibe-connect.enabled", havingValue = "true", matchIfMissing = true)
 public class VibeConnectController {
+    private static final int MAX_REQUEST_BYTES = 4 * 1024 * 1024 + 128 * 1024;
     private final VibeConnectService service;
+    private final ObjectMapper json;
     private final Set<InetAddress> allowedIps;
 
-    public VibeConnectController(VibeConnectService service,
+    public VibeConnectController(VibeConnectService service, ObjectMapper json,
             @Value("${toolbox.vibe-connect.allowed-ips:}") String allowedIps) {
         this.service = service;
+        this.json = json;
         this.allowedIps = Arrays.stream(allowedIps.split(",", -1))
                 .map(String::strip)
                 .filter(value -> !value.isEmpty())
@@ -61,11 +67,27 @@ public class VibeConnectController {
     }
 
     @PostMapping(value = "/turns", consumes = "application/json")
-    public VibeConnectService.Answer turn(@RequestBody TurnRequest request) {
-        return service.turn(request.sessionId(), request.engine(), request.capability(), request.message());
+    public VibeConnectService.Answer turn(HttpServletRequest request) throws IOException {
+        if (request.getContentLengthLong() > MAX_REQUEST_BYTES) {
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "直连请求超过大小限制");
+        }
+        byte[] body = request.getInputStream().readNBytes(MAX_REQUEST_BYTES + 1);
+        if (body.length > MAX_REQUEST_BYTES) {
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "直连请求超过大小限制");
+        }
+        TurnRequest turn;
+        try {
+            turn = json.readerFor(TurnRequest.class).with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readValue(body);
+        } catch (IOException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请求必须是有效的 JSON，附件 data 必须是 Base64");
+        }
+        if (turn == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "直连请求不能为空");
+        }
+        return service.turn(turn.sessionId(), turn.engine(), turn.capability(), turn.message(), turn.attachments());
     }
 
-    public record TurnRequest(String sessionId, String engine, String capability, String message) {}
+    public record TurnRequest(String sessionId, String engine, String capability, String message, List<Upload> attachments) {}
 
     private static InetAddress literalAddress(String value) {
         if (value == null || !(value.matches("[0-9]{1,3}(?:\\.[0-9]{1,3}){3}")

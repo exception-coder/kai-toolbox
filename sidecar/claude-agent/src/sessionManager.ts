@@ -85,6 +85,10 @@ import { SessionModelSync } from './sessionModelSync.js'
 import { claudeSessionStatus, claudeTurnFailure, classifyTurnFailure, type NativeSessionStatus, type TurnFailure } from './engine/nativeSessionStatus.js'
 
 export type Engine = EngineId
+export const CONNECT_TEXT_ENGINES = new Set<EngineId>([
+  'claude', 'codex', 'pi', 'copilot', 'deepseekHarness', 'zcode', 'hermes', 'qwen', 'opencode',
+])
+export const CONNECT_IMAGE_ENGINES = new Set<EngineId>(['claude', 'codex', 'deepseekHarness', 'hermes', 'pi', 'copilot', 'opencode'])
 
 type Emit = (sessionId: string, event: Record<string, unknown>) => void
 
@@ -293,8 +297,8 @@ export class Session {
         [...request.additionalDirectories],
       ),
       qwen: request => this.runQwenTurn(request.text, request.developerInstructions, [...request.additionalDirectories]),
-      pi: request => this.runEmbeddedTurn(runPiTurn, request.text, request.developerInstructions),
-      copilot: request => this.runEmbeddedTurn(runCopilotTurn, request.text, request.developerInstructions, [...request.additionalDirectories]),
+      pi: request => this.runEmbeddedTurn(runPiTurn, request, []),
+      copilot: request => this.runEmbeddedTurn(runCopilotTurn, request, [...request.additionalDirectories]),
       zcode: request => {
         if (request.images?.length) throw new Error('ZCode 需要本轮已校验的附件路径；当前入口无法直接发送图片')
         return this.runZCodeTurn(request.text, request.developerInstructions)
@@ -305,7 +309,8 @@ export class Session {
         request.developerInstructions,
         [...request.additionalDirectories],
       ),
-      opencode: request => this.runOpencodeTurn(request.text, request.developerInstructions),
+      opencode: request => this.runOpencodeTurn(request.text, request.developerInstructions,
+        this.connectTextOnly ? request.images : undefined),
     }, async () => {
       const repeated = this.abort?.signal.aborted === true
       this.abort?.abort()
@@ -985,14 +990,16 @@ export class Session {
     }
   }
 
-  private async runEmbeddedTurn(execute: typeof runPiTurn, text: string, developerInstructions?: string,
-                                additionalDirectories: string[] = []): Promise<void> {
+  private async runEmbeddedTurn(execute: typeof runPiTurn, request: Pick<import('./engine/engineContract.js').EngineTurnRequest,
+      'text' | 'developerInstructions' | 'images'>, additionalDirectories: string[]): Promise<void> {
     const controller = new AbortController()
     this.abort = controller
     const timeout = setTimeout(() => controller.abort(new Error('引擎执行超时')), 15 * 60_000)
     try {
-      await execute({ text, developerInstructions, additionalDirectories, cwd: this.cwd, model: this.model,
+      await execute({ text: request.text, developerInstructions: request.developerInstructions,
+        images: this.connectTextOnly ? request.images : undefined, additionalDirectories, cwd: this.cwd, model: this.model,
         apiBaseUrl: this.apiBaseUrl, authToken: this.authToken, sdkSessionId: this.sdkSessionId,
+        toolsDisabled: this.connectTextOnly,
         signal: controller.signal, emit: event => this.emitTurn(event),
         setSdkSessionId: id => { this.sdkSessionId = id },
         canUseTool: (name, input, options) => {
@@ -1009,7 +1016,8 @@ export class Session {
     const ac = new AbortController()
     this.abort = ac
     try {
-      const execute = this.id.startsWith('plan-review:') && this.toolPolicy === 'disabled' ? runZCodeReview : runZCodeTurn
+      const execute = (this.id.startsWith('plan-review:') || this.connectTextOnly) && this.toolPolicy === 'disabled'
+        ? runZCodeReview : runZCodeTurn
       await execute({ text, developerInstructions, cwd: this.cwd, model: this.model,
         sdkSessionId: this.sdkSessionId, permissionMode: this.permissionMode, toolPolicy: this.toolPolicy,
         signal: ac.signal, emit: event => this.emitTurn(event),
@@ -1031,12 +1039,13 @@ export class Session {
   }
 
   /** 跑一轮 OpenCode：委托 opencodeEngine（多 provider agent），AbortController 支持中断。 */
-  private async runOpencodeTurn(text: string, developerInstructions?: string): Promise<void> {
+  private async runOpencodeTurn(text: string, developerInstructions?: string, images?: readonly EngineImageInput[]): Promise<void> {
     const ac = new AbortController()
     this.abort = ac
     try {
       await runOpencodeTurn({
         text,
+        images,
         apiBaseUrl: this.apiBaseUrl,
         authToken: this.authToken,
         developerInstructions,
@@ -2062,8 +2071,9 @@ export class SessionManager {
     const cwd = options?.cwd || process.env.USERPROFILE || process.env.HOME || process.cwd()
     if (!this.acceptEngine(id, engine)) return
     const connectText = options?.toolPolicy === 'connect-text'
-    if (connectText && (!options?.cwd || !existsSync(options.cwd) || options.apiBaseUrl || options.conversation
-      || options.consultSource || images?.length || (engine !== 'claude' && engine !== 'codex'))) {
+    if (connectText && (!options?.cwd || !existsSync(options.cwd) || options.apiBaseUrl || options.authToken
+      || options.codexHome || options.conversation || options.consultSource || !isEngineId(engine)
+      || !CONNECT_TEXT_ENGINES.has(engine) || (images?.length && !CONNECT_IMAGE_ENGINES.has(engine)))) {
       this.emit(id, { type: 'error', code: 'CONNECT_SCOPE_INVALID', message: '直连文本工作区或运行配置不可用' })
       this.emit(id, { type: 'result', usage: {}, stopReason: 'error' })
       return
@@ -2125,7 +2135,11 @@ export class SessionManager {
       }
       return
     }
-    const s = new Session(id, cwd, (e) => this.emit(id, e))
+    let terminal: Record<string, unknown> | undefined
+    const s = new Session(id, cwd, event => {
+      if (connectText && event.type === 'result') terminal = event
+      else this.emit(id, event)
+    })
     if (isEngineId(engine)) s.engine = engine
     s.forgeSqlRegistration = false
     if (model) s.model = model
@@ -2138,7 +2152,7 @@ export class SessionManager {
     s.codexSpeed = normalizeCodexSpeed(options?.speed)
     s.connectTextOnly = connectText
     s.toolPolicy = connectText ? 'disabled' : options?.toolPolicy || 'default'
-    s.permissionMode = connectText ? 'dontAsk' : 'bypassPermissions'
+    s.permissionMode = connectText ? (engine === 'claude' ? 'dontAsk' : 'default') : 'bypassPermissions'
     s.perms.setMode(s.permissionMode)
     // 注册到 sessions map，使 interrupt(id) 能通过标准路径找到并中断 AbortController。
     // finally 保证不论成功/失败/中断都清理，不留僵尸 Session。
@@ -2147,9 +2161,23 @@ export class SessionManager {
       // 角色说明走 SDK 独立 systemPrompt 通道，user 只放任务+原文；仅影响这次一次性 query。
       // images 非空时 Claude 真正"看到"图片内容（base64 image content block），而不只是
       // 收到一段引用文字——供 PRD 澄清工具"直接粘贴图片"场景使用。
-      await s.runTurn(userPrompt, systemPrompt, images)
+      if (connectText && engine !== 'claude') {
+        // Fixed instructions and serialized request data travel together for native text-only RPC engines.
+        await s.runTurn(`${systemPrompt}\n\n${userPrompt}`, systemPrompt, images)
+      } else {
+        await s.runTurn(userPrompt, systemPrompt, images)
+      }
     } finally {
       this.sessions.delete(id)
+      if (connectText) {
+        try {
+          await s.dispose()
+          if (terminal) this.emit(id, terminal)
+        } catch {
+          this.emit(id, { type: 'error', code: 'CONNECT_CLEANUP_FAILED', message: '直连引擎未完成收尾' })
+          this.emit(id, { type: 'result', usage: {}, stopReason: 'error' })
+        }
+      }
     }
   }
 }
