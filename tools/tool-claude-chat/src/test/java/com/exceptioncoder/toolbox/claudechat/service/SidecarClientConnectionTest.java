@@ -2,6 +2,7 @@ package com.exceptioncoder.toolbox.claudechat.service;
 
 import com.exceptioncoder.toolbox.claudechat.config.ClaudeChatProperties;
 import com.exceptioncoder.toolbox.claudechat.config.ClaudeChatWsProperties;
+import com.exceptioncoder.toolbox.llm.spi.AgentOneShotRunner;
 import com.exceptioncoder.toolbox.llm.spi.AgentToolAssemblyProvider;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -28,6 +29,21 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class SidecarClientConnectionTest {
+    @Test
+    void usesADistinctMessageTypeForTheConnectTextPolicy() throws Exception {
+        var mapper = new ObjectMapper();
+        var client = new SidecarClient(new ClaudeChatProperties(), new ClaudeChatWsProperties(), mapper);
+        var connection = mock(WebSocketSession.class);
+        when(connection.isOpen()).thenReturn(true);
+        ReflectionTestUtils.setField(client, "session", connection);
+        var request = new AgentOneShotRunner.ExecutionRequest("system", "message", ".", null, "codex",
+                null, null, null, null, null, AgentOneShotRunner.TOOL_POLICY_CONNECT_TEXT);
+        client.oneShot("oneshot:external", request, "codex", List.of());
+        var message = org.mockito.ArgumentCaptor.forClass(TextMessage.class);
+        verify(connection).sendMessage(message.capture());
+        assertThat(mapper.readTree(message.getValue().getPayload()).path("type").asText()).isEqualTo("vibeConnectText");
+    }
+
     @Test
     void handshakeDeadlineClosesLateConnectionWithoutAdoptingIt() throws Exception {
         var properties = new ClaudeChatProperties();

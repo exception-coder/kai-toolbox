@@ -1,5 +1,7 @@
 package com.exceptioncoder.toolbox.claudechat.service;
 
+import com.exceptioncoder.toolbox.llm.spi.AgentOneShotRunner;
+
 import com.exceptioncoder.toolbox.claudechat.config.ClaudeChatProperties;
 import com.exceptioncoder.toolbox.claudechat.api.dto.ClaudeSessionOptions;
 import com.exceptioncoder.toolbox.claudechat.config.ClaudeChatWsProperties;
@@ -870,7 +872,9 @@ public class SidecarClient implements ReviewThreadForkGateway {
             TraceContext traceContext, AgentRunMetadata telemetry,
             com.exceptioncoder.toolbox.llm.spi.AgentOneShotRunner.Conversation conversation) {
         Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("type", "oneShot");
+        // Older sidecars must ignore this request instead of executing it with their default tool policy.
+        payload.put("type", AgentOneShotRunner.TOOL_POLICY_CONNECT_TEXT.equals(request.toolPolicy())
+                ? "vibeConnectText" : "oneShot");
         payload.put("sessionId", sessionId);
         payload.put("systemPrompt", nz(request.systemPrompt()));
         payload.put("userPrompt", nz(request.userPrompt()));

@@ -271,6 +271,32 @@ test('interactive consultation delivers one native final answer after the progre
   assert.equal(events.find(event => event.type === 'result')?.stopReason, 'end_turn')
 })
 
+test('Vibe Connect starts an isolated native text turn with no executable tools', async t => {
+  const home = await mkdtemp(join(tmpdir(), 'vibe-connect-'))
+  t.after(() => rm(home, { recursive: true, force: true }))
+  await writeFile(join(home, 'config.toml'), '[mcp_servers.local]\ncommand = "fixture"\n')
+  const peer = fixture('consultFinal')
+  t.after(() => peer.release())
+  const events: Record<string, unknown>[] = []
+  await runCodexTurn({
+    text: '整理这一段文字', developerInstructions: 'text only', cwd: home, codexHome: home,
+    toolPolicy: 'connect-text', finalAnswerOnly: true, permissionMode: 'bypassPermissions',
+    signal: new AbortController().signal, emit: event => events.push(event), setSdkSessionId: () => {},
+  }, options => {
+    assert.equal(options.threadId, undefined)
+    assert.equal(options.resident, false)
+    assert.equal(options.sandbox, 'read-only')
+    assert.equal(options.approvalPolicy, 'never')
+    assert.equal(options.forbidMcpTools, true)
+    assert.equal(options.config?.web_search, 'disabled')
+    assert.deepEqual(options.config?.mcp_servers, { local: { enabled: false } })
+    assert.equal((options.config?.features as Record<string, unknown>).shell_tool, false)
+    return runCodexAppServerTurn(options, peer.runtime)
+  })
+  assert.equal(events.find(event => event.type === 'assistantSnapshot')?.text, 'fixture answer')
+  assert.equal(events.find(event => event.type === 'result')?.stopReason, 'end_turn')
+})
+
 test('external user resumes the exact native thread with independent instructions and a marked title', async t => {
   const home = await mkdtemp(join(tmpdir(), 'external-consult-'))
   t.after(() => rm(home, { recursive: true, force: true }))

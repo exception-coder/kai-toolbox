@@ -33,6 +33,7 @@ public class AgentOneShotService implements AgentOneShotRunner {
 
     private static final String PREFIX = "oneshot:";
     private static final Set<String> SUPPORTED_ENGINES = Set.of(DEFAULT_ENGINE, "codex");
+    private static final long CONNECT_TIMEOUT_MS = TimeUnit.MINUTES.toMillis(2);
 
     private final SidecarProcessRegistry processRegistry;
     private final SidecarClient sidecar;
@@ -189,6 +190,8 @@ public class AgentOneShotService implements AgentOneShotRunner {
             span.fail("update drain active", null);
             throw new IllegalStateException("系统正在准备自动更新，暂不接受新的 Agent 任务，请稍后重试");
         }
+        long timeoutMs = TOOL_POLICY_CONNECT_TEXT.equals(request.toolPolicy())
+                ? Math.min(CONNECT_TIMEOUT_MS, props.getAgentOneShotTimeoutMs()) : props.getAgentOneShotTimeoutMs();
         try {
             if (conversation == null) {
                 sidecar.oneShot(id, request, engine, images, span.traceContext(), metadata);
@@ -198,13 +201,13 @@ public class AgentOneShotService implements AgentOneShotRunner {
             // A managed cancellation must retain its slot until Sidecar acknowledges terminal execution.
             // The owning durable task supplies the deadline and cancellation signal. Unknown exits are not replayed.
             ObservedResult result = call.managed ? call.future.get()
-                    : call.future.get(props.getAgentOneShotTimeoutMs(), TimeUnit.MILLISECONDS);
+                    : call.future.get(timeoutMs, TimeUnit.MILLISECONDS);
             span.success("end_turn");
             return result;
         } catch (TimeoutException e) {
             sidecar.interrupt(id);
             span.fail("timeout", e);
-            long seconds = props.getAgentOneShotTimeoutMs() / 1000;
+            long seconds = timeoutMs / 1000;
             String limit = seconds >= 60 ? (seconds / 60) + "分钟" : seconds + "s";
             throw new RuntimeException("高质量引擎超时：" + engine
                     + " 在 " + limit + " 内未返回结果", e);

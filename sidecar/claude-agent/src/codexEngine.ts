@@ -98,7 +98,7 @@ export function codexMcpCapabilities(
   forgeSqlRegistration = false,
   context: CodexMcpCapabilityContext = {},
 ): Array<{ name: string; status: string }> {
-  if (toolPolicy === 'disabled' || toolPolicy === REVIEW_ONLY_POLICY) return []
+  if (toolPolicy === 'disabled' || toolPolicy === REVIEW_ONLY_POLICY || toolPolicy === 'connect-text') return []
   if (toolPolicy === CONSULT_READONLY_POLICY) {
     const config = consultReadonlyCodexConfig(
       context.codexHome,
@@ -315,8 +315,8 @@ export function buildCodexConfig(speed: CodexSpeed, toolPolicy: string, codexHom
     ...(toolPolicy === CONSULT_READONLY_POLICY
       ? filterCodexAssembly(consultReadonlyCodexConfig(codexHome, sessionId, sourceRoot, consultEvidenceSystems,
         forgeSqlRegistration, managedBrowser, assembly?.runtimeSessionId?.startsWith('external-')), assembly)
-      : toolPolicy === REVIEW_ONLY_POLICY
-        ? reviewOnlyCodexConfig(codexHome, sessionId?.startsWith('plan-review:') === true)
+      : toolPolicy === REVIEW_ONLY_POLICY || toolPolicy === 'connect-text'
+        ? reviewOnlyCodexConfig(codexHome, toolPolicy === 'connect-text' || sessionId?.startsWith('plan-review:') === true)
       : toolPolicy === 'disabled'
         ? {}
         : standardToolboxMcpConfig(sessionId, forgeSqlRegistration)),
@@ -433,6 +433,12 @@ export async function runCodexTurn(ctx: CodexTurnCtx, runNative = runCodexAppSer
   }
   const safeCwd = existsSync(ctx.cwd) ? ctx.cwd : (process.env.USERPROFILE || process.env.HOME || process.cwd())
   const reviewOnly = ctx.toolPolicy === REVIEW_ONLY_POLICY
+  const connectText = ctx.toolPolicy === 'connect-text'
+  if (connectText && (safeCwd !== ctx.cwd || ctx.apiBaseUrl?.trim() || ctx.sdkSessionId)) {
+    ctx.emit({ type: 'error', code: 'CONNECT_SCOPE_INVALID', message: '直连文本工作区或运行配置不可用' })
+    ctx.emit({ type: 'result', usage: {}, stopReason: 'error' })
+    return
+  }
   const handoff = reviewOnly && ctx.handoffConfirmation === true
   if (reviewOnly && !handoff && !isReviewWorkspace(safeCwd)) {
     ctx.emit({ type: 'error', code: 'REVIEW_WORKSPACE_FORBIDDEN', message: '计划评审工作目录不在隔离评审根目录内，已拒绝启动' })
@@ -470,7 +476,7 @@ export async function runCodexTurn(ctx: CodexTurnCtx, runNative = runCodexAppSer
   const consultReadonly = ctx.toolPolicy === CONSULT_READONLY_POLICY
   const browser = vibeBrowserRequestForTurn(ctx)
   const consultSourceRoot = consultReadonly && !ctx.externalSourceScope && ctx.cwd.trim() ? resolve(ctx.cwd) : undefined
-  const { approvalPolicy, sandboxMode } = reviewOnly || ctx.strictThreadContinuity || ctx.externalSourceScope
+  const { approvalPolicy, sandboxMode } = reviewOnly || connectText || ctx.strictThreadContinuity || ctx.externalSourceScope
     ? { approvalPolicy: 'never' as ApprovalMode, sandboxMode: 'read-only' as SandboxMode }
     : toolsDisabled || consultReadonly
     ? { approvalPolicy: 'never' as ApprovalMode, sandboxMode: IS_WINDOWS ? 'danger-full-access' as SandboxMode : 'read-only' as SandboxMode }
@@ -554,7 +560,7 @@ export async function runCodexTurn(ctx: CodexTurnCtx, runNative = runCodexAppSer
       requiredMcpTools: ctx.externalSourceScope
         ? ctx.consultToolAssembly?.tools.map(tool => ({ server: 'consult-readonly', tool }))
         : consultReadonly || browser ? requiredMcpTools : undefined,
-      forbidMcpTools: reviewOnly || (ctx.strictThreadContinuity && !ctx.externalSourceScope),
+      forbidMcpTools: reviewOnly || connectText || (ctx.strictThreadContinuity && !ctx.externalSourceScope),
       enforceMcpToolAllowlist: ctx.externalSourceScope,
       finalAnswerOnly: ctx.finalAnswerOnly || (consultReadonly && !voice),
     }
@@ -616,7 +622,7 @@ export async function runCodexTurn(ctx: CodexTurnCtx, runNative = runCodexAppSer
       return
     }
     if (emitCodexThreadWriterConflict(error, ctx.emit)) return
-    if (!ctx.strictThreadContinuity && !ctx.finalAnswerOnly && !voice && !handoff && !consultReadonly && !browser && error instanceof CodexAppServerTurnError && error.retrySafe
+    if (!connectText && !ctx.strictThreadContinuity && !ctx.finalAnswerOnly && !voice && !handoff && !consultReadonly && !browser && error instanceof CodexAppServerTurnError && error.retrySafe
       && !isPermanentMcpInitializationFailure(error)) {
       const diagnostic = isRetryableMcpInitializationFailure(error) ? `；${toolboxMcpRuntimeDiagnostics()}` : ''
       ctx.emit({

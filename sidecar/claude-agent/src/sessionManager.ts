@@ -205,6 +205,7 @@ export class Session {
   engine: Engine = 'claude'
   /** 会话级权限模式，每轮 query 传入；运行中切换下一轮生效。 */
   permissionMode = 'default'
+  connectTextOnly = false
   /** 一次性分析可设 disabled，移除 Claude 内置工具与设置源。 */
   toolPolicy = 'default'
   /** 后端会话快照授权的跨系统只读证据范围。 */
@@ -806,6 +807,7 @@ export class Session {
             ...(this.toolPolicy === 'disabled' || this.toolPolicy === 'review-only'
               ? { tools: [], settingSources: [] }
               : {}),
+            ...(this.connectTextOnly ? { persistSession: false, maxTurns: 1, strictMcpConfig: true } : {}),
             ...(this.toolPolicy === 'consult-readonly'
               ? {
                   allowedTools: [
@@ -838,8 +840,9 @@ export class Session {
             permissionMode: this.permissionMode,
             includePartialMessages: true,
             promptSuggestions,
-            canUseTool: this.strictNativeResume
-              ? async () => ({ behavior: 'deny', message: '接管确认期间禁止工具调用' }) : this.perms.canUseTool,
+            canUseTool: this.strictNativeResume || this.connectTextOnly
+              ? async () => ({ behavior: 'deny', message: this.connectTextOnly ? '本轮禁止工具调用' : '接管确认期间禁止工具调用' })
+              : this.perms.canUseTool,
             abortController: ac,
             // 把 native 二进制的 stderr 透到 sidecar 日志，失败时也并入错误信息
             stderr: (s: string) => {
@@ -2058,6 +2061,13 @@ export class SessionManager {
   ): Promise<void> {
     const cwd = options?.cwd || process.env.USERPROFILE || process.env.HOME || process.cwd()
     if (!this.acceptEngine(id, engine)) return
+    const connectText = options?.toolPolicy === 'connect-text'
+    if (connectText && (!options?.cwd || !existsSync(options.cwd) || options.apiBaseUrl || options.conversation
+      || options.consultSource || images?.length || (engine !== 'claude' && engine !== 'codex'))) {
+      this.emit(id, { type: 'error', code: 'CONNECT_SCOPE_INVALID', message: '直连文本工作区或运行配置不可用' })
+      this.emit(id, { type: 'result', usage: {}, stopReason: 'error' })
+      return
+    }
     if (engine === 'codex') {
       const controller = new AbortController()
       this.oneShotControllers.set(id, controller)
@@ -2081,7 +2091,7 @@ export class SessionManager {
           throw new Error('无效的实施答疑会话配置')
         }
         await (conversation ? runCodexTurn : runEphemeralCodexTurn)({
-          text: conversation || assembly ? userPrompt : options?.toolPolicy === 'disabled'
+          text: conversation || assembly || connectText ? userPrompt : options?.toolPolicy === 'disabled'
             ? `${systemPrompt}\n\n禁止调用任何工具、命令、网络或文件操作，只能根据消息中提供的证据输出答案。\n\n${userPrompt}`
             : `${systemPrompt}\n\n${userPrompt}`,
           cwd,
@@ -2096,10 +2106,10 @@ export class SessionManager {
           images,
           permissionMode: 'bypassPermissions',
           toolPolicy: options?.toolPolicy,
-          developerInstructions: conversation || assembly ? systemPrompt : undefined,
+          developerInstructions: conversation || assembly || connectText ? systemPrompt : undefined,
           consultToolAssembly: assembly,
           externalSourceScope: Boolean(assembly),
-          finalAnswerOnly: id.startsWith('oneshot:consult-backend:'),
+          finalAnswerOnly: connectText || id.startsWith('oneshot:consult-backend:'),
           outputSchema: options?.outputSchema,
           strictThreadContinuity: Boolean(conversation),
           threadTitle: conversation?.title,
@@ -2126,9 +2136,10 @@ export class SessionManager {
       ? options?.reasoningEffort
       : undefined
     s.codexSpeed = normalizeCodexSpeed(options?.speed)
-    s.toolPolicy = options?.toolPolicy || 'default'
-    s.permissionMode = 'bypassPermissions'
-    s.perms.setMode('bypassPermissions')
+    s.connectTextOnly = connectText
+    s.toolPolicy = connectText ? 'disabled' : options?.toolPolicy || 'default'
+    s.permissionMode = connectText ? 'dontAsk' : 'bypassPermissions'
+    s.perms.setMode(s.permissionMode)
     // 注册到 sessions map，使 interrupt(id) 能通过标准路径找到并中断 AbortController。
     // finally 保证不论成功/失败/中断都清理，不留僵尸 Session。
     this.sessions.set(id, s)

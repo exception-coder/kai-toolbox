@@ -9,6 +9,7 @@
 | 项目原生 CI/CD | 发布目录、命令、独立任务、状态、权限及缺失时编写模板 | [project-native-cicd.md](standards/project-native-cicd.md) |
 | AI 编程架构套件 | 整体协作图与可编辑源文件、组件职责、协作流程、重大改动同步约定、上下文与事实边界 | [ai-coding-architecture.md](ai-coding-architecture.md) |
 | Vibe Coding 会话 | 官方 Codex 原生语音、恢复边界与验证入口 | [会话说明](../frontend/src/features/claude-chat/README.md) |
+| Vibe Coding 直连 | 脚本调用 Claude、Codex 和设置 IP 白名单 | [接入说明](architecture/vibe-connect-api.md) |
 | 手机客户端 | Android／鸿蒙原生工程、受限能力桥接、构建签名与真机验收状态 | [手机客户端](../mobile/README.md) |
 | 公共 Agent 调用 | 一次性文本、流式结果、Bean 注入与引擎支持边界 | [toolbox-llm](../toolbox-llm/README.md) |
 | 架构 | 平台架构、模块边界与运行机制 | [architecture/](architecture/) |

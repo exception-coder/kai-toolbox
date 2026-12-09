@@ -18,6 +18,7 @@ import java.util.function.Consumer;
 public interface AgentOneShotRunner {
     String DEFAULT_ENGINE = "claude";
     String TOOL_POLICY_DISABLED = "disabled";
+    String TOOL_POLICY_CONNECT_TEXT = "connect-text";
     String TOOL_POLICY_CONSULT_READONLY = "consult-readonly";
 
     /** 返回实现声明支持的引擎；空集合表示未声明，不代表安装、登录或额度检查通过。 */

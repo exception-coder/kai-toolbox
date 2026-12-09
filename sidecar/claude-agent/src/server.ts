@@ -420,6 +420,7 @@ wss.on('connection', (ws) => {
         break
       }
       case 'oneShot':
+      case 'vibeConnectText':
         agentTracing.begin(sessionId, msg.traceContext, msg.telemetry)
         void manager.oneShot(
           sessionId,
@@ -435,7 +436,7 @@ wss.on('connection', (ws) => {
             apiBaseUrl: msg.apiBaseUrl as string | undefined,
             authToken: msg.authToken as string | undefined,
             codexHome: msg.codexHome as string | undefined,
-            toolPolicy: msg.toolPolicy as string | undefined,
+            toolPolicy: type === 'vibeConnectText' ? 'connect-text' : msg.toolPolicy as string | undefined,
             consultSource: msg.consultSource,
             outputSchema: msg.outputSchema,
             conversation: msg.conversation as { id: string; threadId?: string; title: string } | undefined,
