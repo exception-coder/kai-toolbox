@@ -26,6 +26,10 @@ import '../styles/workbench-theme.css'
 import '../styles/mobile-workspace.css'
 import '../styles/mobile-composer.css'
 
+function readDiscussionRecipient(key: string) {
+  try { return localStorage.getItem(key) === 'ai' } catch { return false }
+}
+
 export function SharedConversation({ sessionId }: { sessionId: string }) {
   const { activate, chat } = useChatRuntime()
   const { user } = useAuth()
@@ -48,7 +52,10 @@ export function SharedConversation({ sessionId }: { sessionId: string }) {
   const discussion = useSharedDiscussion(sessionId, canReply && !denied && session?.discussionEnabled !== undefined)
   const groupMode = discussion.enabled ?? session?.discussionEnabled ?? false
   const canAttach = !groupMode || discussion.imagesSupported
-  const [mention, setMention] = useState(false)
+  const recipientKey = `forge.shared-recipient:${user?.userId ?? 'local'}:${sessionId}`
+  const savedMention = useMemo(() => readDiscussionRecipient(recipientKey), [recipientKey])
+  const [recipient, setRecipient] = useState<{ key: string; ai: boolean }>()
+  const mention = recipient?.key === recipientKey ? recipient.ai : savedMention
   const [quotePicker, setQuotePicker] = useState(false)
   const [quotes, setQuotes] = useState<Array<{ id: number; label: string }>>([])
   const [posting, setPosting] = useState(false)
@@ -58,7 +65,7 @@ export function SharedConversation({ sessionId }: { sessionId: string }) {
   const draftScope = groupMode ? `discussion:${sessionId}` : sessionId
   const attachmentScope = groupMode ? `${draftScope}:${user?.userId ?? ''}` : sessionId
   const [draft, setDraft] = useDraft(draftScope)
-  useEffect(() => { setMention(false); setQuotes([]); setPostNotice(undefined) }, [groupMode])
+  useEffect(() => { setQuotePicker(false); setQuotes([]); setPostNotice(undefined) }, [groupMode, recipientKey])
   const [attachments, setAttachments] = useDraftAttachments(attachmentScope)
   const [uploading] = useDraftAttachmentUploads(attachmentScope)
   const { uploadFiles, error } = useComposerFileUpload({ sessionId, draftKey: attachmentScope, imageOnly: groupMode,
@@ -87,9 +94,14 @@ export function SharedConversation({ sessionId }: { sessionId: string }) {
     setQuotes(previous => previous.length >= 5 || previous.some(quote => quote.id === item.id) ? previous : [
       ...previous, { id: item.id, label: `${item.author.displayName} · ${item.text.slice(0, 60) || '图片'}` },
     ])
-    setMention(true)
     setQuotePicker(false)
   }, [])
+
+  function chooseRecipient(ai: boolean) {
+    setRecipient({ key: recipientKey, ai })
+    try { localStorage.setItem(recipientKey, ai ? 'ai' : 'members') } catch { /* Use the in-page choice if storage is unavailable. */ }
+    if (!ai) { setQuotePicker(false); setQuotes([]) }
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -109,7 +121,6 @@ export function SharedConversation({ sessionId }: { sessionId: string }) {
         retry.current = null
         setDraft('')
         setAttachments([])
-        setMention(false)
         setQuotes([])
         if (mention) setPostNotice({ text: '已提交给 AI，可在发送记录核对进度。', failed: false })
         else void discussion.refresh()
@@ -147,7 +158,7 @@ export function SharedConversation({ sessionId }: { sessionId: string }) {
 
   return <div className="flex h-full min-h-0 w-full min-w-0 overflow-hidden bg-background">
     {canReply && <ReceivedShareNavigation session={session} />}
-    <section className="cc-mobile-coding-workspace cc-shared-conversation flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background">
+    <section className="cc-mobile-coding-workspace cc-shared-conversation flex min-h-0 min-w-0 flex-1 flex-col overflow-clip bg-background">
     <SharedConversationHeader title={canReply ? session.title : null} mode={canReply ? '可回复' : '正在核验'}
       session={canReply ? session : null} onAccessLost={recheckAccess} />
     {canReply && (current || groupMode) ? <div className="mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col">
@@ -169,32 +180,34 @@ export function SharedConversation({ sessionId }: { sessionId: string }) {
       <form onSubmit={submit}>
       {groupMode && <>
         {postNotice && <p role={postNotice.failed ? 'alert' : 'status'} className="px-2 text-sm text-muted-foreground">{postNotice.text}</p>}
-        <div className="flex flex-wrap items-center justify-between gap-x-2 px-2">
-          <span role="status" className={mention ? 'text-sm font-medium text-foreground' : 'text-sm text-muted-foreground'}>
-            {mention ? '本条发送给 AI' : '本条发送给成员'}
-          </span>
-          <Button type="button" variant={mention ? 'secondary' : 'ghost'} className="min-h-11 px-2" disabled={posting}
-            onClick={() => { setMention(value => !value); textarea.current?.focus() }}>
-            {mention ? '改发给成员' : '请 AI 回复'}
-          </Button>
+        <div className="flex flex-wrap items-center gap-x-2 px-2">
+          <div role="group" aria-label="发送对象" className="flex items-center gap-1">
+            <span className="mr-1 text-sm text-muted-foreground">发给</span>
+            <Button type="button" variant={mention ? 'ghost' : 'secondary'} className="min-h-11 min-w-11 px-2" disabled={posting}
+              aria-pressed={!mention} onMouseDown={event => { if (document.activeElement === textarea.current) event.preventDefault() }}
+              onClick={() => chooseRecipient(false)}>成员</Button>
+            <Button type="button" variant={mention ? 'secondary' : 'ghost'} className="min-h-11 min-w-11 px-2" disabled={posting}
+              aria-pressed={mention} onMouseDown={event => { if (document.activeElement === textarea.current) event.preventDefault() }}
+              onClick={() => chooseRecipient(true)}>AI</Button>
+          </div>
+          {mention && <Popover open={quotePicker} onOpenChange={setQuotePicker}>
+            <PopoverTrigger asChild><Button type="button" variant="ghost" className="min-h-11"
+              disabled={posting || quotes.length >= 5}>引用讨论</Button></PopoverTrigger>
+            <PopoverContent align="start" className="max-h-[48dvh] w-72 max-w-[calc(100vw-2rem)] overflow-y-auto p-1" aria-label="选择讨论"
+              onCloseAutoFocus={event => { event.preventDefault(); textarea.current?.focus({ preventScroll: true }) }}>
+              {!discussion.messages.length && <p className="p-3 text-sm text-muted-foreground">暂无可引用的讨论</p>}
+              {discussion.messages.slice().reverse().map(item => <Button key={item.id} type="button" variant="ghost"
+                className="min-h-11 w-full justify-start text-left" disabled={quotes.some(quote => quote.id === item.id) || quotes.length >= 5}
+                onClick={() => quoteDiscussion(item)}><span className="truncate">{item.author.displayName} · {item.text || '图片'}</span></Button>)}
+            </PopoverContent>
+          </Popover>}
         </div>
         {mention && <p className="px-2 text-xs text-muted-foreground">AI 只接收本条消息、所选图片及手动引用</p>}
-        {mention && <Popover open={quotePicker} onOpenChange={setQuotePicker}>
-          <PopoverTrigger asChild><Button type="button" variant="ghost" className="min-h-11"
-            disabled={posting || quotes.length >= 5}>引用讨论</Button></PopoverTrigger>
-          <PopoverContent align="start" className="max-h-[48dvh] w-72 max-w-[calc(100vw-2rem)] overflow-y-auto p-1" aria-label="选择讨论"
-            onCloseAutoFocus={event => { event.preventDefault(); textarea.current?.focus() }}>
-            {!discussion.messages.length && <p className="p-3 text-sm text-muted-foreground">暂无可引用的讨论</p>}
-            {discussion.messages.slice().reverse().map(item => <Button key={item.id} type="button" variant="ghost"
-              className="min-h-11 w-full justify-start text-left" disabled={quotes.some(quote => quote.id === item.id) || quotes.length >= 5}
-              onClick={() => quoteDiscussion(item)}><span className="truncate">{item.author.displayName} · {item.text || '图片'}</span></Button>)}
-          </PopoverContent>
-        </Popover>}
-        {mention && quotes.map(quote => <Button key={quote.id} type="button" variant="ghost" className="max-w-full min-h-11"
+        {mention && quotes.length > 0 && <div className="cc-shared-quotes flex max-h-24 flex-wrap overflow-y-auto">{quotes.map(quote => <Button key={quote.id} type="button" variant="ghost" className="max-w-full min-h-11"
           aria-label={`移除引用 ${quote.label}`} disabled={posting}
           onClick={() => setQuotes(previous => previous.filter(item => item.id !== quote.id))}>
           <span className="truncate">{quote.label}</span><span aria-hidden="true">×</span>
-        </Button>)}
+        </Button>)}</div>}
       </>}
       {attachments.length > 0 && <div className="flex max-h-24 min-w-0 flex-wrap gap-1 overflow-y-auto">
         {attachments.map(file => <Button key={file.id} type="button" variant="ghost" size="sm" className="min-w-0 max-w-full"

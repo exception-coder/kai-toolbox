@@ -26,6 +26,7 @@ export function AppShell() {
   const collapsedBeforeConsultRef = useRef<boolean | null>(null)
   const wasConsultRouteRef = useRef(false)
   const location = useLocation()
+  const sharedCollaboration = Boolean(resolveSharingRoute(location.pathname, location.search)?.collaboration)
   const { brand } = useBrand()
   const windowControlsOverlayVisible = useWindowControlsOverlay()
   const shellless = location.pathname === '/tools/welfare-sign/fullscreen'
@@ -85,15 +86,26 @@ export function AppShell() {
     const vv = window.visualViewport
     if (!vv) return
     const update = () => {
+      // Embedded mobile browsers can pan the visual viewport when focusing the composer.
+      if (sharedCollaboration && vv.scale !== 1) return
       document.documentElement.style.setProperty('--app-vh', `${vv.height}px`)
+      if (sharedCollaboration) document.documentElement.style.setProperty('--shared-vv-top', `${vv.offsetTop}px`)
     }
     update()
     vv.addEventListener('resize', update)
-    return () => vv.removeEventListener('resize', update)
-  }, [])
+    if (sharedCollaboration) vv.addEventListener('scroll', update)
+    return () => {
+      vv.removeEventListener('resize', update)
+      if (sharedCollaboration) {
+        vv.removeEventListener('scroll', update)
+        document.documentElement.style.removeProperty('--shared-vv-top')
+      }
+    }
+  }, [sharedCollaboration])
 
-  if (resolveSharingRoute(location.pathname, location.search)?.collaboration) {
-    return <main className="overflow-hidden bg-background text-foreground" style={{ height: 'var(--app-vh, 100dvh)' }}><Outlet /></main>
+  if (sharedCollaboration) {
+    return <main className="fixed inset-x-0 top-[var(--shared-vv-top,0px)] overflow-clip bg-background text-foreground md:static"
+      style={{ height: 'var(--app-vh, 100dvh)' }}><Outlet /></main>
   }
 
   return (

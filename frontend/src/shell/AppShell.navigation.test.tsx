@@ -24,7 +24,36 @@ vi.mock('./featureRegistry', () => ({
     { id: 'slow', name: '稍慢的功能', entry: '/slow', icon: () => null, requiredPermission: 'menu:slow', routes: [] }],
 }))
 
-afterEach(() => { cleanup(); search.mockClear(); history.replaceState(null, '', '/') })
+afterEach(() => {
+  cleanup(); search.mockClear(); history.replaceState(null, '', '/')
+  vi.unstubAllGlobals()
+  document.documentElement.style.removeProperty('--app-vh')
+})
+
+it('fits a shared conversation to a mobile visual viewport as the keyboard pans and closes', () => {
+  const viewport = Object.assign(new EventTarget(), { height: 760, offsetTop: 0, scale: 1 })
+  vi.stubGlobal('visualViewport', viewport)
+  history.replaceState(null, '', '/tools/claude-chat?sessionId=shared&collaboration=1')
+  const view = render(<WorkspaceRouter><Routes><Route element={<AppShell />}>
+    <Route path="/tools/claude-chat" element={<textarea aria-label="消息输入" />} />
+  </Route></Routes></WorkspaceRouter>)
+  const shell = screen.getByRole('main')
+  expect(shell).toHaveClass('fixed', 'overflow-clip')
+  expect(shell.style.height).toBe('var(--app-vh, 100dvh)')
+  viewport.height = 360
+  viewport.dispatchEvent(new Event('resize'))
+  viewport.offsetTop = 96
+  viewport.dispatchEvent(new Event('scroll'))
+  expect(document.documentElement.style.getPropertyValue('--app-vh')).toBe('360px')
+  expect(document.documentElement.style.getPropertyValue('--shared-vv-top')).toBe('96px')
+  viewport.height = 760
+  viewport.offsetTop = 0
+  viewport.dispatchEvent(new Event('resize'))
+  expect(document.documentElement.style.getPropertyValue('--app-vh')).toBe('760px')
+  expect(document.documentElement.style.getPropertyValue('--shared-vv-top')).toBe('0px')
+  view.unmount()
+  expect(document.documentElement.style.getPropertyValue('--shared-vv-top')).toBe('')
+})
 
 function LocationProbe() { return <output data-testid="current-location">{useLocation().pathname}</output> }
 
