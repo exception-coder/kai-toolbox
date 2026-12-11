@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Check, ChevronDown, ImagePlus, Plus, Send, Square } from 'lucide-react'
+import { Check, ChevronDown, ImagePlus, Plus, Send, Sparkles, Square, UsersRound } from 'lucide-react'
 import { Link, Navigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ApiError } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
+import { cn } from '@/lib/utils'
 import { ComposerTextarea } from '../components/ComposerTextarea'
 import { MessageList } from '../components/MessageList'
 import { PermissionDialog } from '../components/PermissionDialog'
@@ -227,13 +228,15 @@ export function SharedConversation({ sessionId }: { sessionId: string }) {
         {current?.running && <Button type="button" variant="ghost" size="icon" className="size-11 shrink-0" disabled={current.interrupting}
           aria-label="停止当前回复" onClick={current.interrupt}><Square /></Button>}
         {groupMode && <Popover open={recipientOpen} onOpenChange={open => { setRecipientOpen(open); if (!open) setQuotePicker(false) }}>
-          <PopoverTrigger asChild><Button type="button" variant={mention ? 'secondary' : 'ghost'} disabled={posting}
-            aria-label={`发送对象：${mention ? 'AI' : '成员'}`} className="min-h-11 shrink-0 gap-1 rounded-full border px-2"
+          <PopoverTrigger asChild><Button type="button" variant="ghost" disabled={posting}
+            aria-label={`发送对象：${mention ? 'AI' : '成员'}`}
+            className={cn('min-h-11 shrink-0 gap-1 rounded-full px-2', mention ? 'bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary' : 'bg-muted/55')}
             onPointerDown={() => { restoreComposerFocus.current = document.activeElement === textarea.current }}>
-            {mention ? 'AI' : '成员'}<ChevronDown aria-hidden="true" className="size-3.5" />
+            {mention ? <Sparkles aria-hidden="true" /> : <UsersRound aria-hidden="true" className="text-muted-foreground" />}
+            {mention ? 'AI' : '成员'}<ChevronDown aria-hidden="true" className="text-muted-foreground" />
           </Button></PopoverTrigger>
           <PopoverContent side="top" align="end" collisionPadding={12} aria-label={quotePicker ? '选择讨论' : '发给谁'}
-            className="max-h-[min(48dvh,var(--radix-popover-content-available-height))] w-52 max-w-[calc(100vw-2rem)] overflow-y-auto p-1"
+            className="max-h-[min(48dvh,var(--radix-popover-content-available-height))] w-52 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl p-1.5"
             onInteractOutside={() => { restoreComposerFocus.current = false }}
             onCloseAutoFocus={event => {
               if (!restoreComposerFocus.current) return
@@ -249,10 +252,23 @@ export function SharedConversation({ sessionId }: { sessionId: string }) {
                 onClick={() => quoteDiscussion(item)}><span className="truncate">{item.author.displayName} · {item.text || '图片'}</span></Button>)}
             </> : <>
               <p className="px-3 py-2 text-xs font-medium text-muted-foreground">发给谁</p>
-              {[false, true].map(ai => <Button key={String(ai)} type="button" variant="ghost" aria-pressed={mention === ai}
-                className="min-h-11 w-full justify-between" onClick={() => chooseRecipient(ai)}>
-                {ai ? 'AI' : '成员'}{mention === ai && <Check aria-hidden="true" className="size-4 text-primary" />}
-              </Button>)}
+              {[false, true].map(ai => {
+                const label = ai ? 'AI' : '成员'
+                const description = ai ? '请 AI 回复' : '在共享会话里讨论'
+                const selected = mention === ai
+                return <Button key={label} type="button" variant="ghost" aria-label={label} aria-description={description}
+                  aria-pressed={selected} className={cn('h-auto min-h-12 w-full justify-start gap-2.5 px-2 py-1.5 text-left', selected && 'bg-accent')}
+                  onClick={() => chooseRecipient(ai)}>
+                  <span className={cn('grid size-8 shrink-0 place-items-center rounded-md', ai ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground')}>
+                    {ai ? <Sparkles aria-hidden="true" /> : <UsersRound aria-hidden="true" />}
+                  </span>
+                  <span className="min-w-0 flex-1 leading-tight">
+                    <span className="block">{label}</span>
+                    <span className="mt-0.5 block text-xs font-normal text-muted-foreground">{description}</span>
+                  </span>
+                  {selected && <Check aria-hidden="true" className="text-primary" />}
+                </Button>
+              })}
               {mention && <div className="border-t">
                 <Button type="button" variant="ghost" className="min-h-11 w-full justify-start"
                   disabled={quotes.length >= 5} onClick={() => setQuotePicker(true)}>引用讨论</Button>
