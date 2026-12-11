@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ImagePlus, Plus, Send, Square } from 'lucide-react'
+import { Check, ChevronDown, ImagePlus, Plus, Send, Square } from 'lucide-react'
 import { Link, Navigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -56,7 +56,9 @@ export function SharedConversation({ sessionId }: { sessionId: string }) {
   const savedMention = useMemo(() => readDiscussionRecipient(recipientKey), [recipientKey])
   const [recipient, setRecipient] = useState<{ key: string; ai: boolean }>()
   const mention = recipient?.key === recipientKey ? recipient.ai : savedMention
+  const [recipientOpen, setRecipientOpen] = useState(false)
   const [quotePicker, setQuotePicker] = useState(false)
+  const restoreComposerFocus = useRef(false)
   const [quotes, setQuotes] = useState<Array<{ id: number; label: string }>>([])
   const [posting, setPosting] = useState(false)
   const [postNotice, setPostNotice] = useState<{ text: string; failed: boolean }>()
@@ -65,7 +67,7 @@ export function SharedConversation({ sessionId }: { sessionId: string }) {
   const draftScope = groupMode ? `discussion:${sessionId}` : sessionId
   const attachmentScope = groupMode ? `${draftScope}:${user?.userId ?? ''}` : sessionId
   const [draft, setDraft] = useDraft(draftScope)
-  useEffect(() => { setQuotePicker(false); setQuotes([]); setPostNotice(undefined) }, [groupMode, recipientKey])
+  useEffect(() => { setRecipientOpen(false); setQuotePicker(false); setQuotes([]); setPostNotice(undefined) }, [groupMode, recipientKey])
   const [attachments, setAttachments] = useDraftAttachments(attachmentScope)
   const [uploading] = useDraftAttachmentUploads(attachmentScope)
   const { uploadFiles, error } = useComposerFileUpload({ sessionId, draftKey: attachmentScope, imageOnly: groupMode,
@@ -94,12 +96,14 @@ export function SharedConversation({ sessionId }: { sessionId: string }) {
     setQuotes(previous => previous.length >= 5 || previous.some(quote => quote.id === item.id) ? previous : [
       ...previous, { id: item.id, label: `${item.author.displayName} · ${item.text.slice(0, 60) || '图片'}` },
     ])
+    setRecipientOpen(false)
     setQuotePicker(false)
   }, [])
 
   function chooseRecipient(ai: boolean) {
     setRecipient({ key: recipientKey, ai })
     try { localStorage.setItem(recipientKey, ai ? 'ai' : 'members') } catch { /* Use the in-page choice if storage is unavailable. */ }
+    setRecipientOpen(false)
     if (!ai) { setQuotePicker(false); setQuotes([]) }
   }
 
@@ -180,29 +184,6 @@ export function SharedConversation({ sessionId }: { sessionId: string }) {
       <form onSubmit={submit}>
       {groupMode && <>
         {postNotice && <p role={postNotice.failed ? 'alert' : 'status'} className="px-2 text-sm text-muted-foreground">{postNotice.text}</p>}
-        <div className="flex flex-wrap items-center gap-x-2 px-2">
-          <div role="group" aria-label="发送对象" className="flex items-center gap-1">
-            <span className="mr-1 text-sm text-muted-foreground">发给</span>
-            <Button type="button" variant={mention ? 'ghost' : 'secondary'} className="min-h-11 min-w-11 px-2" disabled={posting}
-              aria-pressed={!mention} onMouseDown={event => { if (document.activeElement === textarea.current) event.preventDefault() }}
-              onClick={() => chooseRecipient(false)}>成员</Button>
-            <Button type="button" variant={mention ? 'secondary' : 'ghost'} className="min-h-11 min-w-11 px-2" disabled={posting}
-              aria-pressed={mention} onMouseDown={event => { if (document.activeElement === textarea.current) event.preventDefault() }}
-              onClick={() => chooseRecipient(true)}>AI</Button>
-          </div>
-          {mention && <Popover open={quotePicker} onOpenChange={setQuotePicker}>
-            <PopoverTrigger asChild><Button type="button" variant="ghost" className="min-h-11"
-              disabled={posting || quotes.length >= 5}>引用讨论</Button></PopoverTrigger>
-            <PopoverContent align="start" className="max-h-[48dvh] w-72 max-w-[calc(100vw-2rem)] overflow-y-auto p-1" aria-label="选择讨论"
-              onCloseAutoFocus={event => { event.preventDefault(); textarea.current?.focus({ preventScroll: true }) }}>
-              {!discussion.messages.length && <p className="p-3 text-sm text-muted-foreground">暂无可引用的讨论</p>}
-              {discussion.messages.slice().reverse().map(item => <Button key={item.id} type="button" variant="ghost"
-                className="min-h-11 w-full justify-start text-left" disabled={quotes.some(quote => quote.id === item.id) || quotes.length >= 5}
-                onClick={() => quoteDiscussion(item)}><span className="truncate">{item.author.displayName} · {item.text || '图片'}</span></Button>)}
-            </PopoverContent>
-          </Popover>}
-        </div>
-        {mention && <p className="px-2 text-xs text-muted-foreground">AI 只接收本条消息、所选图片及手动引用</p>}
         {mention && quotes.length > 0 && <div className="cc-shared-quotes flex max-h-24 flex-wrap overflow-y-auto">{quotes.map(quote => <Button key={quote.id} type="button" variant="ghost" className="max-w-full min-h-11"
           aria-label={`移除引用 ${quote.label}`} disabled={posting}
           onClick={() => setQuotes(previous => previous.filter(item => item.id !== quote.id))}>
@@ -242,9 +223,44 @@ export function SharedConversation({ sessionId }: { sessionId: string }) {
             if (!event.repeat) event.currentTarget.form?.requestSubmit()
           }}
           onPaste={event => { if (canAttach && event.clipboardData.files.length) { event.preventDefault(); void uploadFiles(event.clipboardData.files) } }}
-          rows={1} className="block max-h-32 min-h-11 w-full resize-none bg-transparent px-2 py-2.5 text-base leading-6 outline-none" placeholder={groupMode ? mention ? '输入给 AI 的问题…' : '和成员讨论…' : '输入消息…'} />
+          rows={1} className="block max-h-32 min-h-11 w-full resize-none bg-transparent px-2 py-2.5 text-base leading-6 outline-none" placeholder={groupMode ? mention ? '问 AI…' : '和成员讨论…' : '输入消息…'} />
         {current?.running && <Button type="button" variant="ghost" size="icon" className="size-11 shrink-0" disabled={current.interrupting}
           aria-label="停止当前回复" onClick={current.interrupt}><Square /></Button>}
+        {groupMode && <Popover open={recipientOpen} onOpenChange={open => { setRecipientOpen(open); if (!open) setQuotePicker(false) }}>
+          <PopoverTrigger asChild><Button type="button" variant={mention ? 'secondary' : 'ghost'} disabled={posting}
+            aria-label={`发送对象：${mention ? 'AI' : '成员'}`} className="min-h-11 shrink-0 gap-1 rounded-full border px-2"
+            onPointerDown={() => { restoreComposerFocus.current = document.activeElement === textarea.current }}>
+            {mention ? 'AI' : '成员'}<ChevronDown aria-hidden="true" className="size-3.5" />
+          </Button></PopoverTrigger>
+          <PopoverContent side="top" align="end" collisionPadding={12} aria-label={quotePicker ? '选择讨论' : '发给谁'}
+            className="max-h-[min(48dvh,var(--radix-popover-content-available-height))] w-52 max-w-[calc(100vw-2rem)] overflow-y-auto p-1"
+            onInteractOutside={() => { restoreComposerFocus.current = false }}
+            onCloseAutoFocus={event => {
+              if (!restoreComposerFocus.current) return
+              event.preventDefault()
+              restoreComposerFocus.current = false
+              textarea.current?.focus({ preventScroll: true })
+            }}>
+            {quotePicker ? <>
+              <Button autoFocus type="button" variant="ghost" className="min-h-11 w-full justify-start" onClick={() => setQuotePicker(false)}>返回发送对象</Button>
+              {!discussion.messages.length && <p className="p-3 text-sm text-muted-foreground">暂无可引用的讨论</p>}
+              {discussion.messages.slice().reverse().map(item => <Button key={item.id} type="button" variant="ghost"
+                className="min-h-11 w-full justify-start text-left" disabled={quotes.some(quote => quote.id === item.id) || quotes.length >= 5}
+                onClick={() => quoteDiscussion(item)}><span className="truncate">{item.author.displayName} · {item.text || '图片'}</span></Button>)}
+            </> : <>
+              <p className="px-3 py-2 text-xs font-medium text-muted-foreground">发给谁</p>
+              {[false, true].map(ai => <Button key={String(ai)} type="button" variant="ghost" aria-pressed={mention === ai}
+                className="min-h-11 w-full justify-between" onClick={() => chooseRecipient(ai)}>
+                {ai ? 'AI' : '成员'}{mention === ai && <Check aria-hidden="true" className="size-4 text-primary" />}
+              </Button>)}
+              {mention && <div className="border-t">
+                <Button type="button" variant="ghost" className="min-h-11 w-full justify-start"
+                  disabled={quotes.length >= 5} onClick={() => setQuotePicker(true)}>引用讨论</Button>
+                <p className="px-3 pb-2 text-xs text-muted-foreground">AI 接收本条消息、图片和手动引用</p>
+              </div>}
+            </>}
+          </PopoverContent>
+        </Popover>}
         <Button type="submit" size="icon" className="cc-composer-send size-11 shrink-0"
             disabled={!!uploading || (!draft.trim() && !attachments.length) || (!canAttach && attachments.length > 0)
               || groupMode && (posting || mention && !ready)}
