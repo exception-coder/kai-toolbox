@@ -292,7 +292,7 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
   // 两端 token 可能不同；用同一输入框值分别试，任一匹配并触发即算成功。重启后 WS 断、前端自动重连续上。
   // token 用应用内输入框收，不用 window.prompt：移动端浏览器/WebView 普遍禁用 prompt（静默返回 null）。
   const [showCommits, setShowCommits] = useState(false)
-  const [showExplorer, setShowExplorer] = useState(false)
+  const [explorerView, setExplorerView] = useState<'history' | 'workspace' | null>(null)
   const [showGitStatus, setShowGitStatus] = useState(false)
   const [showExport, setShowExport] = useState(false)
   const [showReviewShare, setShowReviewShare] = useState(false)
@@ -1396,7 +1396,8 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
         {currentSession?.shared && chat.sessionId && codexSyncAuth.user && (
           <SharedPresence key={`${chat.sessionId}:${codexSyncAuth.user.userId}`} sessionId={chat.sessionId} />
         )}
-        {chat.sessionId && currentSession?.cwd && <button type="button" className="hidden shrink-0 items-center gap-1 rounded-md border px-2 py-1 text-xs hover:bg-[var(--color-muted)] lg:inline-flex" onClick={event => { commitsReturnFocus.current = event.currentTarget; setShowExplorer(true) }} aria-label="打开项目浏览器"><FolderGit2 className="size-3.5" />代码审阅</button>}
+        {chat.sessionId && currentSession?.cwd && <button type="button" className="hidden shrink-0 items-center gap-1 rounded-md border px-2 py-1 text-xs hover:bg-[var(--color-muted)] lg:inline-flex"
+          onClick={event => { commitsReturnFocus.current = event.currentTarget; setExplorerView('workspace') }}><FolderGit2 className="size-3.5" />本地变更</button>}
         {chat.sessionId && currentSession?.cwd && (
           <button type="button" onClick={event => { commitsReturnFocus.current = event.currentTarget; setShowCommits(true) }}
             aria-label="代码与分支"
@@ -1467,6 +1468,13 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
                 <HeaderMenuItem icon={<Plus className="size-4" />} label="新建会话" onClick={() => { setHeaderMenu(false); setPanel('new') }} />
                 <HeaderMenuItem icon={<List className="size-4" />} label="会话列表" onClick={() => { setHeaderMenu(false); setPanel('sessions') }} />
               </span>
+              {chat.sessionId && <span className={currentSession?.cwd ? 'contents lg:hidden' : 'contents'}>
+                <HeaderMenuItem icon={<FolderGit2 className="size-4" />} label="本地变更" onClick={() => {
+                  commitsReturnFocus.current = sessionToolsTriggerRef.current
+                  setHeaderMenu(false)
+                  setExplorerView('workspace')
+                }} />
+              </span>}
               <HeaderMenuItem icon={<Download className="size-4" />} label="引擎更新" onClick={() => { setHeaderMenu(false); setPanel('engines') }} />
             </div>}
             <MenuSection icon={<ListChecks className="size-4" />} {...SESSION_TOOL_GROUPS.navigation} open={menuGroup === 'navigation'} onToggle={() => setMenuGroup('navigation')}>
@@ -1485,8 +1493,8 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
               {chat.sessionId && (
                 <>
                   <HeaderMenuItem nested icon={<GitCommit className="size-4" />} label="代码与分支" hint={currentSession?.cwd ? `${linkedProjectPaths.length + 1} 个工作目录 · ${currentSession.cwd}` : '当前目录 Git 提交与差异'} onClick={() => { commitsReturnFocus.current = sessionToolsTriggerRef.current; setHeaderMenu(false); setShowCommits(true) }} />
-                  <HeaderMenuItem nested icon={<FolderGit2 className="size-4" />} label="项目浏览器" hint="目录、历史、工作区与只读代码差异" onClick={() => { commitsReturnFocus.current = sessionToolsTriggerRef.current; setHeaderMenu(false); setShowExplorer(true) }} />
-                  <HeaderMenuItem nested icon={<GitBranch className="size-4" />} label="待提交文件" hint="git status · 查看未提交的改动" onClick={() => { setHeaderMenu(false); setShowGitStatus(true) }} />
+                  <HeaderMenuItem nested icon={<FolderGit2 className="size-4" />} label="项目浏览器" hint="目录、历史、工作区与只读代码差异" onClick={() => { commitsReturnFocus.current = sessionToolsTriggerRef.current; setHeaderMenu(false); setExplorerView('history') }} />
+                  <HeaderMenuItem nested icon={<GitBranch className="size-4" />} label="待提交文件" hint="按 Git 忽略规则和跟踪状态筛选" onClick={() => { setHeaderMenu(false); setShowGitStatus(true) }} />
                 </>
               )}
               {chat.sessionId && <HeaderMenuItem nested icon={<GitBranch className="size-4" />} label="变更记录" hint="按轮次回看和检索文件变化" onClick={() => { setHeaderMenu(false); setChangesOpen(true) }} />}
@@ -1767,7 +1775,7 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
       )}
 
       {/* 会话目录 git 提交记录（复用通用 CommitsPanel，按 sessionId 服务端解析 cwd） */}
-      {showExplorer && chat.sessionId && <Suspense fallback={null}><ProjectExplorer key={chat.sessionId} title={currentSession?.cwd?.split(/[\\/]/).pop() || '当前项目'} endpoint={`/claude-chat/sessions/${encodeURIComponent(chat.sessionId)}/review`} fetchRepos={() => listSessionGitRepos(chat.sessionId!)} restoreFocus={() => commitsReturnFocus.current?.focus()} onClose={() => setShowExplorer(false)} /></Suspense>}
+      {explorerView && chat.sessionId && <Suspense fallback={null}><ProjectExplorer key={chat.sessionId} initialView={explorerView} title={currentSession?.cwd?.split(/[\\/]/).pop() || '当前项目'} endpoint={`/claude-chat/sessions/${encodeURIComponent(chat.sessionId)}/review`} fetchRepos={() => listSessionGitRepos(chat.sessionId!)} restoreFocus={() => commitsReturnFocus.current?.focus()} onClose={() => setExplorerView(null)} /></Suspense>}
       {showCommits && chat.sessionId && (
         <Suspense fallback={null}>
         <SessionCommitsPanel
@@ -1781,17 +1789,16 @@ export function ChatPage({ renderControl, controlRef }: { renderControl?: (onCho
         </Suspense>
       )}
 
-      {/* 待提交文件：git status 树形视图 */}
       {showGitStatus && chat.sessionId && (
         <Suspense fallback={null}>
-        <GitStatusPanel
-          title="会话目录"
-          fetchRepos={() => listSessionGitRepos(chat.sessionId!)}
-          fetchStatus={repo => fetchSessionGitStatus(chat.sessionId!, repo)}
-          fetchFileDiff={(filePath, x, repo) => fetchSessionGitFileDiff(chat.sessionId!, filePath, x, repo)}
-          restoreFocus={() => sessionToolsTriggerRef.current?.focus()}
-          onClose={() => setShowGitStatus(false)}
-        />
+          <GitStatusPanel
+            title="会话目录"
+            fetchRepos={() => listSessionGitRepos(chat.sessionId!)}
+            fetchStatus={repo => fetchSessionGitStatus(chat.sessionId!, repo)}
+            fetchFileDiff={(filePath, x, repo) => fetchSessionGitFileDiff(chat.sessionId!, filePath, x, repo)}
+            restoreFocus={() => sessionToolsTriggerRef.current?.focus()}
+            onClose={() => setShowGitStatus(false)}
+          />
         </Suspense>
       )}
 

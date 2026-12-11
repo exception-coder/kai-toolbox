@@ -17,6 +17,7 @@ export interface ExplorerProps {
   fetchRepos?: () => Promise<GitRepoRef[]>
   initialRepo?: string
   initialCommit?: string
+  initialView?: 'history' | 'workspace'
   branchComparison?: boolean
   renderGitActions?: (onBusyChange: (busy: boolean) => void) => ReactNode
 }

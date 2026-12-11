@@ -61,6 +61,22 @@ it('opens the requested repository and commit tree directly, then reads only the
   expect(relevant.every(url => url.searchParams.get('repo') === 'linked:team' && url.searchParams.get('commit') === sha)).toBe(true)
   expect(calls.some(url => /\/(source|workspace|workspace-compact)$/.test(url.pathname))).toBe(false)
 })
+it('opens the session workspace shortcut at the file list, including a linked repository fallback', async () => {
+  render(<QueryClientProvider client={new QueryClient()}>
+    <ProjectExplorer title="Session" endpoint="/claude-chat/sessions/s/review" initialView="workspace"
+      fetchRepos={async () => [{ name: 'linked:team', label: 'Linked', isRoot: false }]} onClose={vi.fn()} />
+  </QueryClientProvider>)
+  expect(screen.getByRole('button', { name: '工作区变更' })).toHaveAttribute('aria-pressed', 'true')
+  const list = screen.getByRole('region', { name: '文件清单' })
+  expect(list).not.toHaveClass('pe-mobile-hidden')
+  expect(within(list).getByRole('textbox', { name: '搜索变更文件' })).toBeInTheDocument()
+  fireEvent.click(await within(list).findByRole('button', { name: /Hello.java/ }))
+  await screen.findByTestId('review-code')
+  expect(calls.filter(url => /\/(workspace-compact|difference)$/.test(url.pathname))
+    .every(url => url.searchParams.get('repo') === 'linked:team')).toBe(true)
+  expect(calls.some(url => url.pathname.endsWith('/history'))).toBe(false)
+})
+
 function show() {
   const close = vi.fn()
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } })}><ProjectExplorer endpoint="/project-registry/current/review" title="Current" onClose={close} /></QueryClientProvider>)

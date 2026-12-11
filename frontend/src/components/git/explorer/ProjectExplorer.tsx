@@ -20,13 +20,13 @@ type Selection = { path: string; ref: string; diff: boolean }
 const modes = [{ id: 'tree', label: '项目目录', icon: FolderTree }, { id: 'history', label: '提交历史', icon: GitCommitHorizontal }, { id: 'workspace', label: '工作区变更', icon: FileCode2 }] as const
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error)
 
-export default function ProjectExplorer({ title, endpoint, onClose, restoreFocus, fetchRepos, renderGitActions, initialRepo, initialCommit, branchComparison }: ExplorerProps) {
+export default function ProjectExplorer({ title, endpoint, onClose, restoreFocus, fetchRepos, renderGitActions, initialRepo, initialCommit, initialView, branchComparison }: ExplorerProps) {
   const portal = useFullscreenPortalContainer()
   const returnTo = useRef(document.activeElement instanceof HTMLElement ? document.activeElement : null)
   const heading = useRef<HTMLHeadingElement>(null)
   const layout = useRef<HTMLDivElement>(null)
   const client = useQueryClient()
-  const [mode, setMode] = useState<Mode>(branchComparison ? 'compare' : 'history')
+  const [mode, setMode] = useState<Mode>(initialView ?? (branchComparison ? 'compare' : 'history'))
   const [branchRef, setBranchRef] = useState('')
   const [operationBusy, setOperationBusy] = useState(false)
   const [repo, setRepo] = useState(initialRepo ?? '')
@@ -37,7 +37,7 @@ export default function ProjectExplorer({ title, endpoint, onClose, restoreFocus
   const [layer, setLayer] = useState('combined')
   const [selected, setSelected] = useState<Selection | null>(null)
   const [codeMode, setCodeMode] = useState<'unified' | 'split'>('unified')
-  const [stage, setStage] = useState<'navigation' | 'files' | 'code'>(initialCommit ? 'files' : 'navigation')
+  const [stage, setStage] = useState<'navigation' | 'files' | 'code'>(initialCommit || initialView === 'workspace' ? 'files' : 'navigation')
   const [search, setSearch] = useState('')
   const [settledSearch, setSettledSearch] = useState('')
   useEffect(() => { const timer = window.setTimeout(() => setSettledSearch(search.trim()), 300); return () => window.clearTimeout(timer) }, [search])
@@ -48,8 +48,8 @@ export default function ProjectExplorer({ title, endpoint, onClose, restoreFocus
   const ready = !fetchRepos || !!repositories.data?.some(item => item.name === repo)
   const info = useQuery({ queryKey: [...prefix, 'info'], queryFn: ({ signal }) => reviewRequest<{ branch: string; head: string }>(endpoint, repo, 'info', {}, signal), enabled: ready, retry: false })
   useEffect(() => { if (repositories.data?.length && !repositories.data.some(item => item.name === repo)) {
-    setRepo(repositories.data[0].name); setCommit(''); setSelected(null); setStage('navigation')
-  } }, [repositories.data, repo])
+    setRepo(repositories.data[0].name); setCommit(''); setSelected(null); setStage(mode === 'workspace' ? 'files' : 'navigation')
+  } }, [repositories.data, repo, mode])
   const tree = useQuery({ queryKey: [...prefix, 'tree', treeRef, folder, offset],
     queryFn: ({ signal }) => reviewRequest<ReviewTree>(endpoint, repo, 'tree', { ref: treeRef, path: folder, offset }, signal), enabled: ready && mode === 'tree', retry: false, staleTime: treeRef === 'HEAD' ? 0 : Infinity, refetchOnWindowFocus: false })
   const branches = useQuery({ queryKey: [...prefix, 'branches'], queryFn: ({ signal }) => reviewRequest<GitBranchRef[]>(endpoint, repo, 'branches', {}, signal), enabled: ready && mode === 'history', retry: false, refetchOnWindowFocus: false })
@@ -87,7 +87,7 @@ export default function ProjectExplorer({ title, endpoint, onClose, restoreFocus
       setTreeRef(tree.data.ref)
     }
   }, [treeRef, tree.data, tree.isFetching, client, endpoint, repo, folder, offset])
-  const clearSelection = () => { setSelected(null); setCommit(''); setFolder(''); setOffset(0); setTreeRef('HEAD'); setBranchRef(''); setStage('navigation'); setSearch('') }
+  const clearSelection = () => { setSelected(null); setCommit(''); setFolder(''); setOffset(0); setTreeRef('HEAD'); setBranchRef(''); setStage(mode === 'workspace' ? 'files' : 'navigation'); setSearch('') }
   const chooseBranch = (value: string) => { setBranchRef(value); setCommit(''); setSelected(null); setSearch(''); setStage('navigation') }
   const chooseMode = (value: Mode) => { setMode(value); setSelected(null); setStage('navigation'); setSearch('') }
   const openFolder = (path: string, ref: string) => { setFolder(path); setTreeRef(ref || 'HEAD'); setOffset(0); setSelected(null); setStage('files') }
@@ -116,7 +116,7 @@ export default function ProjectExplorer({ title, endpoint, onClose, restoreFocus
         <FolderTree className="size-5 shrink-0 text-[var(--color-primary)]" />
         <div className="min-w-0 flex-1"><Dialog.Title ref={heading} tabIndex={-1} className="truncate text-base font-semibold outline-none">{title} · 项目浏览器</Dialog.Title>
           <Dialog.Description id="project-explorer-description" className="text-xs text-[var(--color-muted-foreground)]">{info.data ? `${info.data.branch} · ${info.data.head.slice(0, 8) || '尚无提交'} · ` : ''}项目结构、提交历史与代码差异审阅{renderGitActions ? ' · 支持项目 Git 操作' : ' · 只读'}</Dialog.Description></div>
-        <Button variant="ghost" size="icon" disabled={operationBusy} aria-label="刷新审阅数据" onClick={() => { setTreeRef('HEAD'); setOffset(0); setCommit(''); setSelected(null); setStage('navigation'); void client.invalidateQueries({ queryKey: prefix }) }}><RefreshCw className="size-4" /></Button>
+        <Button variant="ghost" size="icon" disabled={operationBusy} aria-label="刷新审阅数据" onClick={() => { setTreeRef('HEAD'); setOffset(0); setCommit(''); setSelected(null); setStage(mode === 'workspace' ? 'files' : 'navigation'); void client.invalidateQueries({ queryKey: prefix }) }}><RefreshCw className="size-4" /></Button>
         <Dialog.Close asChild><Button variant="ghost" size="icon" disabled={operationBusy} aria-label="关闭项目浏览器"><X className="size-4" /></Button></Dialog.Close>
       </header>
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2">
@@ -136,7 +136,7 @@ export default function ProjectExplorer({ title, endpoint, onClose, restoreFocus
         <aside className={cn('pe-pane', stage !== 'navigation' && 'pe-mobile-hidden')} aria-label="项目导航">
           <div className="border-b p-3"><p className="mb-2 text-xs font-medium text-[var(--color-muted-foreground)]">{mode === 'tree' ? 'HEAD 已跟踪目录' : mode === 'history' ? `提交历史 · ${selectedBranch?.name || 'HEAD'}` : '当前工作区'}</p>
             {mode === 'history' && <select aria-label="筛选分支" value={branchRef} onChange={event => chooseBranch(event.target.value)} className="mb-2 w-full rounded border bg-[var(--color-background)] px-2 py-2 text-xs"><option value="">当前分支 · HEAD</option><optgroup label="本地分支">{branches.data?.filter(item => !item.remote).map(item => <option key={item.ref} value={item.ref}>{item.name}{item.current ? ' · 当前' : ''}</option>)}</optgroup><optgroup label="远端分支">{branches.data?.filter(item => item.remote).map(item => <option key={item.ref} value={item.ref}>{item.name}</option>)}</optgroup></select>}
-            {mode !== 'tree' && <input aria-label={mode === 'history' ? '搜索已加载提交' : '搜索变更文件'} value={search} onChange={event => setSearch(event.target.value)} placeholder={mode === 'history' ? '搜索已加载信息、作者、Hash' : '搜索文件路径'} className="w-full rounded border bg-transparent px-2 py-2 text-xs" />}
+            {mode === 'history' && <input aria-label="搜索已加载提交" value={search} onChange={event => setSearch(event.target.value)} placeholder="搜索已加载信息、作者、Hash" className="w-full rounded border bg-transparent px-2 py-2 text-xs" />}
           </div>
           {mode === 'history' && branches.isError && <Failure error={branches.error} retry={() => void branches.refetch()} />}
           {mode === 'history' && branchRef && !historyHead && !branches.isFetching && <p role="status" className="p-3 text-xs">{selectedBranch ? '此分支尚无提交。' : '所选分支已不存在，请刷新分支列表。'}</p>}
@@ -155,7 +155,12 @@ export default function ProjectExplorer({ title, endpoint, onClose, restoreFocus
             {mode === 'history' && commitDetail.data && <div className="mt-2 space-y-1 text-xs"><p className="break-words font-medium">{commitDetail.data.subject}</p><p className="text-[var(--color-muted-foreground)]">{commitDetail.data.author} · {new Date(commitDetail.data.date).toLocaleString()}</p>{commitDetail.data.body && <details><summary className="cursor-pointer">提交说明</summary><p className="mt-2 max-h-32 overflow-auto whitespace-pre-wrap break-words">{commitDetail.data.body}</p></details>}</div>}
             {mode === 'history' && commitDetail.isError && <Failure error={commitDetail.error} retry={() => void commitDetail.refetch()} />}
             {mode === 'history' && <p className="mt-2 flex flex-wrap gap-2 text-xs text-[var(--color-muted-foreground)]">{counts.map(([code, label, count]) => <span key={code}>{label} {count}</span>)}</p>}
-            {mode === 'workspace' && <p className="mt-2 text-xs text-[var(--color-muted-foreground)]">{changes.data?.legacyBackend ? '后端为旧版本，当前使用完整列表兼容模式。' : settledSearch ? `搜索结果 ${shownFiles.length} 项` : '分组按目录展开；未跟踪目录按需加载'}</p>}
+            {mode === 'workspace' && <>
+              <input aria-label="搜索变更文件" value={search} onChange={event => setSearch(event.target.value)} placeholder="搜索文件路径"
+                className="mt-2 min-h-11 w-full rounded border bg-transparent px-2 text-xs md:min-h-9" />
+              <p className="mt-2 text-xs text-[var(--color-muted-foreground)]">{(repositories.isFetching && !ready) || changes.isFetching
+                ? '正在读取工作区…' : changes.data?.legacyBackend ? '后端为旧版本，当前使用完整列表兼容模式。' : settledSearch ? `搜索结果 ${shownFiles.length} 项` : '分组按目录展开；未跟踪目录按需加载'}</p>
+            </>}
           </div>
           {mode === 'tree' ? <div className="min-h-0 flex-1 overflow-auto">
             {!!folder && <button className="pe-file-row" onClick={() => openFolder(folder.split('/').slice(0, -1).join('/'), tree.data?.ref || treeRef)}><ArrowLeft className="size-4" />上级目录</button>}
