@@ -88,6 +88,47 @@ class GitReviewServiceTest {
         assertThatThrownBy(() -> review().difference(root, "HEAD", "missing.txt", "combined")).hasMessageContaining("没有此变更文件");
     }
 
+    @Test void comparesDivergedBranchesFromTheCommonAncestorAndPinsFileContents() throws Exception {
+        init();
+        write("old name.txt", "keep this line\n".repeat(16));
+        write("report.txt", "before\n");
+        commit("common");
+        String common = git("rev-parse", "HEAD").strip();
+        git("switch", "-c", "feature");
+        git("mv", "old name.txt", "新文件.txt");
+        write("新文件.txt", "keep this line\n".repeat(16) + "extra\n");
+        write("report.txt", "after\n");
+        Files.write(root.resolve("binary.bin"), new byte[] {0, 1, 2});
+        commit("feature");
+        String target = git("rev-parse", "HEAD").strip();
+        git("switch", "main");
+        write("only-on-main.txt", "base branch work\n");
+        commit("main advances");
+        String base = git("rev-parse", "HEAD").strip();
+        write("report.txt", "local draft\n");
+        byte[] index = Files.readAllBytes(root.resolve(".git/index"));
+
+        var comparison = review().branchChanges(root, base, target);
+        assertThat(comparison.base()).isEqualTo(common);
+        assertThat(comparison.target()).isEqualTo(target);
+        assertThat(comparison.files()).extracting(GitReviewService.Change::path)
+                .containsExactlyInAnyOrder("report.txt", "binary.bin", "新文件.txt");
+        assertThat(comparison.files()).filteredOn(file -> file.status().equals("R")).singleElement().satisfies(file -> {
+            assertThat(file.oldPath()).isEqualTo("old name.txt");
+            assertThat(file.additions()).isEqualTo(1L);
+            assertThat(file.deletions()).isZero();
+        });
+        assertThat(comparison.files()).filteredOn(file -> file.path().equals("binary.bin")).singleElement()
+                .satisfies(file -> assertThat(file.additions()).isNull());
+        var report = review().branchDifference(root, comparison.base(), comparison.target(), "report.txt");
+        assertThat(report.before()).isEqualTo("before\n");
+        assertThat(report.after()).isEqualTo("after\n");
+        assertThatThrownBy(() -> review().branchChanges(root, "HEAD~1", target)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(Files.readString(root.resolve("report.txt"))).isEqualTo("local draft\n");
+        assertThat(Files.readAllBytes(root.resolve(".git/index"))).isEqualTo(index);
+        assertThat(git("rev-parse", "HEAD").strip()).isEqualTo(base);
+    }
+
     @Test void largeAndBinaryFilesAreExplicitAndDirectoryPagesAreBounded() throws Exception {
         init();
         write("large.txt", "a".repeat(512 * 1024 + 1));

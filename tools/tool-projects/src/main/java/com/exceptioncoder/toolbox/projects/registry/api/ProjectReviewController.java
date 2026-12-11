@@ -53,6 +53,15 @@ public class ProjectReviewController {
     public GitReviewService.Changes changes(@PathVariable String id, @RequestParam String commit) throws IOException {
         return review.changes(root(id), commit);
     }
+    @GetMapping("/branch-changes")
+    public GitReviewService.Changes branchChanges(@PathVariable String id, @RequestParam String base,
+            @RequestParam String target) throws IOException { return review.branchChanges(root(id), base, target); }
+
+    @GetMapping("/branch-difference")
+    public GitReviewService.Content branchDifference(@PathVariable String id, @RequestParam String base,
+            @RequestParam String target, @RequestParam String path) throws IOException {
+        return review.branchDifference(root(id), base, target, path);
+    }
     @GetMapping("/workspace")
     public GitReviewService.Changes workspace(@PathVariable String id, @RequestParam(defaultValue="combined") String layer) throws IOException {
         return review.workspace(root(id), layer);

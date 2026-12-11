@@ -35,7 +35,7 @@
         <mxCell id="project-title" value="项目库" vertex="1" parent="project-group" style="fontFamily=Microsoft YaHei,Arial;html=0;text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=27;fontColor=#14213D;fontStyle=1;whiteSpace=wrap;spacing=0;">
           <mxGeometry as="geometry" x="24.0" y="87.0" width="195" height="38" />
         </mxCell>
-        <mxCell id="project-body" value="选择项目与目录&#10;找到文档和代码&#10;进入项目工作区" vertex="1" parent="project-group" style="fontFamily=Microsoft YaHei,Arial;html=0;text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=20;fontColor=#14213D;fontStyle=0;whiteSpace=wrap;spacing=0;">
+        <mxCell id="project-body" value="选择项目与目录&#10;浏览代码与分支变更&#10;进入项目工作区" vertex="1" parent="project-group" style="fontFamily=Microsoft YaHei,Arial;html=0;text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=20;fontColor=#14213D;fontStyle=0;whiteSpace=wrap;spacing=0;">
           <mxGeometry as="geometry" x="24.0" y="135.0" width="200" height="88" />
         </mxCell>
         <mxCell id="requirement-group" value="" style="group;" vertex="1" connectable="0" parent="1">

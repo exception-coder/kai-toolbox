@@ -12,8 +12,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /** Bounded, read-only source and revision queries. Callers resolve the authorized project identity first. */
 @Service
@@ -28,10 +30,15 @@ public class GitReviewService {
     public record Info(String branch, String head) { }
     public record Tree(String ref, List<Entry> entries, boolean hasMore) { }
     public record History(String ref, List<CommitInfo> commits, boolean hasMore) { }
-    public record Change(String path, String oldPath, String status, String x, String y) { }
+    public record Change(String path, String oldPath, String status, String x, String y, Long additions, Long deletions) {
+        public Change(String path, String oldPath, String status, String x, String y) {
+            this(path, oldPath, status, x, y, null, null);
+        }
+    }
     public record Changes(String base, String target, List<Change> files) { }
     public record Content(String path, String before, String after, String status, String notice) { }
     private record Text(String value, String notice) { }
+    private record LineStats(long additions, long deletions) { }
 
     public Info info(Path root) {
         String branch = complete(git.reviewRead(root, "branch", "--show-current")).strip();
@@ -100,14 +107,48 @@ public class GitReviewService {
         if (target.isEmpty()) return new Changes("", "", List.of());
         String[] lineage = complete(git.reviewRead(root, "rev-list", "--parents", "-n", "1", target, "--")).strip().split(" ");
         String base = lineage.length > 1 ? lineage[1] : complete(git.reviewRead(root, "hash-object", "-t", "tree", "--stdin")).strip();
+        return new Changes(base, target, changedFiles(root, base, target));
+    }
+
+    /** Compares the selected branch tip with its common ancestor with the base branch. */
+    public Changes branchChanges(Path root, String baseHead, String targetHead) {
+        String baseTip = pinnedCommit(root, baseHead), target = pinnedCommit(root, targetHead);
+        String base = complete(git.reviewMergeBase(root, baseTip, target)).strip();
+        if (base.isEmpty()) throw new IllegalArgumentException("两个分支没有共同祖先，无法比较");
+        List<Change> files = changedFiles(root, base, target);
+        if (files.isEmpty()) return new Changes(base, target, files);
+        var stats = lineStats(complete(git.reviewRead(root, "diff", "--no-ext-diff", "--no-textconv",
+                "--numstat", "-z", "-M", base, target, "--")));
+        return new Changes(base, target, files.stream().map(file -> {
+            var count = stats.get(file.path());
+            return count == null ? file : new Change(file.path(), file.oldPath(), file.status(), "", "", count.additions(), count.deletions());
+        }).toList());
+    }
+
+    private Map<String, LineStats> lineStats(String output) {
+        var stats = new HashMap<String, LineStats>();
+        String[] rows = output.split("\u0000");
+        for (int i = 0; i < rows.length; i++) {
+            String[] fields = rows[i].split("\t", 3);
+            if (fields.length != 3) continue;
+            String path = fields[2];
+            if (path.isEmpty()) path = rows[i += 2]; // With -z Git emits old and new paths as separate records.
+            if (!fields[0].equals("-")) stats.put(path, new LineStats(Long.parseLong(fields[0]), Long.parseLong(fields[1])));
+        }
+        return stats;
+    }
+
+    private List<Change> changedFiles(Path root, String base, String target) {
         String[] parts = complete(git.reviewRead(root, "diff", "--no-ext-diff", "--no-textconv", "--name-status", "-z", "-M", base, target, "--")).split("\u0000");
         List<Change> files = new ArrayList<>();
         for (int i = 0; i + 1 < parts.length;) {
             String status = parts[i++], path = parts[i++], old = null;
             if ((status.startsWith("R") || status.startsWith("C")) && i < parts.length) { old = path; path = parts[i++]; }
-            if (access.allowed(root.resolve(path))) files.add(new Change(path, old, status.substring(0, 1), "", ""));
+            if (access.allowed(root.resolve(path)) && (old == null || access.allowed(root.resolve(old)))) {
+                files.add(new Change(path, old, status.substring(0, 1), "", ""));
+            }
         }
-        return new Changes(base, target, files);
+        return files;
     }
 
     public Changes workspace(Path root, String layer) {
@@ -203,6 +244,17 @@ public class GitReviewService {
         relative(path, false);
         boolean working = commit.equals("WORKTREE");
         Changes changes = working ? workspaceFile(root, layer, path) : changes(root, commit);
+        return difference(root, path, layer, working, changes);
+    }
+
+    /** Reads one file against the same two immutable commits as the branch file list. */
+    public Content branchDifference(Path root, String base, String target, String path) {
+        relative(path, false);
+        String before = pinnedCommit(root, base), after = pinnedCommit(root, target);
+        return difference(root, path, "combined", false, new Changes(before, after, changedFiles(root, before, after)));
+    }
+
+    private Content difference(Path root, String path, String layer, boolean working, Changes changes) {
         Change change = changes.files().stream().filter(f -> f.path().equals(path)).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("该版本中没有此变更文件，请刷新文件列表"));
         String oldPath = change.oldPath() == null ? path : change.oldPath();
@@ -271,6 +323,11 @@ public class GitReviewService {
             throw new IllegalArgumentException("只接受当前 HEAD 或完整提交 Hash");
         if (ref.equals("HEAD")) return head(root);
         return complete(git.reviewRead(root, "rev-parse", "--verify", "--end-of-options", ref + "^{commit}")).strip();
+    }
+
+    private String pinnedCommit(Path root, String ref) {
+        if ("HEAD".equals(ref)) throw new IllegalArgumentException("分支比较需要固定的提交 Hash");
+        return revision(root, ref);
     }
 
     private String head(Path root) { String head = git.workspaceHead(root); return head == null ? "" : head; }

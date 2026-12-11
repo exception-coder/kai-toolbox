@@ -22,6 +22,9 @@ beforeEach(() => {
     if (url.pathname.endsWith('/tree')) return tree
     if (url.pathname.endsWith('/history')) return url.searchParams.get('ref') === second ? { ref: second, commits: [{ hash: second, shortHash: 'bbbbbbb', subject: '功能分支提交', author: 'Lin', date: '2026-11-06T12:00:00Z', body: '' }], hasMore: false } : { ref: sha, commits: [{ hash: sha, shortHash: 'aaaaaaa', subject: '删除旧实现', author: 'Ada', date: '2026-11-06T12:00:00Z', body: '' }], hasMore: url.searchParams.get('offset') === '0' }
     if (url.pathname.endsWith('/changes')) return { base: second, target: sha, files: [deleted] }
+    if (url.pathname.endsWith('/branch-changes')) return { base: 'c'.repeat(40), target: url.searchParams.get('target'),
+      files: [{ ...deleted, additions: 0, deletions: 1 }, { ...deleted, path: 'new.java', status: 'A', additions: 4, deletions: 0 }] }
+    if (url.pathname.endsWith('/branch-difference')) return { path: url.searchParams.get('path'), before: '分支共同祖先的内容', after: '目标分支的内容', status: 'M', notice: '' }
     if (url.pathname.endsWith('/workspace') || url.pathname.endsWith('/workspace-compact')) return { base: sha, target: 'WORKTREE', files: [{ path: 'Hello.java', oldPath: null, status: 'M', x: 'M', y: 'M' }] }
     if (url.pathname.endsWith('/source')) return { path: 'Hello.java', before: '', after: 'class Hello {}', status: '', notice: '' }
     if (url.pathname.endsWith('/difference')) return { path: 'old.java', before: 'class Old {}', after: '', status: 'D', notice: '' }
@@ -116,6 +119,29 @@ it('opens and closes in place, restoring the project action focus', async () => 
   fireEvent.click(screen.getByRole('button', { name: '关闭项目浏览器' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   await waitFor(() => expect(trigger).toHaveFocus())
+})
+
+it('opens branch comparison from the registered project and pins the file diff to the returned snapshot', async () => {
+  render(<QueryClientProvider client={new QueryClient()}><ProjectExplorerButton id="bound" title="Bound" /></QueryClientProvider>)
+  fireEvent.click(screen.getByRole('button', { name: '代码与 Git：Bound' }))
+  expect(await screen.findByRole('button', { name: '分支变更' })).toHaveAttribute('aria-pressed', 'true')
+  const target = screen.getByRole('combobox', { name: '目标分支' })
+  await waitFor(() => expect(target).toHaveValue('refs/heads/main'))
+  fireEvent.change(target, { target: { value: 'refs/heads/feature/demo' } })
+  const files = screen.getByRole('region', { name: '分支文件清单' })
+  const file = await within(files).findByRole('button', { name: '新增 new.java' })
+  expect(file).toHaveTextContent('+4')
+  fireEvent.click(file)
+  expect(await screen.findByText('目标分支的内容')).toBeVisible()
+  const diff = calls.find(url => url.pathname.endsWith('/branch-difference'))!
+  expect(diff.pathname).toContain('/project-registry/bound/review/')
+  expect(diff.searchParams.get('base')).toBe('c'.repeat(40))
+  expect(diff.searchParams.get('target')).toBe(second)
+  expect(diff.searchParams.get('path')).toBe('new.java')
+  fireEvent.click(screen.getByRole('button', { name: '返回文件' }))
+  expect(target).toHaveValue('refs/heads/feature/demo')
+  expect(within(files).getByRole('button', { name: '新增 new.java' })).toBeInTheDocument()
+  expect(calls.some(url => url.pathname.endsWith('/history'))).toBe(false)
 })
 
 it('does not replace a newer file selection with an older pending response', async () => {

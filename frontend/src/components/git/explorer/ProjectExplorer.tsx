@@ -10,22 +10,23 @@ import { ReviewCode } from './ReviewCode'
 import { BranchList } from './BranchList'
 import { WorkspaceChangeTree } from './WorkspaceChangeTree'
 import { CommitChangeTree } from './CommitChangeTree'
+import { BranchChanges } from './BranchChanges'
 import type { CommitInfo, GitBranchRef } from '../types'
 import { reviewRequest, statusNames, type ExplorerProps, type ReviewChanges, type ReviewContent, type ReviewHistory, type ReviewTree } from './api'
 import './explorer.css'
 
-type Mode = 'tree' | 'history' | 'workspace' | 'operations'
+type Mode = 'tree' | 'history' | 'workspace' | 'operations' | 'compare'
 type Selection = { path: string; ref: string; diff: boolean }
 const modes = [{ id: 'tree', label: '项目目录', icon: FolderTree }, { id: 'history', label: '提交历史', icon: GitCommitHorizontal }, { id: 'workspace', label: '工作区变更', icon: FileCode2 }] as const
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error)
 
-export default function ProjectExplorer({ title, endpoint, onClose, restoreFocus, fetchRepos, renderGitActions, initialRepo, initialCommit }: ExplorerProps) {
+export default function ProjectExplorer({ title, endpoint, onClose, restoreFocus, fetchRepos, renderGitActions, initialRepo, initialCommit, branchComparison }: ExplorerProps) {
   const portal = useFullscreenPortalContainer()
   const returnTo = useRef(document.activeElement instanceof HTMLElement ? document.activeElement : null)
   const heading = useRef<HTMLHeadingElement>(null)
   const layout = useRef<HTMLDivElement>(null)
   const client = useQueryClient()
-  const [mode, setMode] = useState<Mode>('history')
+  const [mode, setMode] = useState<Mode>(branchComparison ? 'compare' : 'history')
   const [branchRef, setBranchRef] = useState('')
   const [operationBusy, setOperationBusy] = useState(false)
   const [repo, setRepo] = useState(initialRepo ?? '')
@@ -119,6 +120,7 @@ export default function ProjectExplorer({ title, endpoint, onClose, restoreFocus
         <Dialog.Close asChild><Button variant="ghost" size="icon" disabled={operationBusy} aria-label="关闭项目浏览器"><X className="size-4" /></Button></Dialog.Close>
       </header>
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2">
+        {branchComparison && <Button size="sm" disabled={operationBusy} variant={mode === 'compare' ? 'secondary' : 'ghost'} aria-pressed={mode === 'compare'} onClick={() => chooseMode('compare')}><GitBranch className="size-4" />分支变更</Button>}
         {modes.map(item => <Button key={item.id} size="sm" disabled={operationBusy} variant={mode === item.id ? 'secondary' : 'ghost'} aria-pressed={mode === item.id} onClick={() => chooseMode(item.id)}><item.icon className="size-4" />{item.label}</Button>)}
         {renderGitActions && <Button size="sm" disabled={operationBusy} variant={mode === 'operations' ? 'secondary' : 'ghost'} aria-pressed={mode === 'operations'} onClick={() => chooseMode('operations')}><GitBranch className="size-4" />Git 操作</Button>}
         {!!fetchRepos && <select aria-label="当前关联仓库" disabled={operationBusy} value={repo} onChange={event => { setRepo(event.target.value); clearSelection() }} className="max-w-56 rounded border bg-[var(--color-background)] px-2 py-1 text-xs">
@@ -129,7 +131,7 @@ export default function ProjectExplorer({ title, endpoint, onClose, restoreFocus
       {fetchRepos && repositories.isError && <Failure error={repositories.error} retry={() => void repositories.refetch()} />}
       {fetchRepos && repositories.data?.length === 0 && <p role="status" className="p-4 text-sm">当前项目没有关联的 Git 仓库，可关闭后检查项目目录。</p>}
       {operationBusy && <p role="status" className="px-4 py-2 text-sm">推送进行中，请等待结果后关闭。</p>}
-      {mode === 'operations' ? <div className="min-h-0 flex-1 overflow-auto overscroll-contain p-4 md:p-6">{renderGitActions?.(setOperationBusy)}</div> : <div ref={layout} className={cn('pe-layout min-h-0 flex-1', mode === 'history' && 'pe-history-layout')} style={{ '--pe-nav': `${widths[0]}px`, '--pe-files': `${widths[1]}px` } as CSSProperties}>
+      {mode === 'compare' ? <BranchChanges endpoint={endpoint} repo={repo} /> : mode === 'operations' ? <div className="min-h-0 flex-1 overflow-auto overscroll-contain p-4 md:p-6">{renderGitActions?.(setOperationBusy)}</div> : <div ref={layout} className={cn('pe-layout min-h-0 flex-1', mode === 'history' && 'pe-history-layout')} style={{ '--pe-nav': `${widths[0]}px`, '--pe-files': `${widths[1]}px` } as CSSProperties}>
         {mode === 'history' && <BranchList branches={branches.data ?? []} selected={branchRef} onSelect={chooseBranch} />}
         <aside className={cn('pe-pane', stage !== 'navigation' && 'pe-mobile-hidden')} aria-label="项目导航">
           <div className="border-b p-3"><p className="mb-2 text-xs font-medium text-[var(--color-muted-foreground)]">{mode === 'tree' ? 'HEAD 已跟踪目录' : mode === 'history' ? `提交历史 · ${selectedBranch?.name || 'HEAD'}` : '当前工作区'}</p>

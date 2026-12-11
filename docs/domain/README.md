@@ -22,7 +22,7 @@ Forge 把项目、需求、AI 会话和交付证据放在同一个工作台，�
 
 | 能力 | 用户可以完成什么 | 继续阅读 |
 |---|---|---|
-| 项目库 | 找到项目和目录，进入同一项目的 AI 工作区、会话与代码审阅 | [项目库说明](../../frontend/src/features/project-workspace/README.md) |
+| 项目库 | 找到项目和目录，进入同一项目的 AI 工作区、会话与代码审阅，预览分支间的文件差异 | [项目库说明](../../frontend/src/features/project-workspace/README.md) |
 | AI 交付中心 | 登记需求、澄清目标，按项目跟进执行轨道与交付证据 | [交付中心说明](../../frontend/src/features/reqpool/README.md) |
 | Vibe Coding | 在绑定项目的会话中交给编码引擎处理，排队、续接、暂停并查看成果；原会话可在支持安全接管的引擎间往返切换，持久保存进度（待部署验收）；可向指定账号开放限时协作，在原会话收发和中断任务，查看在线成员和已确认的发送者，授权可撤回（待部署验收）；引用方案后可由多个引擎独立给出建议并引用回草稿（第一版待部署验收）。ZCode / Hermes 实验适配的原生运行与部署状态独立核对 | [会话说明](../../frontend/src/features/claude-chat/README.md) |
 | 成员讨论 | 会话拥有者可在共享设置中开启，获授权的成员可发送图文或纯图片，明确 `@AI` 才触发原会话引擎（图片待部署验收） | [共享规格](../../openspec/changes/share-chat-with-users/specs/chat-session-sharing/spec.md) |

@@ -30,3 +30,9 @@ GitReviewService 复用 toolbox-common 的 Git 命令超时/字节读取边界�
 按文件查看差异时优先使用限定路径的 Git 查询，暂存新增可能为重命名时回退完整状态以保留原路径。共享 GitChangeTree 模型用 Map 构建、保留单链目录压缩，并由虚拟列表仅渲染可见行。服务原有 Git 子进程使用 JDK 21 虚拟线程读取输出；优化重点是减少递归枚举和真实路径检查，不能将虚拟线程声称为单次磁盘扫描加速。[Git 状态文档](https://git-scm.com/docs/git-status)、[Java 21 虚拟线程](https://docs.oracle.com/en/java/javase/21/core/virtual-threads.html)。
 
 开发模式可能出现前端已更新而后端仍是旧版本的阶段；仅当紧凑接口返回 404 时回退旧完整列表并提示兼容模式，鉴权、网络和其他错误不回退。旧后端不具备按需加载加速，不能把兼容结果当作新版运行验收。
+
+## 分支变更快速预览
+
+适用 OBJ-01、NAV-03、CTX-01、DENS-01、FEED-01、CTRL-01。项目库作为项目选择器，「代码与 Git」默认打开分支变更，复用同一对话框、文件树和只读差异预览。桌面双栏，窄屏从文件清单进入差异，通过返回入口回到原清单；会话级浏览和提交历史保留原入口。
+
+复用 Git 的共同祖先比较和 NUL 分隔变更统计。目录树、行数和文件差异绑定提交哈希，本机现有的远端跟踪引用可选，未提交变更仍在独立的工作区模式。二进制和无可用行数的文件仍列入文件数，逐文件差异沿用既有读取上限和项目授权。[Git diff](https://git-scm.com/docs/git-diff) · [Git merge-base](https://git-scm.com/docs/git-merge-base)
