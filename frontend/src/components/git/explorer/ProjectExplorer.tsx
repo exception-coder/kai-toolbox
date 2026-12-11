@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useFullscreenPortalContainer } from '@/lib/fullscreen-portal'
 import { ReviewCode } from './ReviewCode'
+import { ReviewFileName } from './ReviewFileName'
 import { BranchList } from './BranchList'
 import { WorkspaceChangeTree } from './WorkspaceChangeTree'
 import { CommitChangeTree } from './CommitChangeTree'
@@ -105,6 +106,7 @@ export default function ProjectExplorer({ title, endpoint, onClose, restoreFocus
   }
   const navigationError = mode === 'tree' ? tree.error : mode === 'history' ? history.error : changes.error
   const busy = mode === 'tree' ? tree.isFetching : mode === 'history' ? history.isFetching : changes.isFetching
+  const readingFile = stage === 'code' && !!selected
   return <Dialog.Root open onOpenChange={open => { if (!open && !operationBusy) onClose() }}><Dialog.Portal container={portal}>
     <Dialog.Overlay className="fixed inset-0 z-50 bg-black/40" />
     <Dialog.Content aria-describedby="project-explorer-description" className="pe-dialog fixed left-1/2 top-1/2 z-50 flex h-[94dvh] w-[96vw] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border bg-[var(--color-background)] text-[var(--color-foreground)] shadow-lg"
@@ -112,14 +114,14 @@ export default function ProjectExplorer({ title, endpoint, onClose, restoreFocus
       onEscapeKeyDown={event => { if (operationBusy) event.preventDefault() }}
       onInteractOutside={event => { if (operationBusy) event.preventDefault() }}
       onCloseAutoFocus={event => { event.preventDefault(); if (restoreFocus) restoreFocus(); else if (returnTo.current?.isConnected) returnTo.current.focus() }}>
-      <header className="flex shrink-0 items-center gap-3 border-b px-4 py-3">
+      <header className={cn('flex shrink-0 items-center gap-3 border-b px-4 py-3', readingFile && 'max-md:gap-2 max-md:px-3 max-md:py-0')}>
         <FolderTree className="size-5 shrink-0 text-[var(--color-primary)]" />
         <div className="min-w-0 flex-1"><Dialog.Title ref={heading} tabIndex={-1} className="truncate text-base font-semibold outline-none">{title} · 项目浏览器</Dialog.Title>
-          <Dialog.Description id="project-explorer-description" className="text-xs text-[var(--color-muted-foreground)]">{info.data ? `${info.data.branch} · ${info.data.head.slice(0, 8) || '尚无提交'} · ` : ''}项目结构、提交历史与代码差异审阅{renderGitActions ? ' · 支持项目 Git 操作' : ' · 只读'}</Dialog.Description></div>
+          <Dialog.Description id="project-explorer-description" className={cn('truncate text-xs text-[var(--color-muted-foreground)]', readingFile && 'max-md:sr-only')}>{info.data ? `${info.data.branch} · ${info.data.head.slice(0, 8) || '尚无提交'} · ` : ''}项目结构、提交历史与代码差异审阅{renderGitActions ? ' · 支持项目 Git 操作' : ' · 只读'}</Dialog.Description></div>
         <Button variant="ghost" size="icon" disabled={operationBusy} aria-label="刷新审阅数据" onClick={() => { setTreeRef('HEAD'); setOffset(0); setCommit(''); setSelected(null); setStage(mode === 'workspace' ? 'files' : 'navigation'); void client.invalidateQueries({ queryKey: prefix }) }}><RefreshCw className="size-4" /></Button>
         <Dialog.Close asChild><Button variant="ghost" size="icon" disabled={operationBusy} aria-label="关闭项目浏览器"><X className="size-4" /></Button></Dialog.Close>
       </header>
-      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2">
+      <div className={cn('flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2', readingFile && 'pe-mobile-hidden')}>
         {branchComparison && <Button size="sm" disabled={operationBusy} variant={mode === 'compare' ? 'secondary' : 'ghost'} aria-pressed={mode === 'compare'} onClick={() => chooseMode('compare')}><GitBranch className="size-4" />分支变更</Button>}
         {modes.map(item => <Button key={item.id} size="sm" disabled={operationBusy} variant={mode === item.id ? 'secondary' : 'ghost'} aria-pressed={mode === item.id} onClick={() => chooseMode(item.id)}><item.icon className="size-4" />{item.label}</Button>)}
         {renderGitActions && <Button size="sm" disabled={operationBusy} variant={mode === 'operations' ? 'secondary' : 'ghost'} aria-pressed={mode === 'operations'} onClick={() => chooseMode('operations')}><GitBranch className="size-4" />Git 操作</Button>}
@@ -177,11 +179,15 @@ export default function ProjectExplorer({ title, endpoint, onClose, restoreFocus
         </section>
         {separator(1)}
         <section className={cn('pe-pane', stage !== 'code' && 'pe-mobile-hidden')} aria-label="代码审阅">
-          <div className="flex shrink-0 flex-wrap items-center gap-2 border-b p-3">
-            <button className="flex items-center gap-1 text-xs md:hidden" onClick={() => setStage('files')}><ArrowLeft className="size-3" />返回文件</button>
-            <p className="min-w-0 flex-1 break-all font-mono text-xs">{selected?.path ?? '选择文件查看源码或差异'}</p>
-            {selected?.diff && <div className="flex gap-1"><Button size="sm" variant={codeMode === 'unified' ? 'secondary' : 'ghost'} onClick={() => setCodeMode('unified')}>统一</Button><Button size="sm" variant={codeMode === 'split' ? 'secondary' : 'ghost'} onClick={() => setCodeMode('split')}>左右</Button></div>}
-            {content.data && !content.data.notice && <><Button size="sm" variant="ghost" aria-label="复制当前代码" disabled={content.data.status === 'D'} onClick={() => void copy(content.data!.after)}><Copy className="size-3.5" />复制</Button>{selected?.diff && <Button size="sm" variant="ghost" onClick={() => void copy(content.data!.before)}>复制旧版</Button>}</>}
+          <div className="flex shrink-0 flex-col border-b px-3 md:flex-row md:items-center md:gap-2 md:py-2">
+            <div className="flex min-w-0 items-center gap-2 md:flex-1">
+              <Button type="button" variant="ghost" size="icon" className="-ml-1 w-11 shrink-0 md:hidden" aria-label="返回文件" onClick={() => setStage('files')}><ArrowLeft /></Button>
+              {selected ? <ReviewFileName path={selected.path} /> : <p className="text-xs text-muted-foreground">选择文件查看源码或差异</p>}
+            </div>
+            <div className="flex min-w-0 shrink-0 items-center gap-1 overflow-x-auto whitespace-nowrap md:max-w-[65%]">
+              {selected?.diff && <div className="flex shrink-0 gap-1"><Button size="sm" variant={codeMode === 'unified' ? 'secondary' : 'ghost'} aria-pressed={codeMode === 'unified'} onClick={() => setCodeMode('unified')}>统一</Button><Button size="sm" variant={codeMode === 'split' ? 'secondary' : 'ghost'} aria-pressed={codeMode === 'split'} onClick={() => setCodeMode('split')}>左右</Button></div>}
+              {content.data && !content.data.notice && <><Button size="sm" variant="ghost" aria-label="复制当前代码" disabled={content.data.status === 'D'} onClick={() => void copy(content.data!.after)}><Copy className="size-3.5" />复制</Button>{selected?.diff && <Button size="sm" variant="ghost" onClick={() => void copy(content.data!.before)}>复制旧版</Button>}</>}
+            </div>
           </div>
           {feedback && <p role="status" className="px-3 py-2 text-xs">{feedback}</p>}
           {content.isFetching && <p role="status" className="p-4 text-sm">正在读取文件…</p>}

@@ -83,6 +83,24 @@ function show() {
   return close
 }
 
+it('keeps a deeply nested file heading separate from review actions on narrow screens', async () => {
+  const path = 'frontend/src/components/git/explorer/nested/Feature.tsx'
+  const standard = vi.mocked(http).getMockImplementation()!
+  vi.mocked(http).mockImplementation(async (url, init) => url.includes('/changes?')
+    ? { base: second, target: sha, files: [{ ...deleted, path }] } : standard(url, init))
+  show()
+  const historyTab = screen.getByRole('button', { name: '提交历史' })
+  fireEvent.click(await screen.findByRole('button', { name: /删除旧实现/ }))
+  fireEvent.click(await screen.findByRole('button', { name: '删除 Feature.tsx' }))
+  const review = screen.getByRole('region', { name: '代码审阅' })
+  const heading = within(review).getByTitle(path)
+  expect(within(heading).getByText('Feature.tsx')).toHaveClass('truncate')
+  expect(within(heading).getByText('frontend/src/components/git/explorer/nested')).toHaveClass('truncate')
+  expect(historyTab.parentElement).toHaveClass('pe-mobile-hidden')
+  fireEvent.click(within(review).getByRole('button', { name: '返回文件' }))
+  expect(historyTab.parentElement).not.toHaveClass('pe-mobile-hidden')
+})
+
 it('reads the bound project without accepting a new root, and exposes resizable columns', async () => {
   show()
   fireEvent.click(screen.getByRole('button', { name: '项目目录' }))

@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils'
 import type { GitBranchRef } from '../types'
 import { CommitChangeTree } from './CommitChangeTree'
 import { ReviewCode } from './ReviewCode'
+import { ReviewFileName } from './ReviewFileName'
 import { reviewRequest, type ReviewChanges, type ReviewContent } from './api'
 
 const preferredBases = ['refs/heads/main', 'refs/heads/master', 'refs/remotes/origin/main', 'refs/remotes/origin/master']
@@ -91,10 +92,12 @@ export function BranchChanges({ endpoint, repo }: { endpoint: string; repo: stri
     </section>
     <section aria-label="分支文件差异" className={cn('pe-pane flex-1', !reading && 'pe-mobile-hidden')}>
       {!selected ? <p className="p-4 text-sm text-muted-foreground">选择变更文件，查看修改前后的代码。</p> : <>
-        <header className="flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2">
-          <button ref={back} type="button" className="flex items-center gap-1 text-xs md:hidden" onClick={returnToFiles}><ArrowLeft className="size-4" />返回文件</button>
-          <h3 className="min-w-0 flex-1 break-all font-mono text-xs">{selected.path}</h3>
-          <div className="flex gap-1">
+        <header className="flex shrink-0 flex-col border-b px-3 md:flex-row md:items-center md:gap-2 md:py-2">
+          <div className="flex min-w-0 items-center gap-2 md:flex-1">
+            <Button ref={back} type="button" variant="ghost" size="icon" className="-ml-1 w-11 shrink-0 md:hidden" aria-label="返回文件" onClick={returnToFiles}><ArrowLeft /></Button>
+            <ReviewFileName path={selected.path} />
+          </div>
+          <div className="flex shrink-0 gap-1">
             <Button size="sm" variant={mode === 'unified' ? 'secondary' : 'ghost'} aria-pressed={mode === 'unified'} onClick={() => setMode('unified')}>统一</Button>
             <Button size="sm" variant={mode === 'split' ? 'secondary' : 'ghost'} aria-pressed={mode === 'split'} onClick={() => setMode('split')}>左右</Button>
           </div>
