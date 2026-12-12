@@ -15,6 +15,7 @@ async function forwarded(policy: string, client: string, server: string): Promis
   }
   const manager = {
     sessions: new Map([['session', session]]),
+    handoffs: new Map(),
     emit: (_id: string, event: unknown) => { throw new Error(JSON.stringify(event)) },
     ensureReviewDefaults: async () => {},
   } as unknown as SessionManager
