@@ -32,3 +32,31 @@ it('stops recorder and microphone when the owning view closes', async () => {
   expect(stopRecorder).toHaveBeenCalledOnce()
   expect(stopTrack).toHaveBeenCalledOnce()
 })
+
+it('连续录制超过两分钟，分段时不释放麦克风', async () => {
+  vi.useFakeTimers()
+  try {
+    const stop = vi.fn()
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [{ stop }] }) } })
+    vi.stubGlobal('MediaRecorder', class {
+      state = 'recording'
+      onstop?: () => void
+      ondataavailable?: (event: { data: Blob }) => void
+      start() {}
+      stop() {
+        this.state = 'inactive'
+        this.ondataavailable?.({ data: new Blob(['audio']) })
+        this.onstop?.()
+      }
+    })
+    const hook = renderHook(useVoiceRecorder)
+    const parts: Promise<Blob>[] = []
+    await act(async () => hook.result.current.start(undefined, part => parts.push(part)))
+    act(() => { vi.advanceTimersByTime(136000) })
+    expect(parts).toHaveLength(3)
+    expect(stop).not.toHaveBeenCalled()
+    await act(async () => { parts.push(hook.result.current.stop()); await Promise.all(parts) })
+    expect((await Promise.all(parts)).map(p => p.size)).toEqual([5, 5, 5, 5])
+    expect(stop).toHaveBeenCalledOnce()
+  } finally { vi.useRealTimers() }
+})

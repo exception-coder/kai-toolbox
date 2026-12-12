@@ -23,7 +23,7 @@ it('moves only the idle entry into the menu and keeps recording controls after t
   view.rerender(<VoiceInputButton onText={onText} idleTarget={null} />)
   target.remove()
   expect(screen.getByRole('button', { name: '取消录音' })).toBeVisible()
-  voice.stop.mockResolvedValue(new Blob())
+  voice.stop.mockResolvedValue(new Blob(['audio']))
   fireEvent.click(screen.getByRole('button', { name: '停止并转写' }))
   await waitFor(() => expect(onText).toHaveBeenCalledWith('语音文字'))
 })
@@ -32,7 +32,7 @@ it('uses Codex for a consultation follow-up and discards a late transcript after
   let complete!: (text: string) => void
   vi.mocked(transcribeCodexDictation).mockReturnValueOnce(new Promise(resolve => { complete = resolve }))
   voice.recording = true
-  voice.stop.mockResolvedValue(new Blob())
+  voice.stop.mockResolvedValue(new Blob(['audio']))
   const onText = vi.fn()
   const page = render(<VoiceInputButton scope="consultation" codexSessionId="consult-runtime" onText={onText} />)
   fireEvent.click(screen.getByRole('button', { name: '停止并转写' }))
@@ -53,7 +53,7 @@ it('dictates a new consultation draft without a session or a Whisper service', a
   await waitFor(() => expect(screen.getByRole('button', { name: '语音输入' })).toBeEnabled())
   expect(codexDictationAvailable).toHaveBeenCalledWith({ consultationSessionId: undefined }, expect.any(AbortSignal))
   voice.recording = true
-  voice.stop.mockResolvedValue(new Blob())
+  voice.stop.mockResolvedValue(new Blob(['audio']))
   page.rerender(<VoiceInputButton scope="consultation" onText={onText} />)
   expect(transcribeCodexDictation).not.toHaveBeenCalled()
   expect(onText).not.toHaveBeenCalled()
@@ -74,7 +74,7 @@ it('uses native Codex dictation and only returns draft text once after duplicate
   expect(codexDictationAvailable).toHaveBeenCalledWith('original-session', expect.any(AbortSignal))
   expect(sttAvailable).not.toHaveBeenCalled()
   voice.recording = true
-  voice.stop.mockResolvedValue(new Blob())
+  voice.stop.mockResolvedValue(new Blob(['audio']))
   page.rerender(<VoiceInputButton codexSessionId="original-session" onText={onText} />)
   const stop = screen.getByRole('button', { name: '停止并转写' })
   fireEvent.click(stop)
@@ -109,7 +109,7 @@ it('explains an unloaded backend on touch and retries without recording or falli
 
 it('keeps native failures visible without falling back and aborts late native results on leaving', async () => {
   voice.recording = true
-  voice.stop.mockResolvedValue(new Blob())
+  voice.stop.mockResolvedValue(new Blob(['audio']))
   vi.mocked(transcribeCodexDictation).mockRejectedValueOnce(new Error('当前 Codex 账号无法访问听写服务'))
   const onText = vi.fn()
   const page = render(<VoiceInputButton codexSessionId="original" onText={onText} />)
@@ -120,9 +120,7 @@ it('keeps native failures visible without falling back and aborts late native re
   expect(transcribe).not.toHaveBeenCalled()
   let complete!: (text: string) => void
   vi.mocked(transcribeCodexDictation).mockReturnValueOnce(new Promise(resolve => { complete = resolve }))
-  voice.recording = true
-  page.rerender(<VoiceInputButton codexSessionId="original" onText={onText} />)
-  fireEvent.click(screen.getByRole('button', { name: '停止并转写' }))
+  fireEvent.click(screen.getByRole('button', { name: '重试' }))
   await waitFor(() => expect(transcribeCodexDictation).toHaveBeenCalledTimes(2))
   const signal = vi.mocked(transcribeCodexDictation).mock.calls[1][2]
   page.unmount()
@@ -130,4 +128,26 @@ it('keeps native failures visible without falling back and aborts late native re
   complete('旧会话内容')
   await Promise.resolve()
   expect(onText).not.toHaveBeenCalled()
+})
+
+it('长听写按顺序合并，只重试失败段，不重复回填', async () => {
+  const onText = vi.fn()
+  const view = render(<VoiceInputButton codexSessionId="test" onText={onText} />)
+  await waitFor(() => expect(screen.getByRole('button', { name: '语音输入' })).toBeEnabled())
+  fireEvent.click(screen.getByRole('button', { name: '语音输入' }))
+  const append = voice.start.mock.calls[0][1]
+  const first = new Blob(['a']), second = new Blob(['b']), last = new Blob(['c'])
+  vi.mocked(transcribeCodexDictation).mockResolvedValueOnce('一').mockRejectedValueOnce(new Error('HTTP 502'))
+    .mockResolvedValueOnce('三').mockResolvedValueOnce('二')
+  append(Promise.resolve(first))
+  append(Promise.resolve(second))
+  voice.recording = true
+  voice.stop.mockResolvedValue(last)
+  view.rerender(<VoiceInputButton codexSessionId="test" onText={onText} />)
+  fireEvent.click(screen.getByRole('button', { name: '停止并转写' }))
+  const retry = await screen.findByRole('button', { name: '重试' })
+  expect(onText).not.toHaveBeenCalled()
+  fireEvent.click(retry)
+  await waitFor(() => expect(onText).toHaveBeenCalledExactlyOnceWith('一 二 三'))
+  expect(vi.mocked(transcribeCodexDictation).mock.calls.map(call => call[1])).toEqual([first, second, last, second])
 })

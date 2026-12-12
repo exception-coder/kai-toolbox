@@ -4,7 +4,7 @@ import { Loader2, Mic, Square, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useVoiceRecorder } from '../hooks/useVoiceRecorder'
-import { MAX_DICTATION_SECONDS } from '../lib/dictationPcm'
+
 import { codexDictationAvailable, sttAvailable, transcribe, transcribeCodexDictation } from '../api'
 
 /**
@@ -23,6 +23,42 @@ export function VoiceInputButton({ onText, disabled, className, idleTarget, onId
 }) {
   const rec = useVoiceRecorder()
   const native = scope === 'consultation' || codexSessionId !== undefined
+  const segmented = scope === 'coding' && !!codexSessionId
+  const parts = useRef<{ audio?: Blob; text?: string }[]>([])
+  const queue = useRef(Promise.resolve())
+  const [progress, setProgress] = useState('')
+  const [failed, setFailed] = useState(0)
+  const reset = () => {
+    operation.current?.abort()
+    parts.current = []
+    queue.current = Promise.resolve()
+    setErr(null)
+    setFailed(0)
+    setProgress('')
+  }
+  const enqueue = (audio: Promise<Blob>, signal: AbortSignal, index = parts.current.length) => {
+    const part = parts.current[index] = {} as { audio?: Blob; text?: string }
+    queue.current = queue.current.then(async () => {
+      if (signal.aborted) return
+      part.audio = await audio
+      if (signal.aborted) return
+      try {
+        part.text = part.audio.size ? await transcribeCodexDictation(codexSessionId!, part.audio, signal) : ''
+        delete part.audio
+      } catch (error) {
+        if (!signal.aborted && error instanceof Error && error.message.includes("账号")) setErr(error.message)
+        // Retain only failed audio until retry or explicit discard.
+      }
+      if (!signal.aborted) setProgress(`${parts.current.filter(p => p.text !== undefined).length}/${parts.current.length}`)
+    })
+  }
+  const deliver = () => {
+    const text = parts.current.map(p => p.text).filter(Boolean).join(' ')
+    reset()
+    if (text) onText(text)
+    else setErr('未识别到语音')
+  }
+
   const [available, setAvailable] = useState<boolean | null>(null)
   const [busy, setBusy] = useState(false)
   const [starting, setStarting] = useState(false)
@@ -35,9 +71,9 @@ export function VoiceInputButton({ onText, disabled, className, idleTarget, onId
   const [recoveryOpen, setRecoveryOpen] = useState(false)
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; operation.current?.abort() } }, [])
   useEffect(() => {
-    onActiveChange?.(starting || rec.recording || busy)
+    onActiveChange?.(starting || rec.recording || busy || failed > 0)
     return () => onActiveChange?.(false)
-  }, [starting, rec.recording, busy, onActiveChange])
+  }, [starting, rec.recording, busy, failed, onActiveChange])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -68,7 +104,12 @@ export function VoiceInputButton({ onText, disabled, className, idleTarget, onId
     setErr(null)
     onIdleActivate?.()
     try {
-      await rec.start()
+      if (segmented) {
+        reset()
+        const controller = new AbortController()
+        operation.current = controller
+        await rec.start(undefined, part => enqueue(part, controller.signal))
+      } else await rec.start()
     } catch {
       if (mounted.current) setErr('无法访问麦克风，请在网站设置中允许后重试')
     } finally {
@@ -76,13 +117,31 @@ export function VoiceInputButton({ onText, disabled, className, idleTarget, onId
     }
   }
 
-  const stopAndTranscribe = async () => {
+  const stopAndTranscribe = async (retry = false) => {
     if (stopping.current) return
     stopping.current = true
-    const controller = new AbortController()
+    const controller = operation.current ?? new AbortController()
     operation.current = controller
     setErr(null)
     try {
+      if (segmented) {
+        setBusy(true)
+        if (retry) {
+          parts.current.forEach((part, i) => {
+            if (part.audio) enqueue(Promise.resolve(part.audio), controller.signal, i)
+          })
+        } else {
+          const blob = await rec.stop()
+          if (controller.signal.aborted) return
+          enqueue(Promise.resolve(blob), controller.signal)
+        }
+        await queue.current
+        if (controller.signal.aborted) return
+        const missing = parts.current.filter(p => p.audio).length
+        if (missing) setFailed(missing)
+        else deliver()
+        return
+      }
       const blob = await rec.stop()
       if (!mounted.current) return
       setBusy(true)
@@ -101,6 +160,7 @@ export function VoiceInputButton({ onText, disabled, className, idleTarget, onId
 
   const cancel = async () => {
     setErr(null)
+    reset()
     try { await rec.stop() } catch { /* 丢弃录音 */ }
   }
 
@@ -108,10 +168,17 @@ export function VoiceInputButton({ onText, disabled, className, idleTarget, onId
   if (busy) {
     return (
       <div className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[var(--color-background)] px-3 text-xs text-[var(--color-muted-foreground)]">
-        <Loader2 className="size-4 animate-spin" /> 识别中…
+        <Loader2 className="size-4 animate-spin" /> 识别中… {progress}
       </div>
     )
   }
+
+  if (failed) return <div className="flex flex-wrap items-center gap-2 text-xs">
+    <span role="alert">{err && err + " · "}{failed} 段未识别，录音暂存本页</span>
+    <Button type="button" size="sm" disabled={disabled} onClick={() => void stopAndTranscribe(true)}>重试</Button>
+    {parts.current.some(p => p.text) && <button type="button" disabled={disabled} onClick={deliver}>仅保留文字并放弃失败段</button>}
+    <button type="button" onClick={reset}>放弃录音</button>
+  </div>
 
   // 录音中：与迷你态一致的胶囊条（取消 · 跳动点 + 秒数 · 停止并转写）
   if (rec.recording) {
@@ -131,10 +198,10 @@ export function VoiceInputButton({ onText, disabled, className, idleTarget, onId
             <span key={i} className="size-1 rounded-full bg-[var(--color-primary)] animate-pulse" style={{ animationDelay: `${i * 110}ms` }} />
           ))}
         </span>
-        <span className="min-w-[2.2ch] text-xs tabular-nums text-[var(--color-muted-foreground)]">{rec.seconds}s{native ? ` / ${MAX_DICTATION_SECONDS}s` : ''}</span>
+        <span className="min-w-[2.2ch] text-xs tabular-nums text-[var(--color-muted-foreground)]">{rec.seconds}s{progress && ` · ${progress}`}</span>
         <button
           type="button"
-          onClick={stopAndTranscribe}
+          onClick={() => void stopAndTranscribe()}
           aria-label="停止并转写"
           title="停止并转写到输入框"
           className="flex size-6 items-center justify-center rounded-full bg-[var(--color-primary)] text-[var(--color-primary-foreground)] hover:opacity-90"

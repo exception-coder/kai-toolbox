@@ -12,7 +12,7 @@ export interface UseVoiceRecorder {
   seconds: number
   supported: boolean
   /** 开始录音；失败（无权限等）抛错。onStream 在拿到麦克风流后回调一次，供可视化分析复用同一路流（不另开 getUserMedia）。 */
-  start: (onStream?: (stream: MediaStream) => void) => Promise<void>
+  start: (onStream?: (stream: MediaStream) => void, onPart?: (part: Promise<Blob>) => void) => Promise<void>
   /** 停止并返回录音 blob */
   stop: () => Promise<Blob>
   /** 取消录音，丢弃数据 */
@@ -31,10 +31,12 @@ export function useVoiceRecorder(): UseVoiceRecorder {
   const chunksRef = useRef<Blob[]>([])
   const streamRef = useRef<MediaStream | null>(null)
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const clearRotation = useRef<() => void>(() => {})
   const generationRef = useRef(0)
   const startingRef = useRef(false)
 
   const cleanup = useCallback(() => {
+    clearRotation.current()
     generationRef.current++
     startingRef.current = false
     if (timerRef.current) {
@@ -58,7 +60,7 @@ export function useVoiceRecorder(): UseVoiceRecorder {
     cleanup()
   }, [cleanup])
 
-  const start = useCallback(async (onStream?: (stream: MediaStream) => void) => {
+  const start = useCallback(async (onStream?: (stream: MediaStream) => void, onPart?: (part: Promise<Blob>) => void) => {
     if (recRef.current || startingRef.current) return
     startingRef.current = true
     const generation = generationRef.current
@@ -84,11 +86,52 @@ export function useVoiceRecorder(): UseVoiceRecorder {
       cleanup()
       throw error
     }
-    chunksRef.current = []
-    rec.ondataavailable = e => {
-      if (e.data.size > 0) chunksRef.current.push(e.data)
+    const attach = (recorder: MediaRecorder) => {
+      const chunks: Blob[] = []
+      chunksRef.current = chunks
+      recorder.ondataavailable = e => {
+        if (e.data.size > 0) chunks.push(e.data)
+      }
+      recRef.current = recorder
     }
-    recRef.current = rec
+    attach(rec)
+    if (onPart) {
+      let context: AudioContext | undefined
+      let analyser: AnalyserNode | undefined
+      try {
+        context = new AudioContext()
+        analyser = context.createAnalyser()
+        context.createMediaStreamSource(stream).connect(analyser)
+      } catch { analyser = undefined }
+      const samples = new Float32Array(2048)
+      let since = performance.now()
+      let quiet = 0
+      const timer = setInterval(() => {
+        const elapsed = performance.now() - since
+        if (elapsed < 30000 || rec.state !== 'recording') return
+        analyser?.getFloatTimeDomainData(samples)
+        quiet = analyser && samples.every(v => Math.abs(v) < 0.025) ? quiet + 1 : 0
+        if (quiet < 2 && elapsed < 45000) return
+        // Each part needs its own container header. Keep the same microphone stream.
+        const previous = rec
+        const chunks = chunksRef.current
+        const next = new MediaRecorder(stream)
+        try { next.start() } catch { return }
+        attach(next)
+        rec = next
+        since = performance.now()
+        quiet = 0
+        onPart(new Promise(resolve => {
+          previous.onstop = () => resolve(new Blob(chunks, { type: previous.mimeType || chunks[0]?.type }))
+          previous.stop()
+        }))
+      }, 100)
+      clearRotation.current = () => {
+        clearInterval(timer)
+        void context?.close().catch(() => {})
+        clearRotation.current = () => {}
+      }
+    }
     setRecording(true)
     setSeconds(0)
     timerRef.current = setInterval(() => setSeconds(s => s + 1), 1000)
