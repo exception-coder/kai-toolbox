@@ -8,14 +8,27 @@
 .pe-status b { font: 12px monospace; color: var(--color-foreground); }
 .pe-added,.pe-added b { color: var(--color-success, #187445); }
 .pe-deleted,.pe-deleted b { color: var(--color-destructive, #b63737); }
-.pe-split .cm-mergeView { height: 100%; background: var(--color-background); color: var(--color-foreground); }
-.pe-split .cm-mergeViewEditors { height: 100%; }
+.pe-split .cm-mergeView { height: 100%; overflow-y: auto; overscroll-behavior-y: contain; background: var(--color-background); color: var(--color-foreground); }
+/* MergeView owns vertical scrolling. Its flex row must grow with both documents. */
+.pe-split .cm-mergeViewEditors { min-height: 100%; }
 .pe-code .cm-editor { height: 100%; }
 .pe-code .cm-deletedChunk,.pe-code .cm-deletedLine { background-color: color-mix(in srgb, var(--color-destructive, #b63737) 14%, var(--color-background)); }
 .pe-code .cm-insertedLine { background-color: color-mix(in srgb, var(--color-success, #187445) 14%, var(--color-background)); }
 @media (max-width: 767px) {
   .pe-dialog { width: 100vw; height: 100dvh; border-radius: 0; }
   .pe-layout { display: flex; }
+  .pe-toolbar { gap: 4px; padding-block: 4px; }
+  .pe-toolbar select { flex: 1 1 42%; min-width: 0; max-width: 100%; text-overflow: ellipsis; }
+  .pe-toolbar button { padding-inline: 8px; }
+  .pe-history-search { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding-block: 6px; }
+  .pe-history-search select { margin: 0; text-overflow: ellipsis; }
+  .pe-history-search input { min-width: 0; }
+  .pe-files-heading { display: flex; flex-wrap: wrap; align-items: center; column-gap: 10px; padding-block: 4px; max-height: 35dvh; overflow-y: auto; }
+  .pe-files-heading > button, .pe-files-heading > p { margin: 0; }
+  .pe-files-heading > div { width: 100%; margin-block: 0 6px; }
+  .pe-files-heading > input { min-width: 0; flex: 1 1 40%; margin: 0; }
+  .pe-split .cm-scroller { font-size: 12px; }
+  .pe-split .cm-lineNumbers .cm-gutterElement { min-width: 2ch; padding-inline: 2px; }
   .pe-pane { flex: 1; }
   .pe-mobile-hidden,.pe-divider { display: none; }
   .pe-file-row { min-height: 44px; }

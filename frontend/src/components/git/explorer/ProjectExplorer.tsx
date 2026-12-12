@@ -121,7 +121,7 @@ export default function ProjectExplorer({ title, endpoint, onClose, restoreFocus
         <Button variant="ghost" size="icon" disabled={operationBusy} aria-label="刷新审阅数据" onClick={() => { setTreeRef('HEAD'); setOffset(0); setCommit(''); setSelected(null); setStage(mode === 'workspace' ? 'files' : 'navigation'); void client.invalidateQueries({ queryKey: prefix }) }}><RefreshCw className="size-4" /></Button>
         <Dialog.Close asChild><Button variant="ghost" size="icon" disabled={operationBusy} aria-label="关闭项目浏览器"><X className="size-4" /></Button></Dialog.Close>
       </header>
-      <div className={cn('flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2', readingFile && 'pe-mobile-hidden')}>
+      <div className={cn('pe-toolbar flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2', readingFile && 'pe-mobile-hidden')}>
         {branchComparison && <Button size="sm" disabled={operationBusy} variant={mode === 'compare' ? 'secondary' : 'ghost'} aria-pressed={mode === 'compare'} onClick={() => chooseMode('compare')}><GitBranch className="size-4" />分支变更</Button>}
         {modes.map(item => <Button key={item.id} size="sm" disabled={operationBusy} variant={mode === item.id ? 'secondary' : 'ghost'} aria-pressed={mode === item.id} onClick={() => chooseMode(item.id)}><item.icon className="size-4" />{item.label}</Button>)}
         {renderGitActions && <Button size="sm" disabled={operationBusy} variant={mode === 'operations' ? 'secondary' : 'ghost'} aria-pressed={mode === 'operations'} onClick={() => chooseMode('operations')}><GitBranch className="size-4" />Git 操作</Button>}
@@ -136,7 +136,7 @@ export default function ProjectExplorer({ title, endpoint, onClose, restoreFocus
       {mode === 'compare' ? <BranchChanges endpoint={endpoint} repo={repo} /> : mode === 'operations' ? <div className="min-h-0 flex-1 overflow-auto overscroll-contain p-4 md:p-6">{renderGitActions?.(setOperationBusy)}</div> : <div ref={layout} className={cn('pe-layout min-h-0 flex-1', mode === 'history' && 'pe-history-layout')} style={{ '--pe-nav': `${widths[0]}px`, '--pe-files': `${widths[1]}px` } as CSSProperties}>
         {mode === 'history' && <BranchList branches={branches.data ?? []} selected={branchRef} onSelect={chooseBranch} />}
         <aside className={cn('pe-pane', stage !== 'navigation' && 'pe-mobile-hidden')} aria-label="项目导航">
-          <div className="border-b p-3"><p className="mb-2 text-xs font-medium text-[var(--color-muted-foreground)]">{mode === 'tree' ? 'HEAD 已跟踪目录' : mode === 'history' ? `提交历史 · ${selectedBranch?.name || 'HEAD'}` : '当前工作区'}</p>
+          <div className={cn("border-b p-3", mode === 'history' && 'pe-history-search')}><p className={cn(mode === 'history' && 'max-md:hidden', "mb-2 text-xs font-medium text-[var(--color-muted-foreground)]")}>{mode === 'tree' ? 'HEAD 已跟踪目录' : mode === 'history' ? `提交历史 · ${selectedBranch?.name || 'HEAD'}` : '当前工作区'}</p>
             {mode === 'history' && <select aria-label="筛选分支" value={branchRef} onChange={event => chooseBranch(event.target.value)} className="mb-2 w-full rounded border bg-[var(--color-background)] px-2 py-2 text-xs"><option value="">当前分支 · HEAD</option><optgroup label="本地分支">{branches.data?.filter(item => !item.remote).map(item => <option key={item.ref} value={item.ref}>{item.name}{item.current ? ' · 当前' : ''}</option>)}</optgroup><optgroup label="远端分支">{branches.data?.filter(item => item.remote).map(item => <option key={item.ref} value={item.ref}>{item.name}</option>)}</optgroup></select>}
             {mode === 'history' && <input aria-label="搜索已加载提交" value={search} onChange={event => setSearch(event.target.value)} placeholder="搜索已加载信息、作者、Hash" className="w-full rounded border bg-transparent px-2 py-2 text-xs" />}
           </div>
@@ -152,7 +152,7 @@ export default function ProjectExplorer({ title, endpoint, onClose, restoreFocus
         </aside>
         {separator(0)}
         <section className={cn('pe-pane', stage !== 'files' && 'pe-mobile-hidden')} aria-label="文件清单">
-          <div className="shrink-0 border-b p-3"><button className="mb-2 flex items-center gap-1 text-xs md:hidden" onClick={() => setStage('navigation')}><ArrowLeft className="size-3" />返回项目导航</button>
+          <div className="pe-files-heading shrink-0 border-b p-3"><button className="mb-2 flex items-center gap-1 text-xs md:hidden" onClick={() => setStage('navigation')}><ArrowLeft className="size-3" />返回项目导航</button>
             <p className="break-all text-xs font-medium">{mode === 'tree' ? folder || '项目根目录' : mode === 'history' ? commit ? `提交变更树 · ${commit.slice(0, 8)}` : '请选择一条提交' : '未提交文件'}</p>
             {mode === 'history' && commitDetail.data && <div className="mt-2 space-y-1 text-xs"><p className="break-words font-medium">{commitDetail.data.subject}</p><p className="text-[var(--color-muted-foreground)]">{commitDetail.data.author} · {new Date(commitDetail.data.date).toLocaleString()}</p>{commitDetail.data.body && <details><summary className="cursor-pointer">提交说明</summary><p className="mt-2 max-h-32 overflow-auto whitespace-pre-wrap break-words">{commitDetail.data.body}</p></details>}</div>}
             {mode === 'history' && commitDetail.isError && <Failure error={commitDetail.error} retry={() => void commitDetail.refetch()} />}
@@ -160,7 +160,7 @@ export default function ProjectExplorer({ title, endpoint, onClose, restoreFocus
             {mode === 'workspace' && <>
               <input aria-label="搜索变更文件" value={search} onChange={event => setSearch(event.target.value)} placeholder="搜索文件路径"
                 className="mt-2 min-h-11 w-full rounded border bg-transparent px-2 text-xs md:min-h-9" />
-              <p className="mt-2 text-xs text-[var(--color-muted-foreground)]">{(repositories.isFetching && !ready) || changes.isFetching
+              <p className={cn("mt-2 text-xs text-[var(--color-muted-foreground)]", !repositories.isFetching && !changes.isFetching && !changes.data?.legacyBackend && !settledSearch && "max-md:hidden")}>{(repositories.isFetching && !ready) || changes.isFetching
                 ? '正在读取工作区…' : changes.data?.legacyBackend ? '后端为旧版本，当前使用完整列表兼容模式。' : settledSearch ? `搜索结果 ${shownFiles.length} 项` : '分组按目录展开；未跟踪目录按需加载'}</p>
             </>}
           </div>
