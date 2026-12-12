@@ -31,7 +31,7 @@ import { useMobileViewport } from '../hooks/useMobileViewport'
 import { useControlSheetViewport } from '../hooks/useControlSheetViewport'
 import { turnResultLabel } from '../lib/turnFailure'
 import { EngineIcon } from './EngineIcon'
-import { engineDisplayName } from './chatStatus'
+import { codexAccountLabel, engineDisplayName } from './chatStatus'
 
 export type MobileSessionStatusModel = {
   kind: 'running' | 'background' | 'warning' | 'completed' | 'usage'
@@ -267,18 +267,22 @@ function SessionShortcuts({ title, sessions, currentId, onSelect }: {
   return <div className="mb-3">
     <p className="mb-1 text-xs text-[var(--color-muted-foreground)]">{title} · {sessions.length}</p>
     <ul className="divide-y divide-[var(--color-border)]/70">
-      {sessions.map(session => <li key={session.id}>
+      {sessions.map(session => {
+        const account = codexAccountLabel(session.engine ?? 'claude', session.providerKind, session.codexHome)
+        return <li key={session.id}>
         <button type="button" onClick={() => onSelect(session)} aria-current={session.id === currentId ? 'page' : undefined}
           className="flex min-h-11 w-full items-center gap-2 py-2 text-left focus-visible:outline-2 focus-visible:outline-[var(--color-ring)]">
           <span className="shrink-0 text-xs text-[var(--color-muted-foreground)]">{boardSessionState(session)}</span>
           <EngineIcon engine={session.engine || 'claude'} thirdParty={session.providerKind === 'thirdParty'} className="size-3.5"
             title={engineDisplayName(session.engine ?? 'claude', session.providerKind)} />
+          {account && <span aria-label={`非默认授权目录 ${account}`} className="max-w-14 shrink-0 truncate rounded bg-[var(--color-primary)]/10 px-1 text-xs font-medium text-[var(--color-primary)]">{account}</span>}
           <span className="min-w-0 flex-1 truncate font-medium">{sessionDisplayName(session)}</span>
           <SessionSharedBadge shared={session.shared} />
           {session.id === currentId && <span className="shrink-0 text-xs text-[var(--color-muted-foreground)]">当前</span>}
           <span className="max-w-24 shrink-0 truncate text-xs text-[var(--color-muted-foreground)]" title={session.cwd}>{sessionWorkspaceLabel(session.cwd)}</span>
         </button>
-      </li>)}
+      </li>
+      })}
     </ul>
   </div>
 }

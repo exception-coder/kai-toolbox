@@ -461,7 +461,8 @@ describe('MobileSessionStatus', () => {
       startedAt: lastSeenAt, lastSeenAt, live: status === 'RUNNING',
     })
     listSessions.mockResolvedValue([session('current', 'IDLE', 3), { ...session('active', 'RUNNING', 2), engine: 'codex', shared: true }, session('recent', 'IDLE', 1), session('older', 'IDLE', 0),
-      session('fifth', 'IDLE', -1), session('sixth', 'IDLE', -2),
+      { ...session('fifth', 'IDLE', -1), engine: 'codex', codexHome: 'C:\\Users\\test\\.codex-account-yq' },
+      { ...session('sixth', 'IDLE', -2), engine: 'codex', codexHome: '/home/test/.codex' },
       { ...session('locked', 'IDLE', 5), planExpired: true },
       { ...session('locked-active', 'RUNNING', 6), planExpired: true }])
     const onSwitchSession = vi.fn()
@@ -473,6 +474,8 @@ describe('MobileSessionStatus', () => {
     fireEvent.click(screen.getByRole('button', { name: '最近会话' }))
     expect(await screen.findByRole('region', { name: '快速切换会话' })).toBeInTheDocument()
     expect(await screen.findByText('最近会话 · 6')).toBeInTheDocument()
+    expect(within(screen.getByRole('button', { name: /fifth/ })).getByLabelText('非默认授权目录 yq')).toHaveTextContent('yq')
+    expect(screen.getAllByLabelText(/非默认授权目录/)).toHaveLength(1)
     expect(screen.getByText('进行中')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /locked/ })).not.toBeInTheDocument()
     const scrollable = screen.getByRole('region', { name: '会话操作与运行详情' })

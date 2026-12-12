@@ -42,11 +42,15 @@ export function engineName(e: Engine): string {
 export function engineDisplayName(e: Engine, providerKind?: ProviderKind, codexHome?: string | null): string {
   const base = engineName(e)
   if (providerKind === 'thirdParty') return `${base} · 第三方`
-  if (e !== 'codex' || !codexHome) return base
+  const suffix = codexAccountLabel(e, providerKind, codexHome)
+  return suffix ? `${base} · ${suffix}` : base
+}
+
+export function codexAccountLabel(e: Engine, providerKind?: ProviderKind, codexHome?: string | null) {
+  if (e !== 'codex' || providerKind === 'thirdParty' || !codexHome) return null
   const directory = codexHome.trim().split(/[\\/]/).filter(Boolean).at(-1)
-  if (!directory || directory.toLowerCase() === '.codex') return base
-  const suffix = directory.replace(/^\.codex-account-(?=.)/i, '')
-  return `${base} · ${suffix}`
+  if (!directory || directory.toLowerCase() === '.codex') return null
+  return directory.replace(/^\.codex-account-(?=.)/i, '')
 }
 
 /** 从第三方网关 baseURL 提取短 host；URL 非法时回退原字符串。 */
